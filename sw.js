@@ -1,0 +1,90 @@
+/**
+ * NutriTrack Pro — Service Worker (Suporte Offline + PWA Instalável)
+ * Estratégia:
+ *  - App shell local: Network-First com fallback para Cache (atualizações entram rápido quando online e funciona 100% offline).
+ *  - Bibliotecas CDN (Chart.js, PDF.js, Mammoth.js, Google Fonts): Stale-While-Revalidate.
+ *  - APIs nutricionais (Open Food Facts / USDA): sempre rede direta (sem cache obsoleto).
+ */
+const CACHE_NAME = 'nutritrack-pro-v2';
+
+const APP_SHELL_ASSETS = [
+  './',
+  './index.html',
+  './style.css',
+  './data.js',
+  './api.js',
+  './parser.js',
+  './assessment.js',
+  './app.js',
+  './manifest.json',
+  './icons/icon.svg',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/apple-touch-icon.png'
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL_ASSETS))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+
+  // Nunca intercepta chamadas às APIs de busca de alimentos online
+  if (url.hostname.includes('openfoodfacts.org') || url.hostname.includes('nal.usda.gov')) {
+    return;
+  }
+
+  // Arquivos do próprio aplicativo (mesma origem): Network-First com fallback offline
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+    );
+    return;
+  }
+
+  // Bibliotecas CDN (Chart.js, PDF.js, Mammoth, Fontes): Cache-First / Stale-While-Revalidate
+  if (
+    url.hostname.includes('cdn.jsdelivr.net') ||
+    url.hostname.includes('fonts.googleapis.com') ||
+    url.hostname.includes('fonts.gstatic.com')
+  ) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        const networkFetch = fetch(req).then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        }).catch(() => cached);
+        return cached || networkFetch;
+      })
+    );
+  }
+});

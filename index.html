@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>NutriTrack Pro — Controle Alimentar e Nutricional</title>
+  <meta name="description" content="Controle alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso e avaliação física." />
+  <meta name="theme-color" content="#10b981" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="NutriTrack" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- SIDEBAR (DESKTOP) -->
+    <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 28 28" fill="none">
+            <rect width="28" height="28" rx="8" fill="url(#brandGrad)"/>
+            <path d="M14 6C9.58 6 6 9.58 6 14s3.58 8 8 8 8-3.58 8-8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M14 9v5l3.5 2.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="20.5" cy="7.5" r="2.2" fill="#34d399"/>
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#10b981"/>
+                <stop offset="1" stop-color="#0ea5e9"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">NutriTrack</span>
+          <span class="brand-tag">Controle Nutricional</span>
+        </div>
+      </div>
+
+      <nav class="nav-menu" id="desktopNav">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon" aria-hidden="true">📊</span>
+          <span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="meals">
+          <span class="nav-icon" aria-hidden="true">🍽️</span>
+          <span>Registrar Refeição</span>
+        </button>
+        <button class="nav-item" data-view="foods">
+          <span class="nav-icon" aria-hidden="true">🥗</span>
+          <span>Alimentos</span>
+        </button>
+        <button class="nav-item" data-view="history">
+          <span class="nav-icon" aria-hidden="true">📅</span>
+          <span>Histórico</span>
+        </button>
+        <button class="nav-item" data-view="evolution">
+          <span class="nav-icon" aria-hidden="true">⚖️</span>
+          <span>Evolução</span>
+        </button>
+        <button class="nav-item" data-view="assessment">
+          <span class="nav-icon" aria-hidden="true">📏</span>
+          <span>Avaliação Física</span>
+        </button>
+        <button class="nav-item" data-view="reports">
+          <span class="nav-icon" aria-hidden="true">📈</span>
+          <span>Relatórios</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-icon" aria-hidden="true">🧬</span>
+          <span>Perfil Corporal</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="mini-goal-card">
+          <div class="mini-goal-row" id="sidebarUserRow">
+            <span class="muted">Usuário</span>
+            <strong id="sidebarUserName">—</strong>
+          </div>
+          <div class="mini-goal-row">
+            <span class="muted">Meta diária</span>
+            <strong id="sidebarCalGoal">—</strong>
+          </div>
+          <div class="mini-goal-row">
+            <span class="muted">Proteína</span>
+            <strong id="sidebarProtGoal">—</strong>
+          </div>
+          <div class="mini-goal-row">
+            <span class="muted">Água</span>
+            <strong id="sidebarWaterGoal">—</strong>
+          </div>
+          <div class="sidebar-export-actions">
+            <button type="button" class="btn btn-primary btn-xs btn-full" id="sidebarExportBtn" title="Exportar todos os seus dados, avaliações, refeições e configurações em JSON">⬇️ Exportar dados</button>
+            <label class="btn btn-secondary btn-xs btn-full file-btn-label" for="sidebarImportJsonInput" title="Restaurar um arquivo JSON exportado anteriormente">
+              ⬆️ Importar
+              <input type="file" id="sidebarImportJsonInput" accept=".json,application/json" hidden />
+            </label>
+            <button type="button" class="btn btn-secondary btn-xs btn-full hidden" id="pwaInstallBtn" title="Instalar o NutriTrack na tela inicial">📲 Instalar App</button>
+          </div>
+        </div>
+        <p class="storage-badge">💾 Dados salvos localmente</p>
+      </div>
+    </aside>
+
+    <!-- ÁREA PRINCIPAL -->
+    <div class="main-area">
+      <!-- TOPBAR -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Abrir menu">☰</button>
+          <div>
+            <h1 class="page-title" id="pageTitle">Dashboard</h1>
+            <p class="page-subtitle" id="pageSubtitle">Resumo nutricional do dia</p>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="date-navigator" id="globalDateNav" aria-label="Selecionar data">
+            <button class="icon-btn" id="prevDayBtn" title="Dia anterior" aria-label="Dia anterior">‹</button>
+            <input type="date" id="globalDateInput" class="date-input-compact" aria-label="Data ativa" />
+            <button class="icon-btn" id="nextDayBtn" title="Próximo dia" aria-label="Próximo dia">›</button>
+            <button class="btn-chip" id="todayBtn" title="Voltar para hoje">Hoje</button>
+          </div>
+
+          <button class="icon-btn theme-btn" id="themeToggleBtn" title="Alternar tema claro/escuro" aria-label="Alternar tema">
+            <span id="themeIcon">☀️</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- CONTEÚDO DAS VIEWS -->
+      <main class="content-wrap">
+
+        <!-- =============================================================== -->
+        <!-- 1. VIEW: DASHBOARD                                              -->
+        <!-- =============================================================== -->
+        <section class="view active" id="view-dashboard">
+          <!-- Alertas inteligentes -->
+          <div id="dashboardAlerts" class="alerts-stack"></div>
+
+          <!-- Hero Grid: Calorias + Macros -->
+          <div class="dashboard-hero-grid">
+            <!-- Card Ring de Calorias -->
+            <div class="card hero-calories-card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Balanço Energético</span>
+                  <h2 id="dashDateLabel">Hoje</h2>
+                </div>
+                <button class="btn btn-primary btn-sm" id="dashQuickAddMealBtn">+ Registrar Refeição</button>
+              </div>
+
+              <div class="calorie-ring-layout">
+                <div class="ring-container">
+                  <svg class="progress-ring" viewBox="0 0 180 180" aria-label="Progresso calórico">
+                    <circle class="ring-bg" cx="90" cy="90" r="76" />
+                    <circle class="ring-fill" id="calRingFill" cx="90" cy="90" r="76" stroke-dasharray="477.52" stroke-dashoffset="477.52" />
+                  </svg>
+                  <div class="ring-center">
+                    <span class="ring-value" id="dashCalConsumed">0</span>
+                    <span class="ring-unit">de <strong id="dashCalGoal">2.200</strong> kcal</span>
+                    <span class="ring-pct" id="dashCalPct">0%</span>
+                  </div>
+                </div>
+
+                <div class="calorie-stats-col">
+                  <div class="stat-pill">
+                    <span class="stat-pill-label" id="dashCalRemLabel">Restantes</span>
+                    <strong class="stat-pill-val" id="dashCalRemaining">2.200 kcal</strong>
+                  </div>
+                  <div class="stat-pill">
+                    <span class="stat-pill-label">Déficit est. (vs GET)</span>
+                    <strong class="stat-pill-val" id="dashEstimatedDeficit">—</strong>
+                  </div>
+                  <div class="stat-pill">
+                    <span class="stat-pill-label">Metabolismo basal (TMB)</span>
+                    <strong class="stat-pill-val" id="dashBmrRef">1.824 kcal</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card Macronutrientes -->
+            <div class="card macros-card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Macronutrientes &amp; Fibras</span>
+                  <h2>Distribuição do Dia</h2>
+                </div>
+                <span class="badge badge-neutral" id="dashMacroRatioBadge">P/C/G</span>
+              </div>
+
+              <div class="macro-bars-list">
+                <div class="macro-bar-item">
+                  <div class="macro-bar-head">
+                    <span class="macro-label"><span class="dot dot-protein"></span> Proteínas</span>
+                    <span class="macro-numbers"><strong id="dashProtVal">0</strong> / <span id="dashProtGoal">180</span> g <small class="muted" id="dashProtPct">(0%)</small></span>
+                  </div>
+                  <div class="progress-track"><div class="progress-fill fill-protein" id="dashProtBar" style="width:0%"></div></div>
+                </div>
+
+                <div class="macro-bar-item">
+                  <div class="macro-bar-head">
+                    <span class="macro-label"><span class="dot dot-carbs"></span> Carboidratos</span>
+                    <span class="macro-numbers"><strong id="dashCarbsVal">0</strong> / <span id="dashCarbsGoal">212</span> g <small class="muted" id="dashCarbsPct">(0%)</small></span>
+                  </div>
+                  <div class="progress-track"><div class="progress-fill fill-carbs" id="dashCarbsBar" style="width:0%"></div></div>
+                </div>
+
+                <div class="macro-bar-item">
+                  <div class="macro-bar-head">
+                    <span class="macro-label"><span class="dot dot-fat"></span> Gorduras</span>
+                    <span class="macro-numbers"><strong id="dashFatVal">0</strong> / <span id="dashFatGoal">70</span> g <small class="muted" id="dashFatPct">(0%)</small></span>
+                  </div>
+                  <div class="progress-track"><div class="progress-fill fill-fat" id="dashFatBar" style="width:0%"></div></div>
+                </div>
+
+                <div class="macro-bar-item">
+                  <div class="macro-bar-head">
+                    <span class="macro-label"><span class="dot dot-fiber"></span> Fibras</span>
+                    <span class="macro-numbers"><strong id="dashFiberVal">0</strong> / <span id="dashFiberGoal">30</span> g <small class="muted" id="dashFiberPct">(0%)</small></span>
+                  </div>
+                  <div class="progress-track"><div class="progress-fill fill-fiber" id="dashFiberBar" style="width:0%"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- KPI Cards Secundários -->
+          <div class="kpi-grid-3">
+            <!-- Água Rápida -->
+            <div class="card kpi-card hydration-quick-card">
+              <div class="kpi-top">
+                <span class="kpi-label">💧 Hidratação</span>
+                <span class="kpi-sub" id="dashWaterPct">0%</span>
+              </div>
+              <div class="kpi-main">
+                <strong id="dashWaterVal">0,00 L</strong>
+                <span class="muted">de <span id="dashWaterGoal">3,2 L</span></span>
+              </div>
+              <div class="progress-track progress-sm">
+                <div class="progress-fill fill-water" id="dashWaterBar" style="width:0%"></div>
+              </div>
+              <div class="quick-water-btns">
+                <button class="btn-chip" data-add-water="200">+200 ml</button>
+                <button class="btn-chip" data-add-water="300">+300 ml</button>
+                <button class="btn-chip" data-add-water="500">+500 ml</button>
+              </div>
+            </div>
+
+            <!-- Refeições Registradas -->
+            <div class="card kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">🍽️ Refeições no Dia</span>
+                <span class="kpi-sub" id="dashItemsCount">0 itens</span>
+              </div>
+              <div class="kpi-main">
+                <strong id="dashMealsCount">0</strong>
+                <span class="muted">registradas</span>
+              </div>
+              <p class="kpi-foot muted" id="dashMealSummaryHint">Nenhuma refeição lançada nesta data.</p>
+            </div>
+
+            <!-- Peso Recente -->
+            <div class="card kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">⚖️ Peso Mais Recente</span>
+                <button class="btn-link" data-nav-goto="evolution">Registrar</button>
+              </div>
+              <div class="kpi-main">
+                <strong id="dashLatestWeight">90,0 kg</strong>
+                <span class="muted" id="dashWeightDelta"></span>
+              </div>
+              <p class="kpi-foot muted" id="dashWeightDate">Peso inicial do perfil</p>
+            </div>
+          </div>
+
+          <!-- Lista de Refeições do Dia -->
+          <div class="card">
+            <div class="card-header-inline">
+              <div>
+                <span class="eyebrow">Diário do Dia Selecionado</span>
+                <h2>Refeições Registradas</h2>
+              </div>
+              <button class="btn btn-secondary btn-sm" data-nav-goto="meals">Gerenciar Refeições</button>
+            </div>
+            <div id="dashMealsList" class="meals-list"></div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- 2. VIEW: REGISTRAR REFEIÇÃO                                     -->
+        <!-- =============================================================== -->
+        <section class="view" id="view-meals">
+          <div class="tabs-bar" id="mealModeTabs">
+            <button class="tab-btn active" data-meal-mode="text">📋 Colar Texto (Automático)</button>
+            <button class="tab-btn" data-meal-mode="manual">🍽️ Montar Manualmente</button>
+          </div>
+
+          <div class="two-col-layout">
+            <!-- Coluna Esquerda: Colar Texto OU Montar Manualmente -->
+            <div class="stack-col">
+              <!-- MODO 1: IMPORTAR POR TEXTO -->
+              <div class="card meal-mode-panel active" id="meal-mode-text">
+                <div class="card-header-inline">
+                  <div>
+                    <span class="eyebrow">Registro Inteligente em Lote</span>
+                    <h2>Colar Texto das Refeições</h2>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm" id="fillSampleTextBtn">Inserir exemplo</button>
+                </div>
+
+                <p class="muted small mb-12">
+                  Cole suas anotações abaixo (com data opcional, horários e alimentos). A classificação segue seus horários automaticamente:
+                </p>
+                <div class="time-rules-strip mb-12">
+                  <span class="badge badge-neutral">☀️ Até 11h: Café da manhã</span>
+                  <span class="badge badge-neutral">🍽️ 11h01–13h: Almoço</span>
+                  <span class="badge badge-neutral">🥤 13h01–17h: Lanche da tarde</span>
+                  <span class="badge badge-neutral">🌙 Após 17h: Jantar</span>
+                </div>
+
+                <div class="form-group">
+                  <label for="mealPasteInput">Texto das refeições (suporta vários horários, erros leves de digitação e água ex.: "3L ÁGUA")</label>
+                  <textarea id="mealPasteInput" class="input textarea-code" rows="9" placeholder="DIA 11/12&#10;&#10;8:30hr&#10;1 pao frances&#10;80g de frango desfiado&#10;&#10;11:40hr&#10;150g de frango grelhado&#10;100g de abobora cozida&#10;&#10;13:15&#10;214g de manga tommy"></textarea>
+                </div>
+
+                <div class="form-actions">
+                  <button type="button" class="btn btn-primary" id="autoRegisterTextBtn">⚡ Registrar Automaticamente</button>
+                  <button type="button" class="btn btn-secondary" id="previewTextBtn">🔍 Analisar e Conferir Antes</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="clearPasteTextBtn">Limpar</button>
+                </div>
+
+                <!-- Prévia Interativa do Texto Analisado -->
+                <div id="textParsePreviewWrap" class="parse-preview-wrap hidden">
+                  <div class="divider"></div>
+                  <div class="card-header-inline compact">
+                    <div>
+                      <span class="eyebrow">Prévia dos Cálculos</span>
+                      <h3 id="parsePreviewTitle">Refeições identificadas</h3>
+                    </div>
+                    <span class="badge badge-accent" id="parseGrandTotalBadge">0 kcal</span>
+                  </div>
+
+                  <div id="parsePreviewAlerts"></div>
+                  <div id="parsePreviewList" class="parse-meals-list"></div>
+
+                  <div class="form-actions mt-16">
+                    <button type="button" class="btn btn-primary btn-lg" id="confirmParsedMealsBtn">✅ Confirmar e Salvar Todas</button>
+                    <button type="button" class="btn btn-secondary" id="cancelParsedPreviewBtn">Cancelar prévia</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- MODO 2: CONSTRUTOR MANUAL DA REFEIÇÃO -->
+              <div class="card meal-mode-panel" id="meal-mode-manual">
+                <div class="card-header-inline">
+                  <div>
+                    <span class="eyebrow" id="mealFormEyebrow">Nova Refeição</span>
+                    <h2 id="mealFormTitle">Montar Refeição</h2>
+                  </div>
+                  <button class="btn btn-ghost btn-sm hidden" id="cancelEditMealBtn">Cancelar edição</button>
+                </div>
+
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="mealDate">Data</label>
+                    <input type="date" id="mealDate" class="input" />
+                  </div>
+                  <div class="form-group">
+                    <label for="mealCategory">Tipo de refeição</label>
+                    <select id="mealCategory" class="input"></select>
+                  </div>
+                  <div class="form-group">
+                    <label for="mealTime">Horário</label>
+                    <input type="time" id="mealTime" class="input" value="12:00" />
+                  </div>
+                </div>
+
+                <div class="divider"></div>
+
+                <!-- Busca e Seleção de Alimento -->
+                <div class="food-picker-box">
+                  <div class="card-header-inline compact">
+                    <h3>Adicionar alimento à refeição</h3>
+                    <button type="button" class="btn-link" id="openQuickFoodModalBtn">+ Cadastrar novo alimento</button>
+                  </div>
+
+                  <div class="search-input-wrap">
+                    <input type="text" id="mealFoodSearch" class="input" placeholder="Pesquisar alimento no seu banco (ex.: frango, arroz, whey, ovo...)" autocomplete="off" />
+                    <div id="mealFoodSuggestions" class="suggestions-dropdown hidden"></div>
+                  </div>
+
+                  <!-- Alimento Selecionado + Quantidade + Preview Automático -->
+                  <div id="selectedFoodPanel" class="selected-food-panel hidden">
+                    <div class="selected-food-header">
+                      <div>
+                        <strong id="selFoodName">Alimento</strong>
+                        <span class="badge badge-source" id="selFoodSource">Fonte</span>
+                      </div>
+                      <button type="button" class="icon-btn sm" id="clearSelectedFoodBtn" title="Limpar seleção">✕</button>
+                    </div>
+
+                    <p class="muted small" id="selFoodRefInfo">Referência: 100 g</p>
+
+                    <div class="qty-add-row">
+                      <div class="form-group compact-group">
+                        <label for="selFoodQty">Quantidade consumida (<span id="selFoodUnit">g</span>)</label>
+                        <input type="number" id="selFoodQty" class="input" step="any" min="0.1" value="100" />
+                      </div>
+                      <button type="button" class="btn btn-primary" id="addItemToMealBtn">+ Adicionar à refeição</button>
+                    </div>
+
+                    <div class="live-calc-grid" id="liveCalcPreview">
+                      <div class="calc-chip"><span>Calorias</span><strong id="prevKcal">0 kcal</strong></div>
+                      <div class="calc-chip"><span>Proteínas</span><strong id="prevProt">0 g</strong></div>
+                      <div class="calc-chip"><span>Carbos</span><strong id="prevCarbs">0 g</strong></div>
+                      <div class="calc-chip"><span>Gorduras</span><strong id="prevFat">0 g</strong></div>
+                      <div class="calc-chip"><span>Fibras</span><strong id="prevFiber">0 g</strong></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Itens já adicionados na refeição atual -->
+                <div class="meal-builder-items">
+                  <div class="card-header-inline compact">
+                    <h3>Itens desta refeição (<span id="draftItemsCount">0</span>)</h3>
+                    <span class="muted small" id="draftTotalSummary">0 kcal • 0 g prot</span>
+                  </div>
+                  <div id="draftItemsList" class="draft-items-list">
+                    <p class="empty-hint">Pesquise e adicione um ou mais alimentos acima para montar a refeição.</p>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="mealNotes">Observações (opcional)</label>
+                  <input type="text" id="mealNotes" class="input" placeholder="Ex.: pós-treino, preparo na airfryer, sem óleo..." />
+                </div>
+
+                <div class="form-actions">
+                  <button type="button" class="btn btn-primary btn-lg" id="saveMealBtn">💾 Salvar Refeição</button>
+                  <button type="button" class="btn btn-secondary" id="clearDraftMealBtn">Limpar</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Refeições da Data Selecionada -->
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Registros da Data</span>
+                  <h2 id="mealsDateHeading">Refeições do Dia</h2>
+                </div>
+                <span class="badge badge-accent" id="mealsDayTotalBadge">0 kcal</span>
+              </div>
+              <div id="mealsViewList" class="meals-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- 3. VIEW: BANCO DE ALIMENTOS & CADASTRO + API                    -->
+        <!-- =============================================================== -->
+        <section class="view" id="view-foods">
+          <div class="tabs-bar" id="foodsTabsBar">
+            <button class="tab-btn active" data-food-tab="bank">📚 Banco de Alimentos (<span id="foodsCountBadge">0</span>)</button>
+            <button class="tab-btn" data-food-tab="manual">➕ Cadastrar / Editar Alimento</button>
+            <button class="tab-btn" data-food-tab="api">🌐 Buscar em API Nutricional</button>
+          </div>
+
+          <!-- Sub-aba 1: Lista do Banco -->
+          <div class="food-tab-panel active" id="food-tab-bank">
+            <div class="card">
+              <div class="toolbar-row">
+                <input type="text" id="bankSearchInput" class="input flex-1" placeholder="Buscar alimento por nome..." />
+                <select id="bankCategoryFilter" class="input select-auto">
+                  <option value="">Todas as categorias</option>
+                </select>
+                <select id="bankSourceFilter" class="input select-auto">
+                  <option value="">Todas as fontes</option>
+                  <option value="reference_taco">Referência TACO</option>
+                  <option value="manual">Cadastro Manual</option>
+                  <option value="api_openfoodfacts">API Open Food Facts</option>
+                  <option value="api_usda">API USDA FoodData</option>
+                </select>
+                <button class="btn btn-primary" id="btnGoToNewFood">+ Novo Alimento</button>
+              </div>
+
+              <div class="table-responsive">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Alimento</th>
+                      <th>Porção Ref.</th>
+                      <th>Kcal</th>
+                      <th>Prot (g)</th>
+                      <th>Carb (g)</th>
+                      <th>Gord (g)</th>
+                      <th>Fibras (g)</th>
+                      <th>Fonte</th>
+                      <th class="text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody id="foodsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-aba 2: Formulário Manual / Edição -->
+          <div class="food-tab-panel" id="food-tab-manual">
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow" id="foodFormEyebrow">Cadastro Manual</span>
+                  <h2 id="foodFormTitle">Novo Alimento</h2>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelEditFoodBtn">Cancelar edição</button>
+              </div>
+
+              <div id="foodApiOriginBanner" class="info-banner hidden"></div>
+
+              <form id="foodForm">
+                <input type="hidden" id="foodId" />
+                <input type="hidden" id="foodSourceType" value="manual" />
+                <input type="hidden" id="foodSourceDetail" value="Informado manualmente pelo usuário" />
+                <input type="hidden" id="foodBarcode" value="" />
+
+                <div class="form-grid-3">
+                  <div class="form-group span-2">
+                    <label for="foodName">Nome do alimento *</label>
+                    <input type="text" id="foodName" class="input" required placeholder="Ex.: Peito de frango grelhado" />
+                  </div>
+                  <div class="form-group">
+                    <label for="foodCategory">Categoria *</label>
+                    <select id="foodCategory" class="input" required></select>
+                  </div>
+                </div>
+
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="foodRefQty">Quantidade de referência *</label>
+                    <input type="number" id="foodRefQty" class="input" step="any" min="0.1" value="100" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="foodUnit">Unidade de medida *</label>
+                    <select id="foodUnit" class="input" required></select>
+                  </div>
+                  <div class="form-group">
+                    <label for="foodCalories">Calorias (kcal) *</label>
+                    <input type="number" id="foodCalories" class="input" step="any" min="0" required placeholder="Ex.: 165" />
+                  </div>
+                </div>
+
+                <div class="form-grid-4">
+                  <div class="form-group">
+                    <label for="foodProtein">Proteínas (g) *</label>
+                    <input type="number" id="foodProtein" class="input" step="any" min="0" required placeholder="Ex.: 31" />
+                  </div>
+                  <div class="form-group">
+                    <label for="foodCarbs">Carboidratos (g) *</label>
+                    <input type="number" id="foodCarbs" class="input" step="any" min="0" required placeholder="Ex.: 0" />
+                  </div>
+                  <div class="form-group">
+                    <label for="foodFat">Gorduras (g) *</label>
+                    <input type="number" id="foodFat" class="input" step="any" min="0" required placeholder="Ex.: 3.6" />
+                  </div>
+                  <div class="form-group">
+                    <label for="foodFiber">Fibras (g)</label>
+                    <input type="number" id="foodFiber" class="input" step="any" min="0" placeholder="Opcional" />
+                  </div>
+                </div>
+
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="foodSodium">Sódio (mg) — opcional</label>
+                    <input type="number" id="foodSodium" class="input" step="any" min="0" placeholder="Deixe vazio se não disponível" />
+                  </div>
+                  <div class="form-group span-2">
+                    <label for="foodSourceNote">Observação da fonte (rótulo, marca, preparo)</label>
+                    <input type="text" id="foodSourceNote" class="input" placeholder="Ex.: Rótulo da embalagem ou Tabela TACO" />
+                  </div>
+                </div>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="saveFoodBtn">💾 Salvar Alimento</button>
+                  <button type="button" class="btn btn-secondary" id="resetFoodFormBtn">Limpar Campos</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Sub-aba 3: Busca em API Externa -->
+          <div class="food-tab-panel" id="food-tab-api">
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Integração Externa</span>
+                  <h2>Pesquisar em Base Nutricional Online</h2>
+                </div>
+              </div>
+              <p class="muted mb-16">
+                Busque alimentos reais no <strong>Open Food Facts</strong> (gratuito, sem chave, ótimo para rótulos brasileiros) ou na <strong>USDA FoodData Central</strong> (configure sua chave em Configurações). Ao selecionar um resultado, os campos são preenchidos para você conferir e ajustar antes de salvar — campos ausentes nunca são inventados.
+              </p>
+
+              <form id="apiSearchForm" class="toolbar-row">
+                <select id="apiProviderSelect" class="input select-auto">
+                  <option value="openfoodfacts">Open Food Facts (BR / Global)</option>
+                  <option value="usda">USDA FoodData Central</option>
+                </select>
+                <input type="text" id="apiSearchQuery" class="input flex-1" placeholder="Ex.: iogurte natural, aveia em flocos, whey protein, banana..." required />
+                <button type="submit" class="btn btn-primary" id="apiSearchBtn">🔍 Pesquisar</button>
+              </form>
+
+              <div id="apiSearchStatus" class="api-status-box hidden"></div>
+              <div id="apiResultsList" class="api-results-grid"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- 4. VIEW: HISTÓRICO ALIMENTAR                                    -->
+        <!-- =============================================================== -->
+        <section class="view" id="view-history">
+          <div class="history-layout">
+            <!-- Calendário Mensal -->
+            <div class="card calendar-card">
+              <div class="calendar-header">
+                <button class="icon-btn" id="calPrevMonthBtn" aria-label="Mês anterior">‹</button>
+                <h2 id="calMonthLabel">Dezembro 2026</h2>
+                <button class="icon-btn" id="calNextMonthBtn" aria-label="Próximo mês">›</button>
+              </div>
+              <div class="calendar-weekdays">
+                <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
+              </div>
+              <div class="calendar-grid" id="calendarGrid"></div>
+              <div class="calendar-legend">
+                <span><i class="legend-dot dot-ok"></i> Na meta (85–108%)</span>
+                <span><i class="legend-dot dot-low"></i> Muito abaixo (&lt;85%)</span>
+                <span><i class="legend-dot dot-high"></i> Acima (&gt;108%)</span>
+              </div>
+            </div>
+
+            <!-- Detalhes do Dia Selecionado no Calendário -->
+            <div class="card history-detail-card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Consulta Detalhada</span>
+                  <h2 id="histSelectedDateTitle">Selecione uma data</h2>
+                </div>
+                <button class="btn btn-primary btn-sm" id="histAddMealBtn">+ Adicionar refeição</button>
+              </div>
+
+              <div class="hist-summary-grid" id="histDaySummary"></div>
+              <div class="divider"></div>
+              <div id="histMealsList" class="meals-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- 5. VIEW: EVOLUÇÃO (PESO E HIDRATAÇÃO)                           -->
+        <!-- =============================================================== -->
+        <section class="view" id="view-evolution">
+          <!-- KPIs de Peso -->
+          <div class="kpi-grid-4">
+            <div class="card kpi-card">
+              <span class="kpi-label">Peso Atual</span>
+              <strong class="kpi-big" id="evoCurrentWeight">90,0 kg</strong>
+              <span class="muted small" id="evoCurrentWeightDate">—</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Variação Total</span>
+              <strong class="kpi-big" id="evoTotalDiff">0,0 kg</strong>
+              <span class="muted small" id="evoInitialWeightRef">Inicial: 90,0 kg</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Média (últimos 7 dias)</span>
+              <strong class="kpi-big" id="evoAvg7d">—</strong>
+              <span class="muted small" id="evoAvg7dHint">Registre mais pesagens</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">% Gordura Recente</span>
+              <strong class="kpi-big" id="evoBodyFat">—</strong>
+              <span class="muted small">Opcional</span>
+            </div>
+          </div>
+
+          <div class="info-banner">
+            ℹ️ <strong>Nota sobre balança:</strong> oscilações diárias de 0,5 kg a 1,5 kg costumam refletir retenção hídrica, sódio, glicogênio muscular ou trânsito intestinal — não perda ou ganho real de gordura. Priorize sempre a <strong>média semanal</strong> e a tendência ao longo de 2 a 3 semanas.
+          </div>
+
+          <div class="two-col-layout">
+            <!-- Gráfico de Evolução de Peso -->
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Acompanhamento Corporal</span>
+                  <h2>Evolução do Peso</h2>
+                </div>
+                <div class="segmented-control" id="weightChartMode">
+                  <button class="seg-btn active" data-wmode="daily">Diário</button>
+                  <button class="seg-btn" data-wmode="weekly">Semanal</button>
+                  <button class="seg-btn" data-wmode="monthly">Mensal</button>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="weightChartCanvas"></canvas>
+              </div>
+            </div>
+
+            <!-- Formulário de Registro de Peso -->
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Nova Pesagem</span>
+                  <h2 id="weightFormTitle">Registrar Peso Corporal</h2>
+                </div>
+                <button class="btn btn-ghost btn-sm hidden" id="cancelEditWeightBtn">Cancelar</button>
+              </div>
+              <form id="weightForm">
+                <input type="hidden" id="weightEntryId" />
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="weightDate">Data *</label>
+                    <input type="date" id="weightDate" class="input" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="weightValue">Peso (kg) *</label>
+                    <input type="number" id="weightValue" class="input" step="any" min="25" max="350" required placeholder="Ex.: 89.4" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="weightBodyFat">% de gordura corporal (opcional)</label>
+                  <input type="number" id="weightBodyFat" class="input" step="0.1" min="3" max="65" placeholder="Ex.: 22.5" />
+                </div>
+                <div class="form-group">
+                  <label for="weightNotes">Observações (opcional)</label>
+                  <input type="text" id="weightNotes" class="input" placeholder="Ex.: em jejum pela manhã, pós-treino..." />
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">⚖️ Salvar Pesagem</button>
+              </form>
+
+              <div class="divider"></div>
+              <h3 class="mb-8">Histórico de Pesagens</h3>
+              <div id="weightHistoryList" class="compact-list"></div>
+            </div>
+          </div>
+
+          <!-- Controle Detalhado de Hidratação -->
+          <div class="card mt-20">
+            <div class="card-header-inline">
+              <div>
+                <span class="eyebrow">Controle de Hidratação</span>
+                <h2>Água Ingerida — <span id="hydroDateLabel">Hoje</span></h2>
+              </div>
+              <div class="inline-goal-edit">
+                <label for="hydroQuickGoalInput" class="muted small">Meta (L):</label>
+                <input type="number" id="hydroQuickGoalInput" class="input input-xs" step="0.1" min="0.5" max="10" />
+                <button class="btn btn-secondary btn-sm" id="saveHydroGoalBtn">Atualizar</button>
+              </div>
+            </div>
+
+            <div class="hydration-detail-grid">
+              <div>
+                <div class="hydro-big-display">
+                  <strong id="hydroTotalDisplay">0,00 L</strong>
+                  <span class="muted">de <span id="hydroGoalDisplay">3,2 L</span> (<span id="hydroPctDisplay">0%</span>)</span>
+                </div>
+                <div class="progress-track mb-16">
+                  <div class="progress-fill fill-water" id="hydroProgressBar" style="width:0%"></div>
+                </div>
+
+                <div class="quick-water-row">
+                  <button class="btn btn-secondary btn-sm" data-add-water="200">+200 ml (Copo)</button>
+                  <button class="btn btn-secondary btn-sm" data-add-water="300">+300 ml (Caneca)</button>
+                  <button class="btn btn-secondary btn-sm" data-add-water="500">+500 ml (Garrafa)</button>
+                  <button class="btn btn-secondary btn-sm" data-add-water="1000">+1 L</button>
+                </div>
+
+                <form id="customWaterForm" class="custom-water-form">
+                  <input type="number" id="customWaterMl" class="input" min="10" max="5000" step="10" placeholder="Outro volume em ml (ex.: 350)" required />
+                  <button type="submit" class="btn btn-primary">+ Registrar ml</button>
+                </form>
+
+                <div class="mt-16">
+                  <h3 class="mb-8">Registros do dia</h3>
+                  <div id="hydroEntriesList" class="compact-list"></div>
+                </div>
+              </div>
+
+              <div>
+                <h3 class="mb-8">Água nos últimos 7 dias (Litros)</h3>
+                <div class="chart-box chart-sm">
+                  <canvas id="hydrationChartCanvas"></canvas>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- 5B. VIEW: AVALIAÇÃO FÍSICA (IMPORTAÇÃO PDF/DOCX + COMPOSIÇÃO)    -->
+        <!-- =============================================================== -->
+        <section class="view" id="view-assessment">
+          <!-- Card de Importação de Arquivo -->
+          <div class="card mb-16">
+            <div class="card-header-inline">
+              <div>
+                <span class="eyebrow">Importação de Documentos</span>
+                <h2>Importar Avaliação Física (PDF, DOCX ou Texto)</h2>
+              </div>
+              <div class="btn-inline-wrap">
+                <button type="button" class="btn btn-secondary btn-sm" id="evalTogglePasteBtn">📋 Colar texto da avaliação</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="evalManualNewBtn">➕ Lançar manualmente</button>
+              </div>
+            </div>
+
+            <label class="dropzone" id="evalDropzone" for="evalFileInput">
+              <input type="file" id="evalFileInput" accept=".pdf,.docx,.txt,.csv,.html,.htm,.md,.json,*/*" hidden />
+              <div class="dropzone-icon">📄</div>
+              <div class="dropzone-title">Arraste o arquivo da sua avaliação física aqui ou clique para selecionar</div>
+              <div class="dropzone-sub">Suporta <strong>PDF</strong>, <strong>DOCX (Word)</strong>, <strong>CSV</strong>, <strong>HTML</strong>, <strong>TXT</strong> e <strong>JSON</strong> — extração 100% local no seu navegador.</div>
+            </label>
+
+            <div id="evalImportStatus" class="api-status-box hidden mt-12"></div>
+
+            <!-- Caixa opcional para colar texto de avaliação -->
+            <div id="evalPasteBox" class="hidden mt-16">
+              <div class="form-group">
+                <label for="evalPasteTextarea">Cole o texto ou tabela copiada da sua avaliação física</label>
+                <textarea id="evalPasteTextarea" class="input textarea-code" rows="7" placeholder="Ex.:&#10;Data: 11/12/2026&#10;Peso: 90,0 kg | Altura: 175 cm | IMC: 29,4 (Sobrepeso)&#10;Percentual de Gordura: 24,5% | Massa Gorda: 22,05 kg | Massa Magra: 67,95 kg&#10;Circunferências (cm): Cintura 96 | Abdômen 99 | Quadril 104 | Braço Direito 36,5 | Coxa Direita 61&#10;Dobras Cutâneas (mm): Tríceps 16 | Subescapular 22 | Peitoral 18 | Axilar Média 20 | Supra-ilíaca 25 | Abdominal 30 | Coxa 22"></textarea>
+              </div>
+              <div class="form-actions">
+                <button type="button" class="btn btn-primary" id="evalParsePasteBtn">🔍 Extrair Dados do Texto</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="evalClosePasteBtn">Fechar</button>
+              </div>
+            </div>
+
+            <!-- Formulário de Revisão / Edição da Avaliação Importada ou Manual -->
+            <div id="evalEditorWrap" class="hidden mt-16">
+              <div class="divider"></div>
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow" id="evalEditorEyebrow">Revisar Dados Extraídos</span>
+                  <h3 id="evalEditorTitle">Conferir e Salvar Avaliação Física</h3>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="evalCancelEditorBtn">Cancelar</button>
+              </div>
+
+              <form id="evalEditorForm">
+                <input type="hidden" id="evalEditId" />
+                <input type="hidden" id="evalFileName" />
+                <input type="hidden" id="evalSourceType" value="manual" />
+
+                <h4 class="eval-group-title">1. Dados Gerais e Composição Corporal</h4>
+                <div class="form-grid-4">
+                  <div class="form-group">
+                    <label for="evDate">Data da avaliação *</label>
+                    <input type="date" id="evDate" class="input" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="evEvaluator">Avaliador / Clínica</label>
+                    <input type="text" id="evEvaluator" class="input" placeholder="Ex.: Clínica / Nutricionista" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evProtocol">Protocolo / Método</label>
+                    <input type="text" id="evProtocol" class="input" placeholder="Ex.: Pollock 7 dobras / InBody" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evIdealWeight">Peso ideal (kg)</label>
+                    <input type="number" id="evIdealWeight" class="input" step="any" />
+                  </div>
+                </div>
+
+                <div class="form-grid-4">
+                  <div class="form-group">
+                    <label for="evWeight">Peso (kg)</label>
+                    <input type="number" id="evWeight" class="input" step="any" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evHeight">Altura (cm)</label>
+                    <input type="number" id="evHeight" class="input" step="any" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evBmi">IMC (kg/m²)</label>
+                    <input type="number" id="evBmi" class="input" step="any" placeholder="Auto se vazio" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evBmiClass">Classificação do IMC</label>
+                    <input type="text" id="evBmiClass" class="input" placeholder="Auto se vazio" />
+                  </div>
+                </div>
+
+                <div class="form-grid-4">
+                  <div class="form-group">
+                    <label for="evBodyFat">% de Gordura</label>
+                    <input type="number" id="evBodyFat" class="input" step="any" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evFatMass">Massa de Gordura (kg)</label>
+                    <input type="number" id="evFatMass" class="input" step="any" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evLeanMass">Massa Magra (kg)</label>
+                    <input type="number" id="evLeanMass" class="input" step="any" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evMuscleMass">Massa Muscular (kg)</label>
+                    <input type="number" id="evMuscleMass" class="input" step="any" />
+                  </div>
+                </div>
+
+                <div class="form-grid-4">
+                  <div class="form-group">
+                    <label for="evBoneMass">Massa Óssea (kg)</label>
+                    <input type="number" id="evBoneMass" class="input" step="any" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evResidualMass">Massa Residual (kg)</label>
+                    <input type="number" id="evResidualMass" class="input" step="any" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evVisceral">Gordura Visceral (nível)</label>
+                    <input type="number" id="evVisceral" class="input" step="any" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evRcq">RCQ (Cintura / Quadril)</label>
+                    <input type="number" id="evRcq" class="input" step="any" placeholder="Auto se vazio" />
+                  </div>
+                </div>
+
+                <div class="form-grid-4">
+                  <div class="form-group">
+                    <label for="evBodyFatClass">Classif. % Gordura</label>
+                    <input type="text" id="evBodyFatClass" class="input" placeholder="Ex.: Alta I / Adequado" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evCmbCm">Circ. Musc. Braço — CMB (cm)</label>
+                    <input type="number" id="evCmbCm" class="input" step="any" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evCmbClass">Classificação CMB</label>
+                    <input type="text" id="evCmbClass" class="input" placeholder="Ex.: Adequado" />
+                  </div>
+                  <div class="form-group">
+                    <label for="evBodyDensity">Densidade Corporal (g/mL)</label>
+                    <input type="number" id="evBodyDensity" class="input" step="any" />
+                  </div>
+                </div>
+
+                <h4 class="eval-group-title mt-16">2. Circunferências Musculares / Perimetria (cm)</h4>
+                <div class="form-grid-4" id="evalCircEditorGrid"></div>
+
+                <h4 class="eval-group-title mt-16">3. Dobras Cutâneas (mm)</h4>
+                <div class="form-grid-4" id="evalSkinfoldsEditorGrid"></div>
+
+                <h4 class="eval-group-title mt-16">4. Diâmetros Ósseos (cm)</h4>
+                <div class="form-grid-3" id="evalDiametersEditorGrid"></div>
+
+                <div id="evalExtractedTablesPreview" class="mt-16"></div>
+
+                <div class="form-group mt-16">
+                  <label for="evNotes">Observações gerais da avaliação</label>
+                  <input type="text" id="evNotes" class="input" placeholder="Ex.: avaliação inicial, retorno de 30 dias..." />
+                </div>
+
+                <label class="sync-check-row mb-12">
+                  <input type="checkbox" id="evSyncProfileCheck" checked />
+                  <span>Sincronizar peso, altura e % de gordura desta avaliação com o <strong>Perfil Corporal</strong> e a aba <strong>Evolução</strong></span>
+                </label>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary btn-lg">💾 Salvar Avaliação Física</button>
+                  <button type="button" class="btn btn-secondary" id="evalCancelEditorBtn2">Cancelar</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- Painel de Avaliações Salvas + Visualização Completa -->
+          <div id="evalEmptyStateCard" class="card">
+            <div class="empty-state">
+              <span class="empty-state-icon">📏</span>
+              <p><strong>Nenhuma avaliação física importada ainda.</strong></p>
+              <p class="small muted mt-4">Importe seu arquivo em PDF ou DOCX acima (ou lance manualmente) para visualizar IMC, composição corporal, circunferências, dobras cutâneas e todas as tabelas da sua avaliação.</p>
+            </div>
+          </div>
+
+          <div id="evalDashboardWrap" class="hidden">
+            <!-- Barra de Seleção de Avaliação -->
+            <div class="card mb-16">
+              <div class="toolbar-row" style="margin-bottom:0;">
+                <div style="display:flex;align-items:center;gap:10px;flex:1;flex-wrap:wrap;">
+                  <strong class="small muted">Avaliação exibida:</strong>
+                  <select id="evalSelectDropdown" class="input select-auto" style="min-width:250px;"></select>
+                  <span class="badge badge-source" id="evalActiveMetaBadge"></span>
+                </div>
+                <div class="btn-inline-wrap">
+                  <button type="button" class="btn btn-secondary btn-sm" id="evalEditActiveBtn">✏️ Editar</button>
+                  <button type="button" class="btn btn-danger-outline btn-sm" id="evalDeleteActiveBtn">🗑️ Excluir</button>
+                </div>
+              </div>
+              <p class="muted small mt-8 hidden" id="evalActiveNotes"></p>
+            </div>
+
+            <!-- KPIs Principais: Peso, Altura, IMC + Classificação, % Gordura, Massa Gorda, Massa Magra -->
+            <div class="kpi-grid-4 mb-16" id="evalPrimaryKpis"></div>
+
+            <!-- Barra Visual de Composição Corporal (Massa Magra vs Massa de Gordura) -->
+            <div class="card mb-16" id="evalCompBarCard">
+              <div class="card-header-inline compact">
+                <div>
+                  <span class="eyebrow">Composição Corporal</span>
+                  <h3>Proporção Massa Magra × Massa de Gordura</h3>
+                </div>
+                <span class="muted small" id="evalExtraMassesLine"></span>
+              </div>
+              <div class="comp-bar-track">
+                <div class="comp-bar-lean" id="evalCompLeanFill" style="width:75%"></div>
+                <div class="comp-bar-fat" id="evalCompFatFill" style="width:25%"></div>
+              </div>
+              <div class="comp-bar-legend" id="evalCompLegend"></div>
+            </div>
+
+            <!-- Circunferências + Dobras Cutâneas (lado a lado) -->
+            <div class="two-col-layout mb-16">
+              <!-- Tabela de Circunferências Musculares -->
+              <div class="card">
+                <div class="card-header-inline">
+                  <div>
+                    <span class="eyebrow">Perimetria</span>
+                    <h2>Circunferências Musculares (cm)</h2>
+                  </div>
+                  <span class="badge badge-neutral" id="evalRcqBadge">RCQ: —</span>
+                </div>
+                <div id="evalCircDisplayTable"></div>
+              </div>
+
+              <!-- Dobras Cutâneas + Gráfico -->
+              <div class="card">
+                <div class="card-header-inline">
+                  <div>
+                    <span class="eyebrow">Adipometria</span>
+                    <h2>Dobras Cutâneas (mm)</h2>
+                  </div>
+                  <span class="badge badge-accent" id="evalSkinfoldSumBadge">Soma: —</span>
+                </div>
+                <div class="chart-box chart-sm mb-16" id="evalSkinfoldChartWrap">
+                  <canvas id="evalSkinfoldChart"></canvas>
+                </div>
+                <div id="evalSkinfoldDisplayTable"></div>
+              </div>
+            </div>
+
+            <!-- Todas as Tabelas Extraídas do Documento Importado -->
+            <div class="card hidden" id="evalAllTablesCard">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Dados Completos do Documento</span>
+                  <h2>Tabelas Extraídas da Avaliação</h2>
+                </div>
+                <span class="badge badge-neutral" id="evalTablesCountBadge">0 tabelas</span>
+              </div>
+              <div id="evalAllTablesContainer" class="stack-col"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- 6. VIEW: RELATÓRIOS E ANÁLISES                                  -->
+        <!-- =============================================================== -->
+        <section class="view" id="view-reports">
+          <div class="toolbar-row mb-16">
+            <div class="segmented-control" id="reportPeriodGroup">
+              <button class="seg-btn active" data-days="7">7 dias</button>
+              <button class="seg-btn" data-days="14">14 dias</button>
+              <button class="seg-btn" data-days="30">30 dias</button>
+              <button class="seg-btn" data-days="all">Tudo</button>
+            </div>
+            <div class="export-actions">
+              <button class="btn btn-secondary btn-sm" id="repExportCsvBtn">📄 Exportar CSV</button>
+              <button class="btn btn-secondary btn-sm" id="repExportJsonBtn">💾 Backup JSON</button>
+            </div>
+          </div>
+
+          <!-- KPIs de Médias e Aderência -->
+          <div class="kpi-grid-4">
+            <div class="card kpi-card">
+              <span class="kpi-label">Média Calórica</span>
+              <strong class="kpi-big" id="repAvgCal">0 kcal</strong>
+              <span class="muted small" id="repAvgCalSub">Meta: 2.200 kcal</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Média de Proteínas</span>
+              <strong class="kpi-big" id="repAvgProt">0 g</strong>
+              <span class="muted small" id="repAvgProtSub">Meta: 180 g</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Meta Calórica Atingida</span>
+              <strong class="kpi-big" id="repDaysCalHit">0 / 0</strong>
+              <span class="muted small">Faixa saudável (85%–108%)</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Meta Proteica Atingida</span>
+              <strong class="kpi-big" id="repDaysProtHit">0 / 0</strong>
+              <span class="muted small">≥ 90% da meta diária</span>
+            </div>
+          </div>
+
+          <div class="kpi-grid-4 mt-16">
+            <div class="card kpi-card compact-kpi">
+              <span class="kpi-label">Média Carboidratos</span>
+              <strong id="repAvgCarbs">0 g</strong>
+            </div>
+            <div class="card kpi-card compact-kpi">
+              <span class="kpi-label">Média Gorduras</span>
+              <strong id="repAvgFat">0 g</strong>
+            </div>
+            <div class="card kpi-card compact-kpi">
+              <span class="kpi-label">Média Fibras</span>
+              <strong id="repAvgFiber">0 g</strong>
+            </div>
+            <div class="card kpi-card compact-kpi">
+              <span class="kpi-label">Média Água</span>
+              <strong id="repAvgWater">0,0 L</strong>
+            </div>
+          </div>
+
+          <div class="two-col-layout mt-20">
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Tendência Diária</span>
+                  <h2>Calorias vs Meta e TMB</h2>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="reportCaloriesChart"></canvas>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Aderência Proteica</span>
+                  <h2>Proteínas Diárias vs Meta</h2>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="reportProteinChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="card mt-20">
+            <div class="card-header-inline">
+              <div>
+                <span class="eyebrow">Comparação Semanal</span>
+                <h2>Média Semanal (Calorias e Proteínas)</h2>
+              </div>
+            </div>
+            <div class="chart-box chart-sm">
+              <canvas id="reportWeeklyChart"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- 7. VIEW: PERFIL CORPORAL E ANAMNESE                             -->
+        <!-- =============================================================== -->
+        <section class="view" id="view-settings">
+          <div class="two-col-layout">
+            <!-- Perfil Corporal, Treinos e Metas -->
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Perfil Corporal &amp; Anamnese</span>
+                  <h2>Seus Dados, Treinos e Metas</h2>
+                </div>
+                <div class="btn-inline-wrap">
+                  <button type="button" class="btn btn-ghost btn-sm" id="reopenAnamnesisBtn">📝 Refazer Anamnese</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="recalcProfileBtn">🔄 Recalcular Tudo</button>
+                </div>
+              </div>
+
+              <form id="profileForm">
+                <div class="form-grid-3">
+                  <div class="form-group span-2">
+                    <label for="profName">Nome</label>
+                    <input type="text" id="profName" class="input" placeholder="Como prefere ser chamado?" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="profSex">Sexo</label>
+                    <select id="profSex" class="input" required>
+                      <option value="">Selecione...</option>
+                      <option value="male">Masculino</option>
+                      <option value="female">Feminino</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="profAge">Idade (anos)</label>
+                    <input type="number" id="profAge" class="input" min="14" max="110" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="profHeight">Altura (cm)</label>
+                    <input type="number" id="profHeight" class="input" min="100" max="240" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="profWeight">Peso atual (kg)</label>
+                    <input type="number" id="profWeight" class="input" step="any" min="30" max="300" required />
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="profGoal">Objetivo principal</label>
+                    <select id="profGoal" class="input" required>
+                      <option value="">Selecione...</option>
+                      <option value="cut_preserve">Emagrecimento com preservação de massa muscular</option>
+                      <option value="cut">Emagrecimento moderado</option>
+                      <option value="maintenance">Manutenção de peso</option>
+                      <option value="bulk">Ganho de massa muscular</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="profActivity">Rotina diária / trabalho</label>
+                    <select id="profActivity" class="input" required>
+                      <option value="">Selecione...</option>
+                      <option value="sedentary">Sedentária (trabalho sentado)</option>
+                      <option value="light">Levemente ativa</option>
+                      <option value="moderate">Moderadamente ativa</option>
+                      <option value="active">Muito ativa</option>
+                      <option value="very_active">Trabalho físico intenso</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="divider"></div>
+                <h3 class="mb-12">🏋️ Musculação</h3>
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="profStrength">Vezes por semana</label>
+                    <input type="number" id="profStrength" class="input" min="0" max="7" />
+                  </div>
+                  <div class="form-group">
+                    <label for="profStrengthDuration">Duração média (min/treino)</label>
+                    <input type="number" id="profStrengthDuration" class="input" min="0" max="240" placeholder="Ex.: 60" />
+                  </div>
+                  <div class="form-group">
+                    <label for="profStrengthFasted">Treina em jejum?</label>
+                    <select id="profStrengthFasted" class="input">
+                      <option value="false">Não</option>
+                      <option value="true">Sim</option>
+                    </select>
+                  </div>
+                </div>
+
+                <h3 class="mb-12 mt-4">🏃 Cardio / Corrida</h3>
+                <div class="form-grid-4">
+                  <div class="form-group">
+                    <label for="profCardio">Vezes/sem</label>
+                    <input type="number" id="profCardio" class="input" min="0" max="14" />
+                  </div>
+                  <div class="form-group">
+                    <label for="profCardioKm">Distância (km)</label>
+                    <input type="number" id="profCardioKm" class="input" step="0.1" min="0" max="60" placeholder="Ex.: 5" />
+                  </div>
+                  <div class="form-group">
+                    <label for="profCardioPace">Pace (min/km)</label>
+                    <input type="text" id="profCardioPace" class="input" placeholder="Ex.: 6:30" />
+                  </div>
+                  <div class="form-group">
+                    <label for="profCardioFasted">Em jejum?</label>
+                    <select id="profCardioFasted" class="input">
+                      <option value="false">Não</option>
+                      <option value="true">Sim</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="profCurrentWater">Consumo habitual de água (L/dia — opcional)</label>
+                    <input type="number" id="profCurrentWater" class="input" step="0.1" min="0" max="10" placeholder="Ex.: 2.5" />
+                  </div>
+                  <div class="form-group">
+                    <label>Resumo do gasto calculado</label>
+                    <div class="calc-summary-inline" id="profEnergyBreakdown">Clique em "Recalcular Tudo" para atualizar pelas novas medidas.</div>
+                  </div>
+                </div>
+
+                <div class="divider"></div>
+                <h3 class="mb-12">Estimativas Energéticas e Metas Diárias (Editáveis)</h3>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="profBmr">Metabolismo basal estimado (kcal)</label>
+                    <input type="number" id="profBmr" class="input" min="800" max="5000" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="profTdee">Gasto energético diário estimado (kcal)</label>
+                    <input type="number" id="profTdee" class="input" min="1000" max="7000" required />
+                  </div>
+                </div>
+
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="profCalGoal">Meta calórica (kcal)</label>
+                    <input type="number" id="profCalGoal" class="input" min="1000" max="6000" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="profProtGoal">Meta de proteínas (g)</label>
+                    <input type="number" id="profProtGoal" class="input" min="30" max="400" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="profFatGoal">Meta de gorduras (g)</label>
+                    <input type="number" id="profFatGoal" class="input" min="20" max="250" required />
+                  </div>
+                </div>
+
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="profCarbsGoal">Meta de carboidratos (g)</label>
+                    <input type="number" id="profCarbsGoal" class="input" min="20" max="800" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="profFiberGoal">Meta de fibras (g)</label>
+                    <input type="number" id="profFiberGoal" class="input" min="10" max="80" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="profWaterGoal">Meta de água recomendada (L)</label>
+                    <input type="number" id="profWaterGoal" class="input" step="0.1" min="0.5" max="10" required />
+                  </div>
+                </div>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">💾 Salvar Perfil Corporal</button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Coluna Direita: Aparência, APIs, Backup e Aviso -->
+            <div class="stack-col">
+              <!-- Tema e APIs -->
+              <div class="card">
+                <span class="eyebrow">Preferências e Integrações</span>
+                <h2 class="mb-12">Tema &amp; APIs Nutricionais</h2>
+
+                <div class="setting-row">
+                  <div>
+                    <strong>Tema da interface</strong>
+                    <p class="muted small">Alterna entre modo escuro e modo claro.</p>
+                  </div>
+                  <button type="button" class="btn btn-secondary btn-sm" id="settingsThemeBtn">Alternar tema</button>
+                </div>
+
+                <div class="divider"></div>
+
+                <div class="form-group">
+                  <label for="usdaApiKeyInput">Chave API USDA FoodData Central (opcional)</label>
+                  <input type="password" id="usdaApiKeyInput" class="input" placeholder="Cole sua API Key da USDA (gratuita em fdc.nal.usda.gov)" />
+                  <p class="muted small mt-4">O Open Food Facts já funciona automaticamente sem chave. A chave USDA é opcional e salva apenas localmente no navegador.</p>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="saveApiSettingsBtn">Salvar chave API</button>
+              </div>
+
+              <!-- Backup e Restauração -->
+              <div class="card">
+                <span class="eyebrow">Segurança e Transferência</span>
+                <h2 class="mb-12">Backup, Importação e Exportação</h2>
+                <p class="muted small mb-16">
+                  Seus dados ficam salvos localmente neste navegador. Exporte um backup em JSON para transferir seu perfil e histórico para outro celular ou computador.
+                </p>
+
+                <div class="backup-actions-grid">
+                  <button type="button" class="btn btn-primary" id="exportJsonBtn">⬇️ Exportar Backup (JSON)</button>
+                  <button type="button" class="btn btn-secondary" id="exportCsvBtn">📄 Exportar Planilha (CSV)</button>
+                  <label class="btn btn-secondary file-btn-label" for="importJsonInput">
+                    ⬆️ Importar Backup (JSON)
+                    <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
+                  </label>
+                </div>
+
+                <div class="divider"></div>
+                <div class="danger-zone">
+                  <p class="muted small mb-8"><strong>Redefinir aplicativo:</strong></p>
+                  <div class="btn-inline-wrap">
+                    <button type="button" class="btn btn-ghost btn-sm" id="clearRecordsBtn">Limpar apenas refeições/peso/água</button>
+                    <button type="button" class="btn btn-danger-outline btn-sm" id="resetFreshAppBtn">Reiniciar tudo (nova anamnese)</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Aviso de Responsabilidade -->
+              <div class="card disclaimer-card">
+                <span class="eyebrow">Aviso Importante</span>
+                <h3>Uso Informativo</h3>
+                <p class="muted small">
+                  As estimativas de metabolismo basal, gasto energético, hidratação, calorias e macronutrientes exibidas neste aplicativo têm caráter estritamente informativo e educacional, não substituindo avaliação, diagnóstico ou prescrição de médico ou nutricionista. Este aplicativo não recomenda dietas extremamente restritivas nem orienta ajustes de medicamentos ou substâncias para emagrecimento.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAV (MOBILE) -->
+  <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navegação rápida">
+    <button class="mnav-item active" data-view="dashboard"><span>📊</span><small>Início</small></button>
+    <button class="mnav-item" data-view="meals"><span>🍽️</span><small>Refeição</small></button>
+    <button class="mnav-item" data-view="foods"><span>🥗</span><small>Alimentos</small></button>
+    <button class="mnav-item" data-view="history"><span>📅</span><small>Histórico</small></button>
+    <button class="mnav-item" data-view="evolution"><span>⚖️</span><small>Evolução</small></button>
+    <button class="mnav-item" data-view="reports"><span>📈</span><small>Relatórios</small></button>
+  </nav>
+
+  <!-- OVERLAY MOBILE DRAWER -->
+  <div class="drawer-backdrop hidden" id="drawerBackdrop"></div>
+
+  <!-- OVERLAY DE BOAS-VINDAS E ANAMNESE COMPLETA (PRIMEIRO ACESSO / NOVO DISPOSITIVO) -->
+  <div class="onboarding-overlay hidden" id="onboardingOverlay" role="dialog" aria-modal="true" aria-labelledby="obMainTitle">
+    <div class="onboarding-card">
+      <div class="onboarding-top">
+        <div class="brand" style="padding:0;">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 28 28" fill="none">
+              <rect width="28" height="28" rx="8" fill="url(#obGrad)"/>
+              <path d="M14 6C9.58 6 6 9.58 6 14s3.58 8 8 8 8-3.58 8-8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+              <path d="M14 9v5l3.5 2.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="20.5" cy="7.5" r="2.2" fill="#34d399"/>
+              <defs>
+                <linearGradient id="obGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#10b981"/>
+                  <stop offset="1" stop-color="#0ea5e9"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">NutriTrack</span>
+            <span class="brand-tag">Anamnese Nutricional Inicial</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm hidden" id="obCloseBtn">Fechar ✕</button>
+      </div>
+
+      <!-- Barra de Progresso dos 4 Passos -->
+      <div class="ob-stepper" id="obStepper">
+        <div class="ob-step active" data-ob-indicator="1"><span>1</span><small>Dados</small></div>
+        <div class="ob-step" data-ob-indicator="2"><span>2</span><small>Objetivo</small></div>
+        <div class="ob-step" data-ob-indicator="3"><span>3</span><small>Treinos &amp; Água</small></div>
+        <div class="ob-step" data-ob-indicator="4"><span>4</span><small>Seu Plano</small></div>
+      </div>
+
+      <!-- PASSO 1: BOAS-VINDAS E DADOS PESSOAIS -->
+      <div class="ob-panel active" data-ob-step="1">
+        <div class="ob-welcome-hero">
+          <span class="eyebrow">Bem-vindo(a)!</span>
+          <h2 id="obMainTitle">Vamos personalizar o seu acompanhamento nutricional</h2>
+          <p class="muted">
+            Responda rapidamente esta anamnese corporal para calcularmos com mais precisão o seu metabolismo basal, gasto diário, metas de macronutrientes e a quantidade ideal de água por dia. Tudo fica salvo com privacidade no seu dispositivo.
+          </p>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="obName">Seu nome *</label>
+            <input type="text" id="obName" class="input" placeholder="Ex.: Felipe" autocomplete="given-name" />
+          </div>
+          <div class="form-group">
+            <label for="obSex">Sexo biológico (para cálculo basal) *</label>
+            <select id="obSex" class="input">
+              <option value="">Selecione...</option>
+              <option value="male">Masculino</option>
+              <option value="female">Feminino</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label for="obAge">Idade (anos) *</label>
+            <input type="number" id="obAge" class="input" min="14" max="110" placeholder="Ex.: 30" />
+          </div>
+          <div class="form-group">
+            <label for="obHeight">Altura (cm) *</label>
+            <input type="number" id="obHeight" class="input" min="100" max="240" placeholder="Ex.: 175" />
+          </div>
+          <div class="form-group">
+            <label for="obWeight">Peso atual (kg) *</label>
+            <input type="number" id="obWeight" class="input" step="any" min="30" max="300" placeholder="Ex.: 90" />
+          </div>
+        </div>
+
+        <div class="ob-import-bar">
+          <span class="muted small">Já tem um backup de outro dispositivo?</span>
+          <label class="btn-link" for="obImportJsonInput" style="cursor:pointer;">
+            ⬆️ Importar Backup (JSON)
+            <input type="file" id="obImportJsonInput" accept=".json,application/json" hidden />
+          </label>
+        </div>
+      </div>
+
+      <!-- PASSO 2: OBJETIVO E ROTINA DIÁRIA -->
+      <div class="ob-panel" data-ob-step="2">
+        <span class="eyebrow">Etapa 2 de 4</span>
+        <h2 class="mb-8">Qual é o seu objetivo e como é sua rotina?</h2>
+        <p class="muted small mb-16">Sua movimentação fora dos treinos (trabalho sentado ou em pé) tem grande peso no gasto energético diário.</p>
+
+        <div class="form-group">
+          <label for="obGoal">Objetivo principal *</label>
+          <select id="obGoal" class="input">
+            <option value="">Selecione seu objetivo...</option>
+            <option value="cut_preserve">Emagrecimento com preservação de massa muscular</option>
+            <option value="cut">Emagrecimento moderado</option>
+            <option value="maintenance">Manutenção de peso e saúde</option>
+            <option value="bulk">Ganho de massa muscular (hipertrofia)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="obActivity">Rotina profissional e movimentação no dia a dia *</label>
+          <select id="obActivity" class="input">
+            <option value="">Selecione sua rotina...</option>
+            <option value="sedentary">Predominantemente sentado(a) — escritório / computador</option>
+            <option value="light">Levemente ativo(a) — pequenas caminhadas e tarefas em pé</option>
+            <option value="moderate">Moderadamente ativo(a) — movimentação frequente no dia</option>
+            <option value="active">Muito ativo(a) — passa grande parte do dia em pé/andando</option>
+            <option value="very_active">Trabalho físico intenso</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- PASSO 3: TREINOS (MUSCULAÇÃO + CARDIO) E HIDRATAÇÃO -->
+      <div class="ob-panel" data-ob-step="3">
+        <span class="eyebrow">Etapa 3 de 4</span>
+        <h2 class="mb-8">Detalhes dos seus treinos e hidratação</h2>
+        <p class="muted small mb-16">Informar duração da musculação, distância, pace e jejum torna o cálculo do seu gasto diário e da água muito mais preciso.</p>
+
+        <div class="ob-section-box mb-12">
+          <h3 class="mb-8">🏋️ Musculação / Treino de Força</h3>
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label for="obStrengthFreq">Quantas vezes por semana? *</label>
+              <input type="number" id="obStrengthFreq" class="input" min="0" max="7" placeholder="Ex.: 4 (ou 0 se não faz)" />
+            </div>
+            <div class="form-group">
+              <label for="obStrengthMin">Tempo médio por treino (min)</label>
+              <input type="number" id="obStrengthMin" class="input" min="0" max="240" placeholder="Ex.: 70" />
+            </div>
+            <div class="form-group">
+              <label for="obStrengthFasted">Treina musculação em jejum?</label>
+              <select id="obStrengthFasted" class="input">
+                <option value="false">Não</option>
+                <option value="true">Sim</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-section-box mb-12">
+          <h3 class="mb-8">🏃 Cardio / Corrida</h3>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="obCardioFreq">Quantas vezes por semana? *</label>
+              <input type="number" id="obCardioFreq" class="input" min="0" max="14" placeholder="Ex.: 3 (ou 0 se não faz)" />
+            </div>
+            <div class="form-group">
+              <label for="obCardioKm">Quantos km por sessão (média)?</label>
+              <input type="number" id="obCardioKm" class="input" step="0.1" min="0" max="60" placeholder="Ex.: 5" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="obCardioPace">Qual o seu pace médio de corrida (min/km)?</label>
+              <input type="text" id="obCardioPace" class="input" placeholder="Ex.: 6:30" />
+            </div>
+            <div class="form-group">
+              <label for="obCardioFasted">Faz cardio/corrida em jejum?</label>
+              <select id="obCardioFasted" class="input">
+                <option value="false">Não</option>
+                <option value="true">Sim</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="ob-section-box">
+          <h3 class="mb-8">💧 Consumo Atual de Água</h3>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="obCurrentWater">Quantos litros de água você costuma beber por dia atualmente? (opcional)</label>
+            <input type="number" id="obCurrentWater" class="input" step="0.1" min="0" max="10" placeholder="Ex.: 2.0 (vamos calcular sua meta ideal na próxima etapa)" />
+          </div>
+        </div>
+      </div>
+
+      <!-- PASSO 4: RESULTADO DA ANAMNESE & METAS PROPOSTAS -->
+      <div class="ob-panel" data-ob-step="4">
+        <span class="eyebrow">Etapa 4 de 4 — Estimativa Personalizada</span>
+        <h2 id="obResultHeadline" class="mb-8">Seu plano inicial foi calculado!</h2>
+        <p class="muted small mb-12">Confira o detalhamento do seu metabolismo e ajuste qualquer meta se desejar antes de começar.</p>
+
+        <div class="ob-summary-cards" id="obSummaryCards"></div>
+        <div id="obPersonalizedTips" class="mt-12 mb-12"></div>
+
+        <h3 class="mb-8">Metas diárias iniciais (editáveis)</h3>
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label for="obResCal">Meta Calórica (kcal)</label>
+            <input type="number" id="obResCal" class="input" min="1000" max="6000" />
+          </div>
+          <div class="form-group">
+            <label for="obResProt">Proteínas (g)</label>
+            <input type="number" id="obResProt" class="input" min="30" max="400" />
+          </div>
+          <div class="form-group">
+            <label for="obResWater">Água proposta (Litros/dia)</label>
+            <input type="number" id="obResWater" class="input" step="0.1" min="1" max="10" />
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label for="obResCarbs">Carboidratos (g)</label>
+            <input type="number" id="obResCarbs" class="input" min="20" max="800" />
+          </div>
+          <div class="form-group">
+            <label for="obResFat">Gorduras (g)</label>
+            <input type="number" id="obResFat" class="input" min="20" max="250" />
+          </div>
+          <div class="form-group">
+            <label for="obResFiber">Fibras (g)</label>
+            <input type="number" id="obResFiber" class="input" min="10" max="80" />
+          </div>
+        </div>
+
+        <p class="muted small mt-4">
+          ℹ️ Estimativas educativas baseadas na equação de Mifflin-St Jeor e na sua rotina informada. Não substituem prescrição médica ou nutricional.
+        </p>
+      </div>
+
+      <!-- RODAPÉ DE NAVEGAÇÃO DA ANAMNESE -->
+      <div class="ob-footer">
+        <button type="button" class="btn btn-secondary hidden" id="obPrevBtn">← Voltar</button>
+        <div style="margin-left:auto;display:flex;gap:10px;">
+          <button type="button" class="btn btn-primary btn-lg" id="obNextBtn">Continuar →</button>
+          <button type="button" class="btn btn-primary btn-lg hidden" id="obFinishBtn">🚀 Começar a usar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CADASTRO RÁPIDO DE ALIMENTO (A PARTIR DA TELA DE REFEIÇÃO) -->
+  <div class="modal-backdrop hidden" id="quickFoodModal" role="dialog" aria-modal="true" aria-labelledby="quickFoodModalTitle">
+    <div class="modal-card">
+      <div class="card-header-inline">
+        <h2 id="quickFoodModalTitle">Cadastrar Alimento Rápido</h2>
+        <button class="icon-btn" id="closeQuickFoodModalBtn" aria-label="Fechar">✕</button>
+      </div>
+      <form id="quickFoodForm">
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="qfName">Nome *</label>
+            <input type="text" id="qfName" class="input" required placeholder="Ex.: Queijo minas frescal" />
+          </div>
+          <div class="form-group">
+            <label for="qfCategory">Categoria</label>
+            <select id="qfCategory" class="input"></select>
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label for="qfRefQty">Porção ref. *</label>
+            <input type="number" id="qfRefQty" class="input" step="any" min="0.1" value="100" required />
+          </div>
+          <div class="form-group">
+            <label for="qfUnit">Unidade *</label>
+            <select id="qfUnit" class="input"></select>
+          </div>
+          <div class="form-group">
+            <label for="qfCalories">Calorias (kcal) *</label>
+            <input type="number" id="qfCalories" class="input" step="any" min="0" required />
+          </div>
+        </div>
+        <div class="form-grid-4">
+          <div class="form-group">
+            <label for="qfProtein">Prot (g) *</label>
+            <input type="number" id="qfProtein" class="input" step="any" min="0" required />
+          </div>
+          <div class="form-group">
+            <label for="qfCarbs">Carb (g) *</label>
+            <input type="number" id="qfCarbs" class="input" step="any" min="0" required />
+          </div>
+          <div class="form-group">
+            <label for="qfFat">Gord (g) *</label>
+            <input type="number" id="qfFat" class="input" step="any" min="0" required />
+          </div>
+          <div class="form-group">
+            <label for="qfFiber">Fibras (g)</label>
+            <input type="number" id="qfFiber" class="input" step="any" min="0" />
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Salvar e Selecionar</button>
+          <button type="button" class="btn btn-secondary" id="cancelQuickFoodBtn">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
+  <script src="data.js"></script>
+  <script src="api.js"></script>
+  <script src="parser.js"></script>
+  <script src="assessment.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

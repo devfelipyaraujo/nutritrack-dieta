@@ -1,0 +1,3234 @@
+/**
+ * NutriTrack Pro — Controlador Principal da Aplicação
+ * Gerencia navegação, estado da UI, cálculos em tempo real, gráficos (Chart.js),
+ * integração com APIs, histórico, hidratação, evolução de peso e backup.
+ */
+(function (global) {
+  'use strict';
+
+  const {
+    MEAL_CATEGORIES,
+    FOOD_CATEGORIES,
+    UNITS,
+    SOURCE_LABELS,
+    Calc,
+    Store,
+    toISODate,
+    getTodayISO,
+    shiftISODate,
+    parseISODate,
+    formatDateBR,
+    formatNumber,
+    formatInt,
+    normalizeText,
+    generateId,
+    formatPaceDisplay
+  } = global.NutriData;
+
+  const API = global.NutriAPI;
+  const Parser = global.NutriParser;
+  const Assessment = global.NutriAssessment;
+
+  // =========================================================================
+  // ESTADO DA INTERFACE
+  // =========================================================================
+
+  const UI = {
+    activeView: 'dashboard',
+    activeDate: getTodayISO(),
+    historySelectedDate: getTodayISO(),
+    calendarYear: new Date().getFullYear(),
+    calendarMonth: new Date().getMonth(), // 0-11
+    weightChartMode: 'daily', // daily | weekly | monthly
+    reportDays: '7', // 7 | 14 | 30 | all
+
+    // Construtor de refeição
+    activeMealMode: 'text', // text | manual
+    editingMealId: null,
+    selectedFood: null,
+    draftItems: [],
+
+    // Importação por texto
+    parsedPreview: null,
+    pendingQuickFoodParseTarget: null, // { mealIdx, itemIdx }
+
+    // Anamnese / Onboarding
+    obStep: 1,
+    obIsReEdit: false,
+    obLastCalc: null,
+
+    // Banco de alimentos
+    activeFoodTab: 'bank',
+    editingFoodId: null,
+    lastApiResults: [],
+
+    // Avaliação Física
+    activeAssessmentId: null,
+    draftAssessmentTables: [],
+
+    // Instâncias Chart.js
+    charts: {
+      weight: null,
+      hydration: null,
+      evalSkinfolds: null,
+      repCalories: null,
+      repProtein: null,
+      repWeekly: null
+    }
+  };
+
+  const VIEW_META = {
+    dashboard: { title: 'Dashboard', subtitle: 'Resumo nutricional e metas do dia' },
+    meals: { title: 'Registrar Refeição', subtitle: 'Cole texto ou monte sua refeição com cálculo automático' },
+    foods: { title: 'Alimentos', subtitle: 'Banco local, cadastro manual e API nutricional' },
+    history: { title: 'Histórico Alimentar', subtitle: 'Consulte refeições e metas por data' },
+    evolution: { title: 'Evolução e Hidratação', subtitle: 'Peso corporal, tendências e ingestão de água' },
+    assessment: { title: 'Avaliação Física', subtitle: 'Importe PDF/DOCX e acompanhe IMC, composição, circunferências e dobras' },
+    reports: { title: 'Relatórios e Análises', subtitle: 'Médias, aderência às metas e exportação' },
+    settings: { title: 'Perfil Corporal', subtitle: 'Anamnese, rotina de treinos, metas e backup' }
+  };
+
+  // =========================================================================
+  // HELPERS DE DOM E UI
+  // =========================================================================
+
+  const $ = (id) => document.getElementById(id);
+
+  function escapeHtml(str) {
+    return String(str === null || str === undefined ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showToast(message, type = 'success') {
+    const container = $('toastContainer');
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(8px)';
+      el.style.transition = 'all 200ms ease';
+      setTimeout(() => el.remove(), 220);
+    }, 3400);
+  }
+
+  function downloadFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function getCategoryInfo(catId) {
+    return MEAL_CATEGORIES.find((c) => c.id === catId) || { id: catId, label: 'Outros', icon: '📌', defaultTime: '12:00' };
+  }
+
+  function getSourceBadgeClass(sourceType) {
+    if (sourceType === 'reference_taco') return 'badge-taco';
+    if (sourceType === 'manual') return 'badge-manual';
+    return 'badge-source';
+  }
+
+  function getThemeChartColors() {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    return {
+      text: isLight ? '#475569' : '#94a3b8',
+      grid: isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.12)',
+      surface: isLight ? '#ffffff' : '#111827'
+    };
+  }
+
+  function destroyChart(key) {
+    if (UI.charts[key]) {
+      UI.charts[key].destroy();
+      UI.charts[key] = null;
+    }
+  }
+
+  // =========================================================================
+  // TEMA & NAVEGAÇÃO
+  // =========================================================================
+
+  function applyTheme(theme) {
+    const t = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', t);
+    $('themeIcon').textContent = t === 'dark' ? '☀️' : '🌙';
+    const settingsBtn = $('settingsThemeBtn');
+    if (settingsBtn) {
+      settingsBtn.textContent = t === 'dark' ? 'Mudar para Claro' : 'Mudar para Escuro';
+    }
+  }
+
+  function toggleTheme() {
+    const current = Store.state.settings.theme || 'dark';
+    const next = current === 'dark' ? 'light' : 'dark';
+    Store.updateSettings({ theme: next });
+    applyTheme(next);
+    // Re-renderiza gráficos ativos para atualizar cores dos eixos
+    if (UI.activeView === 'evolution') renderEvolution();
+    if (UI.activeView === 'assessment') renderAssessmentView();
+    if (UI.activeView === 'reports') renderReports();
+  }
+
+  function navigateTo(viewId) {
+    if (!VIEW_META[viewId]) return;
+    UI.activeView = viewId;
+
+    document.querySelectorAll('.view').forEach((sec) => {
+      sec.classList.toggle('active', sec.id === `view-${viewId}`);
+    });
+    document.querySelectorAll('.nav-item, .mnav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.view === viewId);
+    });
+
+    $('pageTitle').textContent = VIEW_META[viewId].title;
+    const userName = Store.state?.profile?.name;
+    $('pageSubtitle').textContent = (viewId === 'dashboard' && userName)
+      ? `Olá, ${userName}! Acompanhe suas metas e sua evolução de hoje`
+      : VIEW_META[viewId].subtitle;
+
+    // Fecha drawer mobile se aberto
+    closeMobileDrawer();
+
+    renderActiveView();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  function setGlobalDate(isoDate) {
+    if (!isoDate) return;
+    UI.activeDate = isoDate;
+    $('globalDateInput').value = isoDate;
+    if (!UI.editingMealId) {
+      $('mealDate').value = isoDate;
+    }
+    renderActiveView();
+  }
+
+  function openMobileDrawer() {
+    $('sidebar').classList.add('open');
+    $('drawerBackdrop').classList.remove('hidden');
+  }
+
+  function closeMobileDrawer() {
+    $('sidebar').classList.remove('open');
+    $('drawerBackdrop').classList.add('hidden');
+  }
+
+  // =========================================================================
+  // RENDERIZAÇÃO GLOBAL & SIDEBAR
+  // =========================================================================
+
+  function renderSidebarGoals() {
+    const p = Store.state.profile;
+    const userEl = $('sidebarUserName');
+    if (userEl) userEl.textContent = p.name ? p.name : 'Novo perfil';
+    $('sidebarCalGoal').textContent = `${formatInt(p.caloriesGoal)} kcal`;
+    $('sidebarProtGoal').textContent = `${formatInt(p.proteinGoal)} g`;
+    $('sidebarWaterGoal').textContent = `${formatNumber(p.waterGoalLiters, 1)} L`;
+    if (UI.activeView === 'dashboard' && p.name) {
+      $('pageSubtitle').textContent = `Olá, ${p.name}! Acompanhe suas metas e sua evolução de hoje`;
+    }
+  }
+
+  function renderActiveView() {
+    renderSidebarGoals();
+    switch (UI.activeView) {
+      case 'dashboard': renderDashboard(); break;
+      case 'meals': renderMealsView(); break;
+      case 'foods': renderFoodsView(); break;
+      case 'history': renderHistoryView(); break;
+      case 'evolution': renderEvolution(); break;
+      case 'assessment': renderAssessmentView(); break;
+      case 'reports': renderReports(); break;
+      case 'settings': renderSettingsView(); break;
+    }
+  }
+
+  // =========================================================================
+  // 1. DASHBOARD
+  // =========================================================================
+
+  function renderDashboard() {
+    const date = UI.activeDate;
+    const p = Store.state.profile;
+    const totals = Store.getDayTotals(date);
+    const meals = Store.getMealsByDate(date);
+    const waterMl = Store.getHydrationTotalMl(date);
+    const waterL = waterMl / 1000;
+    const waterGoalL = Number(p.waterGoalLiters) || 3.0;
+
+    // Título da data
+    const isToday = date === getTodayISO();
+    $('dashDateLabel').textContent = isToday
+      ? `Hoje • ${formatDateBR(date)}`
+      : formatDateBR(date, true);
+
+    // Anel SVG de calorias (circunferência = 2 * pi * 76 ≈ 477.52)
+    const CIRC = 2 * Math.PI * 76;
+    const calGoal = Math.max(1, Number(p.caloriesGoal) || 2200);
+    const calPctRaw = (totals.calories / calGoal) * 100;
+    const calPctClamped = Math.min(100, Math.max(0, calPctRaw));
+    const ringEl = $('calRingFill');
+    ringEl.style.strokeDasharray = CIRC.toFixed(2);
+    ringEl.style.strokeDashoffset = (CIRC * (1 - calPctClamped / 100)).toFixed(2);
+
+    if (calPctRaw > 110) {
+      ringEl.style.stroke = 'var(--rose)';
+    } else if (totals.mealCount > 0 && calPctRaw < 68) {
+      ringEl.style.stroke = 'var(--amber)';
+    } else {
+      ringEl.style.stroke = 'var(--accent)';
+    }
+
+    const calConsumedRounded = Math.round(totals.calories);
+    $('dashCalConsumed').textContent = formatInt(calConsumedRounded);
+    $('dashCalGoal').textContent = formatInt(calGoal);
+    $('dashCalPct').textContent = `${Math.round(calPctRaw)}%`;
+
+    const remaining = Math.round(calGoal) - calConsumedRounded;
+    if (remaining >= 0) {
+      $('dashCalRemLabel').textContent = 'Restantes para meta';
+      $('dashCalRemaining').textContent = `${formatInt(remaining)} kcal`;
+    } else {
+      $('dashCalRemLabel').textContent = 'Acima da meta';
+      $('dashCalRemaining').textContent = `+${formatInt(Math.abs(remaining))} kcal`;
+    }
+
+    const estDeficit = (Number(p.tdee) || 2700) - totals.calories;
+    $('dashEstimatedDeficit').textContent = totals.calories > 0
+      ? (estDeficit >= 0 ? `-${formatInt(estDeficit)} kcal` : `+${formatInt(Math.abs(estDeficit))} kcal`)
+      : '—';
+    $('dashBmrRef').textContent = `${formatInt(p.bmr)} kcal`;
+
+    // Macros e Fibras
+    const updateMacroBar = (valId, goalId, pctId, barId, val, goal) => {
+      const g = Math.max(1, Number(goal) || 1);
+      const pct = (val / g) * 100;
+      $(valId).textContent = formatNumber(val, 1);
+      $(goalId).textContent = formatInt(g);
+      $(pctId).textContent = `(${Math.round(pct)}%)`;
+      $(barId).style.width = `${Math.min(100, Math.max(0, pct))}%`;
+    };
+
+    updateMacroBar('dashProtVal', 'dashProtGoal', 'dashProtPct', 'dashProtBar', totals.protein, p.proteinGoal);
+    updateMacroBar('dashCarbsVal', 'dashCarbsGoal', 'dashCarbsPct', 'dashCarbsBar', totals.carbs, p.carbsGoal);
+    updateMacroBar('dashFatVal', 'dashFatGoal', 'dashFatPct', 'dashFatBar', totals.fat, p.fatGoal);
+    updateMacroBar('dashFiberVal', 'dashFiberGoal', 'dashFiberPct', 'dashFiberBar', totals.fiber, p.fiberGoal || 30);
+
+    // Razão calórica P/C/G
+    const macroKcal = (totals.protein * 4) + (totals.carbs * 4) + (totals.fat * 9);
+    if (macroKcal > 0) {
+      const pPct = Math.round(((totals.protein * 4) / macroKcal) * 100);
+      const cPct = Math.round(((totals.carbs * 4) / macroKcal) * 100);
+      const fPct = Math.max(0, 100 - pPct - cPct);
+      $('dashMacroRatioBadge').textContent = `${pPct}% P · ${cPct}% C · ${fPct}% G`;
+    } else {
+      $('dashMacroRatioBadge').textContent = 'Sem consumo';
+    }
+
+    // Água
+    const waterPct = Math.round((waterL / waterGoalL) * 100);
+    $('dashWaterVal').textContent = `${waterL.toFixed(2).replace('.', ',')} L`;
+    $('dashWaterGoal').textContent = `${formatNumber(waterGoalL, 1)} L`;
+    $('dashWaterPct').textContent = `${waterPct}%`;
+    $('dashWaterBar').style.width = `${Math.min(100, waterPct)}%`;
+
+    // Refeições no dia
+    $('dashMealsCount').textContent = String(totals.mealCount);
+    $('dashItemsCount').textContent = `${totals.itemCount} ${totals.itemCount === 1 ? 'item' : 'itens'}`;
+    if (totals.mealCount === 0) {
+      $('dashMealSummaryHint').textContent = 'Nenhuma refeição lançada nesta data.';
+    } else {
+      const names = meals.map((m) => getCategoryInfo(m.category).label);
+      $('dashMealSummaryHint').textContent = names.join(' • ');
+    }
+
+    // Peso recente
+    const weights = Store.getWeightsSorted();
+    const latestW = Store.getLatestWeight();
+    $('dashLatestWeight').textContent = `${formatNumber(latestW.weight, 1)} kg`;
+    if (weights.length >= 2) {
+      const diff = latestW.weight - weights[0].weight;
+      const sign = diff > 0 ? '+' : '';
+      $('dashWeightDelta').textContent = `(${sign}${formatNumber(diff, 1)} kg)`;
+      $('dashWeightDate').textContent = `Última pesagem: ${formatDateBR(latestW.date)}`;
+    } else if (weights.length === 1) {
+      $('dashWeightDelta').textContent = '';
+      $('dashWeightDate').textContent = `Registrado em ${formatDateBR(weights[0].date)}`;
+    } else {
+      $('dashWeightDelta').textContent = '';
+      $('dashWeightDate').textContent = 'Peso configurado no perfil';
+    }
+
+    // Alertas inteligentes (Regra 13)
+    renderDashboardAlerts(date, totals, waterL, p);
+
+    // Lista de refeições do dia
+    renderMealsListContainer($('dashMealsList'), meals, { emptyDate: date });
+  }
+
+  function renderDashboardAlerts(date, totals, waterL, profile) {
+    const container = $('dashboardAlerts');
+    const alerts = [];
+    const isPastDay = date < getTodayISO();
+
+    if (totals.mealCount > 0) {
+      const calRatio = totals.calories / Math.max(1, profile.caloriesGoal);
+      const protRatio = totals.protein / Math.max(1, profile.proteinGoal);
+
+      if (totals.calories < profile.bmr * 0.82 && (isPastDay || totals.mealCount >= 3)) {
+        alerts.push({
+          type: 'danger',
+          icon: '⚠️',
+          text: `<strong>Ingestão calórica muito baixa (${formatInt(totals.calories)} kcal):</strong> valor bem abaixo do seu metabolismo basal estimado (${formatInt(profile.bmr)} kcal) e da meta (${formatInt(profile.caloriesGoal)} kcal). Déficits excessivos podem comprometer massa muscular, recuperação nos treinos e aporte de micronutrientes.`
+        });
+      } else if (calRatio < 0.75 && (isPastDay || totals.mealCount >= 3)) {
+        alerts.push({
+          type: 'warn',
+          icon: '⚡',
+          text: `<strong>Calorias abaixo da meta (${Math.round(calRatio * 100)}%):</strong> faltam cerca de ${formatInt(profile.caloriesGoal - totals.calories)} kcal para atingir sua meta diária. Considere incluir alimentos nutritivos para manter energia e preservar massa magra.`
+        });
+      } else if (calRatio >= 0.85 && calRatio <= 1.08 && protRatio >= 0.90) {
+        alerts.push({
+          type: 'success',
+          icon: '✅',
+          text: `<strong>Excelente equilíbrio nutricional!</strong> Você está dentro da faixa planejada de calorias (${Math.round(calRatio * 100)}%) e com ótimo aporte proteico (${formatNumber(totals.protein, 1)} g).`
+        });
+      }
+
+      if ((isPastDay || totals.mealCount >= 3) && protRatio < 0.75) {
+        alerts.push({
+          type: 'warn',
+          icon: '🥩',
+          text: `<strong>Proteína abaixo do alvo (${formatNumber(totals.protein, 1)} g / ${profile.proteinGoal} g):</strong> priorizar proteínas nas próximas refeições ajuda na saciedade e na preservação muscular.`
+        });
+      }
+
+      if ((isPastDay || totals.mealCount >= 3) && totals.fiber < (profile.fiberGoal || 30) * 0.5) {
+        alerts.push({
+          type: 'warn',
+          icon: '🌿',
+          text: `<strong>Fibras baixas neste dia (${formatNumber(totals.fiber, 1)} g):</strong> incluir feijão, aveia, frutas, legumes ou psyllium (sempre com bastante água) ajuda no funcionamento intestinal.`
+        });
+      }
+    }
+
+    container.innerHTML = alerts.map((a) => `
+      <div class="alert-banner ${a.type}">
+        <span>${a.icon}</span>
+        <div>${a.text}</div>
+      </div>
+    `).join('');
+  }
+
+  function renderMealsListContainer(container, meals, options = {}) {
+    if (!meals || meals.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <span class="empty-state-icon">🍽️</span>
+          <p><strong>Nenhuma refeição registrada ${options.emptyDate ? `em ${formatDateBR(options.emptyDate)}` : 'neste dia'}.</strong></p>
+          <p class="small muted mt-4">Clique em "Registrar Refeição" para lançar seus alimentos e calcular macros automaticamente.</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = meals.map((meal) => {
+      const cat = getCategoryInfo(meal.category);
+      const t = meal.totals || Calc.sumNutrients(meal.items || []);
+      const itemsHtml = (meal.items || []).map((it) => `
+        <li>
+          <div>
+            <strong>${escapeHtml(it.name)}</strong>
+            <span class="muted"> — ${formatNumber(it.quantity, 1)} ${escapeHtml(it.unit)}</span>
+          </div>
+          <span class="meal-item-meta">
+            ${formatNumber(it.nutrients.calories, 1)} kcal ·
+            P: ${formatNumber(it.nutrients.protein, 1)}g ·
+            C: ${formatNumber(it.nutrients.carbs, 1)}g ·
+            G: ${formatNumber(it.nutrients.fat, 1)}g
+          </span>
+        </li>
+      `).join('');
+
+      return `
+        <article class="meal-card">
+          <div class="meal-card-head">
+            <div class="meal-card-title">
+              <span>${cat.icon}</span>
+              <span>${escapeHtml(cat.label)}</span>
+              <span class="meal-time-pill">${escapeHtml(meal.time || '--:--')}</span>
+            </div>
+            <div class="meal-card-totals">
+              <span class="badge badge-accent">${formatNumber(t.calories, 1)} kcal</span>
+              <span class="muted">P: <strong>${formatNumber(t.protein, 1)}g</strong></span>
+              <span class="muted">C: <strong>${formatNumber(t.carbs, 1)}g</strong></span>
+              <span class="muted">G: <strong>${formatNumber(t.fat, 1)}g</strong></span>
+              ${t.fiber > 0 ? `<span class="muted">F: <strong>${formatNumber(t.fiber, 1)}g</strong></span>` : ''}
+              <button class="icon-btn sm" data-edit-meal="${meal.id}" title="Editar refeição">✏️</button>
+              <button class="icon-btn sm danger" data-delete-meal="${meal.id}" title="Excluir refeição">🗑️</button>
+            </div>
+          </div>
+          <ul class="meal-items-ul">${itemsHtml}</ul>
+          ${meal.notes ? `<p class="meal-note">Obs.: ${escapeHtml(meal.notes)}</p>` : ''}
+        </article>
+      `;
+    }).join('');
+  }
+
+  // =========================================================================
+  // 2. REGISTRAR REFEIÇÃO (TEXTO AUTOMÁTICO + MANUAL)
+  // =========================================================================
+
+  function switchMealMode(mode) {
+    UI.activeMealMode = mode === 'manual' ? 'manual' : 'text';
+    document.querySelectorAll('[data-meal-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.mealMode === UI.activeMealMode);
+    });
+    document.querySelectorAll('.meal-mode-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.id === `meal-mode-${UI.activeMealMode}`);
+    });
+  }
+
+  function recalcParsedPreview() {
+    if (!UI.parsedPreview) return;
+    const p = UI.parsedPreview;
+    p.meals.forEach((meal) => {
+      meal.items.forEach((it) => {
+        if (it.matchedFood) {
+          it.nutrients = Calc.calculateItemNutrients(it.matchedFood, it.quantity);
+          it.unitWarning = Boolean(it.parsedUnit && it.parsedUnit !== it.matchedFood.unit);
+        } else {
+          it.nutrients = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sodium: null };
+          it.unitWarning = false;
+        }
+      });
+      meal.totals = Calc.sumNutrients(meal.items);
+    });
+    const allItems = p.meals.flatMap((m) => m.items);
+    p.unmatchedCount = allItems.filter((it) => !it.matchedFood).length;
+    p.unitWarningCount = allItems.filter((it) => it.matchedFood && it.unitWarning).length;
+    p.grandTotals = Calc.sumNutrients(p.meals.map((m) => m.totals));
+  }
+
+  function renderParsedPreview() {
+    const wrap = $('textParsePreviewWrap');
+    const p = UI.parsedPreview;
+    if (!p || (p.meals.length === 0 && p.waterEntries.length === 0)) {
+      wrap.classList.add('hidden');
+      return;
+    }
+
+    recalcParsedPreview();
+    wrap.classList.remove('hidden');
+
+    const mealCount = p.meals.length;
+    $('parsePreviewTitle').textContent = `${mealCount} ${mealCount === 1 ? 'refeição identificada' : 'refeições identificadas'}`;
+    $('parseGrandTotalBadge').textContent = `${formatNumber(p.grandTotals.calories, 1)} kcal · ${formatNumber(p.grandTotals.protein, 1)} g prot`;
+
+    // Alertas de itens não encontrados ou unidade divergente
+    const alerts = [];
+    if (p.unmatchedCount > 0) {
+      alerts.push(`
+        <div class="alert-banner warn mb-12">
+          <span>⚠️</span>
+          <div><strong>${p.unmatchedCount} ${p.unmatchedCount === 1 ? 'alimento não encontrado' : 'alimentos não encontrados'} no banco:</strong> selecione um alimento equivalente no menu ou clique em <strong>"+ Cadastrar"</strong> para incluí-lo antes de confirmar.</div>
+        </div>
+      `);
+    }
+    if (p.unitWarningCount > 0) {
+      alerts.push(`
+        <div class="alert-banner warn mb-12">
+          <span>📏</span>
+          <div><strong>Atenção à unidade de medida:</strong> ${p.unitWarningCount} ${p.unitWarningCount === 1 ? 'item possui' : 'itens possuem'} unidade diferente da cadastrada no banco. Confira a quantidade antes de salvar.</div>
+        </div>
+      `);
+    }
+    $('parsePreviewAlerts').innerHTML = alerts.join('');
+
+    const sortedFoods = [...Store.state.foods].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    const buildFoodOptions = (selectedId) => {
+      const placeholder = `<option value="">-- Selecione o alimento no banco --</option>`;
+      return placeholder + sortedFoods.map((f) =>
+        `<option value="${f.id}" ${f.id === selectedId ? 'selected' : ''}>${escapeHtml(f.name)} (${formatNumber(f.refQty, 1)} ${escapeHtml(f.unit)} = ${formatNumber(f.calories, 1)} kcal)</option>`
+      ).join('');
+    };
+
+    const buildCategoryOptions = (selectedCat) => MEAL_CATEGORIES.map((c) =>
+      `<option value="${c.id}" ${c.id === selectedCat ? 'selected' : ''}>${c.icon} ${c.label}</option>`
+    ).join('');
+
+    let html = p.meals.map((meal, mIdx) => {
+      const itemsHtml = meal.items.map((it, iIdx) => {
+        const isMatched = Boolean(it.matchedFood);
+        const unitLabel = isMatched ? it.matchedFood.unit : (it.parsedUnit || 'g');
+        return `
+          <div class="parse-item-row ${isMatched ? '' : 'unmatched'}">
+            <div class="parse-item-top">
+              <div>
+                <span class="small muted">Texto: "${escapeHtml(it.rawText)}"</span>
+                ${!isMatched ? `<span class="badge badge-warn">Não encontrado</span>` : ''}
+                ${isMatched && it.unitWarning ? `<span class="badge badge-warn">Texto: ${escapeHtml(it.parsedUnit)} → Banco: ${escapeHtml(it.matchedFood.unit)}</span>` : ''}
+              </div>
+              <div class="small">
+                ${isMatched
+                  ? `<strong>${formatNumber(it.nutrients.calories, 1)} kcal</strong> · P: ${formatNumber(it.nutrients.protein, 1)}g · C: ${formatNumber(it.nutrients.carbs, 1)}g · G: ${formatNumber(it.nutrients.fat, 1)}g`
+                  : `<span class="muted">Aguardando vínculo</span>`
+                }
+              </div>
+            </div>
+            <div class="parse-item-controls">
+              <select class="input parse-food-select" data-parse-food-m="${mIdx}" data-parse-food-i="${iIdx}" aria-label="Alimento correspondente">
+                ${buildFoodOptions(it.foodId)}
+              </select>
+              <input type="number" class="input input-xs" step="any" min="0.1" value="${it.quantity}" data-parse-qty-m="${mIdx}" data-parse-qty-i="${iIdx}" aria-label="Quantidade" />
+              <span class="small muted">${escapeHtml(unitLabel)}</span>
+              ${!isMatched ? `<button type="button" class="btn btn-secondary btn-sm" data-parse-create-m="${mIdx}" data-parse-create-i="${iIdx}">+ Cadastrar</button>` : ''}
+              <button type="button" class="icon-btn sm danger" data-parse-remove-m="${mIdx}" data-parse-remove-i="${iIdx}" title="Remover linha">✕</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="parse-meal-card">
+          <div class="parse-meal-head">
+            <div class="meal-card-title">
+              <select class="input input-xs" style="width:auto;" data-parse-cat-m="${mIdx}" aria-label="Categoria da refeição">
+                ${buildCategoryOptions(meal.category)}
+              </select>
+              <span class="meal-time-pill">${escapeHtml(meal.time)}</span>
+              <span class="badge badge-neutral">${formatDateBR(meal.date)}</span>
+            </div>
+            <div class="small">
+              <span class="badge badge-accent">${formatNumber(meal.totals.calories, 1)} kcal</span>
+              <span class="muted">P: <strong>${formatNumber(meal.totals.protein, 1)}g</strong></span>
+            </div>
+          </div>
+          ${itemsHtml}
+        </div>
+      `;
+    }).join('');
+
+    if (p.waterEntries.length > 0) {
+      const waterSummary = p.waterEntries.map((w) => `${formatNumber(w.ml / 1000, 2)} L (${formatDateBR(w.date)})`).join(' • ');
+      html += `
+        <div class="parse-water-banner">
+          <div>💧 <strong>Água detectada:</strong> ${escapeHtml(waterSummary)}</div>
+          <label class="small" style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+            <input type="checkbox" id="parseIncludeWaterCheck" checked /> Registrar água também
+          </label>
+        </div>
+      `;
+    }
+
+    $('parsePreviewList').innerHTML = html;
+  }
+
+  function commitParsedMeals(parsedObj, includeWater = true) {
+    if (!parsedObj) return false;
+    const validMeals = parsedObj.meals.filter((m) => m.items.length > 0);
+    const hasUnmatched = validMeals.some((m) => m.items.some((it) => !it.matchedFood));
+
+    if (hasUnmatched) {
+      showToast('Vincule ou cadastre os alimentos em amarelo antes de salvar.', 'warn');
+      return false;
+    }
+
+    let savedCount = 0;
+    let lastDate = UI.activeDate;
+
+    for (const m of validMeals) {
+      const mealItems = m.items.map((it) => {
+        const f = it.matchedFood;
+        return {
+          id: generateId('item'),
+          foodId: f.id,
+          name: f.name,
+          unit: f.unit,
+          refQty: f.refQty,
+          refNutrients: {
+            calories: f.calories,
+            protein: f.protein,
+            carbs: f.carbs,
+            fat: f.fat,
+            fiber: f.fiber,
+            sodium: f.sodium
+          },
+          sourceType: f.sourceType,
+          quantity: it.quantity,
+          nutrients: Calc.calculateItemNutrients(f, it.quantity)
+        };
+      });
+      Store.addMeal({
+        date: m.date,
+        category: m.category,
+        time: m.time,
+        notes: 'Registrado via texto automático',
+        items: mealItems
+      });
+      savedCount++;
+      lastDate = m.date;
+    }
+
+    let waterCount = 0;
+    if (includeWater && Array.isArray(parsedObj.waterEntries)) {
+      for (const w of parsedObj.waterEntries) {
+        Store.addHydration(w.date, w.ml);
+        waterCount++;
+        lastDate = w.date;
+      }
+    }
+
+    UI.parsedPreview = null;
+    $('textParsePreviewWrap').classList.add('hidden');
+    $('mealPasteInput').value = '';
+
+    UI.activeDate = lastDate;
+    $('globalDateInput').value = lastDate;
+    $('mealDate').value = lastDate;
+
+    const totalKcal = formatInt(parsedObj.grandTotals.calories);
+    const totalProt = formatNumber(parsedObj.grandTotals.protein, 1);
+    const waterMsg = waterCount > 0 ? ` + água` : '';
+    showToast(`${savedCount} ${savedCount === 1 ? 'refeição registrada' : 'refeições registradas'}${waterMsg} em ${formatDateBR(lastDate)} (${totalKcal} kcal · ${totalProt} g prot)!`);
+    renderActiveView();
+    return true;
+  }
+
+  function handleAnalyzeText(autoSaveIfClean = false) {
+    const rawText = $('mealPasteInput').value.trim();
+    if (!rawText) {
+      showToast('Cole o texto com suas refeições antes de continuar.', 'warn');
+      $('mealPasteInput').focus();
+      return;
+    }
+
+    const parsed = Parser.parseMealText(rawText, {
+      defaultDate: $('mealDate').value || UI.activeDate,
+      foods: Store.state.foods
+    });
+
+    if (parsed.meals.length === 0 && parsed.waterEntries.length === 0) {
+      showToast('Não foi possível identificar refeições nesse texto. Verifique o formato.', 'warn');
+      return;
+    }
+
+    if (autoSaveIfClean && parsed.unmatchedCount === 0 && parsed.unitWarningCount === 0) {
+      commitParsedMeals(parsed, true);
+      return;
+    }
+
+    UI.parsedPreview = parsed;
+    renderParsedPreview();
+    if (autoSaveIfClean && (parsed.unmatchedCount > 0 || parsed.unitWarningCount > 0)) {
+      showToast('Alguns itens precisam de conferência abaixo antes de salvar.', 'warn');
+    }
+    $('textParsePreviewWrap').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function renderMealsView() {
+    const date = $('mealDate').value || UI.activeDate;
+    $('mealDate').value = date;
+    const meals = Store.getMealsByDate(date);
+    const dayTotals = Store.getDayTotals(date);
+
+    $('mealsDateHeading').textContent = `Refeições • ${formatDateBR(date)}`;
+    $('mealsDayTotalBadge').textContent = `${formatInt(dayTotals.calories)} kcal · ${formatNumber(dayTotals.protein, 1)} g prot`;
+
+    renderDraftMealItems();
+    renderMealsListContainer($('mealsViewList'), meals, { emptyDate: date });
+  }
+
+  function renderFoodSuggestions(query) {
+    const box = $('mealFoodSuggestions');
+    const q = normalizeText(query);
+    const all = Store.state.foods;
+    const filtered = q
+      ? all.filter((f) => normalizeText(f.name).includes(q) || normalizeText(f.category).includes(q))
+      : all.slice(0, 12);
+
+    if (filtered.length === 0) {
+      box.innerHTML = `<div class="suggestion-item"><span class="muted">Nenhum alimento encontrado. Clique em "+ Cadastrar novo alimento" ou use a aba Alimentos → API.</span></div>`;
+      box.classList.remove('hidden');
+      return;
+    }
+
+    box.innerHTML = filtered.slice(0, 20).map((f) => `
+      <button type="button" class="suggestion-item" data-pick-food="${f.id}">
+        <div>
+          <strong>${escapeHtml(f.name)}</strong>
+          <div class="small muted">${escapeHtml(f.category)} • Ref: ${formatNumber(f.refQty, 1)} ${escapeHtml(f.unit)}</div>
+        </div>
+        <div class="text-right small">
+          <strong>${formatNumber(f.calories, 1)} kcal</strong>
+          <div class="muted">P:${formatNumber(f.protein, 1)}g C:${formatNumber(f.carbs, 1)}g G:${formatNumber(f.fat, 1)}g</div>
+        </div>
+      </button>
+    `).join('');
+    box.classList.remove('hidden');
+  }
+
+  function selectFoodForMeal(food) {
+    UI.selectedFood = food;
+    $('mealFoodSuggestions').classList.add('hidden');
+    $('mealFoodSearch').value = food.name;
+    $('selectedFoodPanel').classList.remove('hidden');
+    $('selFoodName').textContent = food.name;
+    $('selFoodSource').textContent = SOURCE_LABELS[food.sourceType] || food.sourceType;
+    $('selFoodSource').className = `badge ${getSourceBadgeClass(food.sourceType)}`;
+    $('selFoodRefInfo').textContent = `Referência: ${formatNumber(food.refQty, 1)} ${food.unit} = ${formatNumber(food.calories, 1)} kcal | P: ${formatNumber(food.protein, 1)}g | C: ${formatNumber(food.carbs, 1)}g | G: ${formatNumber(food.fat, 1)}g`;
+    $('selFoodUnit').textContent = food.unit;
+    $('selFoodQty').value = food.refQty;
+    updateSelectedFoodLivePreview();
+    $('selFoodQty').focus();
+    $('selFoodQty').select();
+  }
+
+  function clearSelectedFood() {
+    UI.selectedFood = null;
+    $('selectedFoodPanel').classList.add('hidden');
+    $('mealFoodSearch').value = '';
+  }
+
+  function updateSelectedFoodLivePreview() {
+    if (!UI.selectedFood) return;
+    const qty = Number($('selFoodQty').value) || 0;
+    const n = Calc.calculateItemNutrients(UI.selectedFood, qty);
+    $('prevKcal').textContent = `${formatNumber(n.calories, 1)} kcal`;
+    $('prevProt').textContent = `${formatNumber(n.protein, 1)} g`;
+    $('prevCarbs').textContent = `${formatNumber(n.carbs, 1)} g`;
+    $('prevFat').textContent = `${formatNumber(n.fat, 1)} g`;
+    $('prevFiber').textContent = `${formatNumber(n.fiber, 1)} g`;
+  }
+
+  function addSelectedFoodToDraft() {
+    if (!UI.selectedFood) {
+      showToast('Selecione um alimento primeiro.', 'warn');
+      return;
+    }
+    const qty = Number($('selFoodQty').value);
+    if (!qty || qty <= 0) {
+      showToast('Informe uma quantidade maior que zero.', 'warn');
+      return;
+    }
+    const f = UI.selectedFood;
+    const nutrients = Calc.calculateItemNutrients(f, qty);
+    UI.draftItems.push({
+      id: generateId('item'),
+      foodId: f.id,
+      name: f.name,
+      unit: f.unit,
+      refQty: f.refQty,
+      refNutrients: {
+        calories: f.calories,
+        protein: f.protein,
+        carbs: f.carbs,
+        fat: f.fat,
+        fiber: f.fiber,
+        sodium: f.sodium
+      },
+      sourceType: f.sourceType,
+      quantity: qty,
+      nutrients
+    });
+
+    clearSelectedFood();
+    renderDraftMealItems();
+    $('mealFoodSearch').focus();
+  }
+
+  function renderDraftMealItems() {
+    const list = $('draftItemsList');
+    const totals = Calc.sumNutrients(UI.draftItems);
+    $('draftItemsCount').textContent = String(UI.draftItems.length);
+    $('draftTotalSummary').textContent = `${formatNumber(totals.calories, 1)} kcal · P: ${formatNumber(totals.protein, 1)}g · C: ${formatNumber(totals.carbs, 1)}g · G: ${formatNumber(totals.fat, 1)}g`;
+
+    if (UI.draftItems.length === 0) {
+      list.innerHTML = `<p class="empty-hint">Pesquise e adicione um ou mais alimentos acima para montar a refeição.</p>`;
+      return;
+    }
+
+    list.innerHTML = UI.draftItems.map((it, idx) => `
+      <div class="draft-item-row">
+        <div>
+          <strong>${escapeHtml(it.name)}</strong>
+          <div class="small muted">
+            ${formatNumber(it.nutrients.calories, 1)} kcal ·
+            P: ${formatNumber(it.nutrients.protein, 1)}g ·
+            C: ${formatNumber(it.nutrients.carbs, 1)}g ·
+            G: ${formatNumber(it.nutrients.fat, 1)}g
+            ${it.nutrients.fiber > 0 ? ` · F: ${formatNumber(it.nutrients.fiber, 1)}g` : ''}
+          </div>
+        </div>
+        <div class="draft-item-controls">
+          <input type="number" class="input input-xs" step="any" min="0.1" value="${it.quantity}" data-draft-qty-idx="${idx}" aria-label="Quantidade de ${escapeHtml(it.name)}" />
+          <span class="small muted">${escapeHtml(it.unit)}</span>
+          <button type="button" class="icon-btn sm danger" data-remove-draft-idx="${idx}" title="Remover item">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function resetMealDraft() {
+    UI.editingMealId = null;
+    UI.draftItems = [];
+    clearSelectedFood();
+    $('mealFormEyebrow').textContent = 'Nova Refeição';
+    $('mealFormTitle').textContent = 'Montar Refeição';
+    $('saveMealBtn').textContent = '💾 Salvar Refeição';
+    $('cancelEditMealBtn').classList.add('hidden');
+    $('mealNotes').value = '';
+    $('mealDate').value = UI.activeDate;
+    renderDraftMealItems();
+  }
+
+  function startEditMeal(mealId) {
+    const meal = Store.state.meals.find((m) => m.id === mealId);
+    if (!meal) return;
+
+    UI.editingMealId = meal.id;
+    UI.draftItems = meal.items.map((it) => ({
+      ...it,
+      refNutrients: { ...it.refNutrients },
+      nutrients: { ...it.nutrients }
+    }));
+
+    $('mealDate').value = meal.date;
+    $('mealCategory').value = meal.category;
+    $('mealTime').value = meal.time || '12:00';
+    $('mealNotes').value = meal.notes || '';
+    $('mealFormEyebrow').textContent = 'Editando Refeição';
+    $('mealFormTitle').textContent = `Editar ${getCategoryInfo(meal.category).label}`;
+    $('saveMealBtn').textContent = '✅ Atualizar Refeição';
+    $('cancelEditMealBtn').classList.remove('hidden');
+
+    switchMealMode('manual');
+    if (UI.activeView !== 'meals') {
+      navigateTo('meals');
+    } else {
+      renderMealsView();
+    }
+  }
+
+  function saveCurrentMeal() {
+    const date = $('mealDate').value;
+    const category = $('mealCategory').value;
+    const time = $('mealTime').value;
+    const notes = $('mealNotes').value;
+
+    if (UI.draftItems.length === 0) {
+      showToast('Adicione pelo menos um alimento antes de salvar.', 'warn');
+      return;
+    }
+
+    try {
+      if (UI.editingMealId) {
+        Store.updateMeal(UI.editingMealId, { date, category, time, notes, items: UI.draftItems });
+        showToast('Refeição atualizada com sucesso!');
+      } else {
+        Store.addMeal({ date, category, time, notes, items: UI.draftItems });
+        showToast('Refeição registrada com sucesso!');
+      }
+      UI.activeDate = date;
+      $('globalDateInput').value = date;
+      resetMealDraft();
+      renderMealsView();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
+  function deleteMealWithConfirm(mealId) {
+    if (!confirm('Tem certeza que deseja excluir esta refeição?')) return;
+    Store.deleteMeal(mealId);
+    if (UI.editingMealId === mealId) resetMealDraft();
+    showToast('Refeição excluída.');
+    renderActiveView();
+  }
+
+  // =========================================================================
+  // 3. BANCO DE ALIMENTOS, CADASTRO MANUAL E API EXTERNA
+  // =========================================================================
+
+  function switchFoodTab(tabName) {
+    UI.activeFoodTab = tabName;
+    document.querySelectorAll('.tab-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.foodTab === tabName);
+    });
+    document.querySelectorAll('.food-tab-panel').forEach((p) => {
+      p.classList.toggle('active', p.id === `food-tab-${tabName}`);
+    });
+  }
+
+  function renderFoodsView() {
+    const all = Store.state.foods;
+    $('foodsCountBadge').textContent = String(all.length);
+
+    const q = normalizeText($('bankSearchInput').value);
+    const cat = $('bankCategoryFilter').value;
+    const src = $('bankSourceFilter').value;
+
+    const filtered = all.filter((f) => {
+      if (q && !normalizeText(f.name).includes(q) && !normalizeText(f.sourceDetail || '').includes(q)) return false;
+      if (cat && f.category !== cat) return false;
+      if (src && f.sourceType !== src) return false;
+      return true;
+    });
+
+    const tbody = $('foodsTableBody');
+    if (filtered.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="9" class="empty-state">Nenhum alimento encontrado com os filtros atuais.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered.map((f) => `
+      <tr>
+        <td>
+          <strong>${escapeHtml(f.name)}</strong>
+          <div class="small muted">${escapeHtml(f.category)}${f.sodium !== null && f.sodium !== undefined ? ` • Sódio: ${formatInt(f.sodium)} mg` : ''}</div>
+        </td>
+        <td>${formatNumber(f.refQty, 1)} ${escapeHtml(f.unit)}</td>
+        <td><strong>${formatNumber(f.calories, 1)}</strong></td>
+        <td>${formatNumber(f.protein, 1)}</td>
+        <td>${formatNumber(f.carbs, 1)}</td>
+        <td>${formatNumber(f.fat, 1)}</td>
+        <td>${formatNumber(f.fiber, 1)}</td>
+        <td>
+          <span class="badge ${getSourceBadgeClass(f.sourceType)}" title="${escapeHtml(f.sourceDetail || '')}">
+            ${escapeHtml(SOURCE_LABELS[f.sourceType] || f.sourceType)}
+          </span>
+        </td>
+        <td class="text-right">
+          <button class="icon-btn sm" data-use-food="${f.id}" title="Usar em uma refeição">➕</button>
+          <button class="icon-btn sm" data-edit-food="${f.id}" title="Editar alimento">✏️</button>
+          <button class="icon-btn sm danger" data-delete-food="${f.id}" title="Excluir alimento">🗑️</button>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  function resetFoodForm() {
+    UI.editingFoodId = null;
+    $('foodForm').reset();
+    $('foodId').value = '';
+    $('foodRefQty').value = '100';
+    $('foodUnit').value = 'g';
+    $('foodSourceType').value = 'manual';
+    $('foodSourceDetail').value = 'Informado manualmente pelo usuário';
+    $('foodBarcode').value = '';
+    $('foodFormEyebrow').textContent = 'Cadastro Manual';
+    $('foodFormTitle').textContent = 'Novo Alimento';
+    $('saveFoodBtn').textContent = '💾 Salvar Alimento';
+    $('cancelEditFoodBtn').classList.add('hidden');
+    $('foodApiOriginBanner').classList.add('hidden');
+  }
+
+  function startEditFood(foodId) {
+    const f = Store.state.foods.find((item) => item.id === foodId);
+    if (!f) return;
+    UI.editingFoodId = f.id;
+    $('foodId').value = f.id;
+    $('foodName').value = f.name;
+    $('foodCategory').value = FOOD_CATEGORIES.includes(f.category) ? f.category : FOOD_CATEGORIES[FOOD_CATEGORIES.length - 1];
+    $('foodRefQty').value = f.refQty;
+    $('foodUnit').value = UNITS.includes(f.unit) ? f.unit : 'g';
+    $('foodCalories').value = f.calories;
+    $('foodProtein').value = f.protein;
+    $('foodCarbs').value = f.carbs;
+    $('foodFat').value = f.fat;
+    $('foodFiber').value = f.fiber !== null && f.fiber !== undefined ? f.fiber : '';
+    $('foodSodium').value = f.sodium !== null && f.sodium !== undefined ? f.sodium : '';
+    $('foodSourceType').value = f.sourceType || 'manual';
+    $('foodSourceDetail').value = f.sourceDetail || '';
+    $('foodSourceNote').value = f.sourceDetail || '';
+    $('foodBarcode').value = f.barcode || '';
+
+    $('foodFormEyebrow').textContent = `Editando • ${SOURCE_LABELS[f.sourceType] || 'Manual'}`;
+    $('foodFormTitle').textContent = f.name;
+    $('saveFoodBtn').textContent = '✅ Salvar Alterações';
+    $('cancelEditFoodBtn').classList.remove('hidden');
+    $('foodApiOriginBanner').classList.add('hidden');
+
+    switchFoodTab('manual');
+  }
+
+  function loadApiFoodIntoForm(item) {
+    resetFoodForm();
+    $('foodName').value = item.name || '';
+    $('foodCategory').value = item.category || 'Lanches e Outros';
+    $('foodRefQty').value = item.refQty || 100;
+    $('foodUnit').value = item.unit || 'g';
+    $('foodCalories').value = item.calories !== null ? item.calories : '';
+    $('foodProtein').value = item.protein !== null ? item.protein : '';
+    $('foodCarbs').value = item.carbs !== null ? item.carbs : '';
+    $('foodFat').value = item.fat !== null ? item.fat : '';
+    $('foodFiber').value = item.fiber !== null ? item.fiber : '';
+    $('foodSodium').value = item.sodium !== null ? item.sodium : '';
+    $('foodSourceType').value = item.sourceType;
+    $('foodSourceDetail').value = item.sourceDetail || '';
+    $('foodSourceNote').value = item.sourceDetail || '';
+    $('foodBarcode').value = item.barcode || '';
+
+    $('foodFormEyebrow').textContent = `Importado de ${SOURCE_LABELS[item.sourceType]}`;
+    $('foodFormTitle').textContent = 'Conferir e Salvar Alimento da API';
+    const banner = $('foodApiOriginBanner');
+    banner.innerHTML = `🌐 <strong>Dados carregados de ${escapeHtml(SOURCE_LABELS[item.sourceType])}:</strong> revise os valores abaixo antes de salvar. Campos em branco não foram fornecidos pela API e não foram estimados automaticamente.`;
+    banner.classList.remove('hidden');
+
+    switchFoodTab('manual');
+  }
+
+  async function handleApiSearch(e) {
+    e.preventDefault();
+    const provider = $('apiProviderSelect').value;
+    const query = $('apiSearchQuery').value.trim();
+    if (!query) return;
+
+    const statusBox = $('apiSearchStatus');
+    const resultsBox = $('apiResultsList');
+    const btn = $('apiSearchBtn');
+
+    statusBox.classList.remove('hidden');
+    statusBox.innerHTML = `⏳ Pesquisando "${escapeHtml(query)}" em ${provider === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts'}...`;
+    resultsBox.innerHTML = '';
+    btn.disabled = true;
+
+    try {
+      let items = [];
+      if (provider === 'usda') {
+        items = await API.searchUSDA(query, Store.state.settings.usdaApiKey);
+      } else {
+        items = await API.searchOpenFoodFacts(query);
+      }
+      UI.lastApiResults = items;
+
+      if (items.length === 0) {
+        statusBox.innerHTML = `Nenhum resultado com dados nutricionais encontrado para "<strong>${escapeHtml(query)}</strong>". Tente outro termo ou use o cadastro manual.`;
+        return;
+      }
+
+      statusBox.innerHTML = `✅ Encontrados <strong>${items.length}</strong> resultados via <strong>${provider === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts'}</strong> (valores por 100 g). Clique em "Carregar para revisar" para ajustar e salvar no seu banco.`;
+      resultsBox.innerHTML = items.map((item, idx) => `
+        <div class="api-result-card">
+          <div class="selected-food-header">
+            <strong>${escapeHtml(item.name)}</strong>
+            <span class="badge badge-source">${escapeHtml(SOURCE_LABELS[item.sourceType])}</span>
+          </div>
+          <div class="api-nutri-row">
+            <span><strong>${item.calories !== null ? formatNumber(item.calories, 1) : '—'}</strong> kcal</span>
+            <span>P: <strong>${item.protein !== null ? `${formatNumber(item.protein, 1)}g` : '—'}</strong></span>
+            <span>C: <strong>${item.carbs !== null ? `${formatNumber(item.carbs, 1)}g` : '—'}</strong></span>
+            <span>G: <strong>${item.fat !== null ? `${formatNumber(item.fat, 1)}g` : '—'}</strong></span>
+            <span>F: <strong>${item.fiber !== null ? `${formatNumber(item.fiber, 1)}g` : '—'}</strong></span>
+          </div>
+          <div class="small muted">${escapeHtml(item.sourceDetail)}</div>
+          <button type="button" class="btn btn-secondary btn-sm" data-import-api-idx="${idx}">📥 Carregar para revisar e salvar</button>
+        </div>
+      `).join('');
+    } catch (err) {
+      statusBox.innerHTML = `⚠️ <strong>Não foi possível concluir a busca online:</strong> ${escapeHtml(err.message)} Você pode continuar cadastrando normalmente pela aba "Cadastrar / Editar Alimento".`;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // =========================================================================
+  // 4. HISTÓRICO ALIMENTAR (CALENDÁRIO)
+  // =========================================================================
+
+  function renderHistoryView() {
+    const year = UI.calendarYear;
+    const month = UI.calendarMonth;
+    const p = Store.state.profile;
+    const monthDt = new Date(year, month, 1);
+
+    const monthName = monthDt.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    $('calMonthLabel').textContent = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+
+    const firstWeekday = monthDt.getDay(); // 0=Dom
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const todayIso = getTodayISO();
+
+    let html = '';
+    for (let i = 0; i < firstWeekday; i++) {
+      html += `<div class="cal-day empty"></div>`;
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const totals = Store.getDayTotals(iso);
+      let dotClass = '';
+      if (totals.mealCount > 0) {
+        const ratio = totals.calories / Math.max(1, p.caloriesGoal);
+        if (ratio < 0.85) dotClass = 'low';
+        else if (ratio > 1.08) dotClass = 'high';
+        else dotClass = 'ok';
+      }
+      const cls = [
+        'cal-day',
+        iso === todayIso ? 'today' : '',
+        iso === UI.historySelectedDate ? 'selected' : ''
+      ].filter(Boolean).join(' ');
+
+      html += `
+        <button type="button" class="${cls}" data-cal-date="${iso}" title="${totals.mealCount > 0 ? `${formatInt(totals.calories)} kcal` : 'Sem registros'}">
+          <span>${day}</span>
+          ${dotClass ? `<span class="cal-dot ${dotClass}"></span>` : ''}
+        </button>
+      `;
+    }
+
+    $('calendarGrid').innerHTML = html;
+    renderHistoryDayDetail(UI.historySelectedDate);
+  }
+
+  function renderHistoryDayDetail(isoDate) {
+    const p = Store.state.profile;
+    const totals = Store.getDayTotals(isoDate);
+    const meals = Store.getMealsByDate(isoDate);
+    const waterL = Store.getHydrationTotalMl(isoDate) / 1000;
+
+    $('histSelectedDateTitle').textContent = formatDateBR(isoDate, true);
+
+    const calPct = Math.round((totals.calories / Math.max(1, p.caloriesGoal)) * 100);
+    const protPct = Math.round((totals.protein / Math.max(1, p.proteinGoal)) * 100);
+
+    $('histDaySummary').innerHTML = `
+      <div class="hist-metric-box">
+        <span>Calorias</span>
+        <strong>${formatInt(totals.calories)} kcal</strong>
+        <small class="muted">${calPct}% de ${formatInt(p.caloriesGoal)}</small>
+      </div>
+      <div class="hist-metric-box">
+        <span>Proteínas</span>
+        <strong>${formatNumber(totals.protein, 1)} g</strong>
+        <small class="muted">${protPct}% de ${p.proteinGoal} g</small>
+      </div>
+      <div class="hist-metric-box">
+        <span>Carboidratos</span>
+        <strong>${formatNumber(totals.carbs, 1)} g</strong>
+        <small class="muted">Meta: ${p.carbsGoal} g</small>
+      </div>
+      <div class="hist-metric-box">
+        <span>Gorduras</span>
+        <strong>${formatNumber(totals.fat, 1)} g</strong>
+        <small class="muted">Meta: ${p.fatGoal} g</small>
+      </div>
+      <div class="hist-metric-box">
+        <span>Fibras</span>
+        <strong>${formatNumber(totals.fiber, 1)} g</strong>
+        <small class="muted">Meta: ${p.fiberGoal || 30} g</small>
+      </div>
+      <div class="hist-metric-box">
+        <span>Água</span>
+        <strong>${waterL.toFixed(2).replace('.', ',')} L</strong>
+        <small class="muted">Meta: ${formatNumber(p.waterGoalLiters, 1)} L</small>
+      </div>
+    `;
+
+    renderMealsListContainer($('histMealsList'), meals, { emptyDate: isoDate });
+  }
+
+  // =========================================================================
+  // 5. EVOLUÇÃO DE PESO E HIDRATAÇÃO
+  // =========================================================================
+
+  function renderEvolution() {
+    const weights = Store.getWeightsSorted();
+    const latest = Store.getLatestWeight();
+    const p = Store.state.profile;
+
+    if (!$('weightDate').value) {
+      $('weightDate').value = UI.activeDate;
+    }
+
+    // KPIs de peso
+    $('evoCurrentWeight').textContent = `${formatNumber(latest.weight, 1)} kg`;
+    $('evoCurrentWeightDate').textContent = latest.date ? `Em ${formatDateBR(latest.date)}` : 'Peso padrão do perfil';
+
+    if (weights.length > 0) {
+      const initialW = weights[0].weight;
+      const diff = latest.weight - initialW;
+      const sign = diff > 0 ? '+' : '';
+      $('evoTotalDiff').textContent = `${sign}${formatNumber(diff, 1)} kg`;
+      $('evoInitialWeightRef').textContent = `Inicial: ${formatNumber(initialW, 1)} kg (${formatDateBR(weights[0].date)})`;
+    } else {
+      $('evoTotalDiff').textContent = '0,0 kg';
+      $('evoInitialWeightRef').textContent = `Perfil: ${formatNumber(p.weight, 1)} kg`;
+    }
+
+    // Média dos últimos 7 dias
+    const cutoff7 = shiftISODate(getTodayISO(), -6);
+    const last7Weights = weights.filter((w) => w.date >= cutoff7);
+    if (last7Weights.length >= 2) {
+      const avg7 = last7Weights.reduce((acc, w) => acc + w.weight, 0) / last7Weights.length;
+      $('evoAvg7d').textContent = `${formatNumber(avg7, 2)} kg`;
+      $('evoAvg7dHint').textContent = `Baseado em ${last7Weights.length} pesagens`;
+    } else {
+      $('evoAvg7d').textContent = '—';
+      $('evoAvg7dHint').textContent = 'Necessário ao menos 2 pesagens em 7 dias';
+    }
+
+    const latestBf = [...weights].reverse().find((w) => w.bodyFat !== null && w.bodyFat !== undefined);
+    $('evoBodyFat').textContent = latestBf ? `${formatNumber(latestBf.bodyFat, 1)}%` : '—';
+
+    // Lista de pesagens
+    const list = $('weightHistoryList');
+    if (weights.length === 0) {
+      list.innerHTML = `<p class="empty-hint">Nenhuma pesagem registrada ainda.</p>`;
+    } else {
+      list.innerHTML = [...weights].reverse().map((w) => `
+        <div class="compact-row">
+          <div>
+            <strong>${formatNumber(w.weight, 1)} kg</strong>
+            <span class="muted"> • ${formatDateBR(w.date)}</span>
+            ${w.bodyFat !== null ? `<span class="badge badge-neutral">${formatNumber(w.bodyFat, 1)}% GC</span>` : ''}
+            ${w.notes ? `<div class="small muted">${escapeHtml(w.notes)}</div>` : ''}
+          </div>
+          <div>
+            <button class="icon-btn sm" data-edit-weight="${w.id}" title="Editar">✏️</button>
+            <button class="icon-btn sm danger" data-delete-weight="${w.id}" title="Excluir">🗑️</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    renderWeightChart(weights);
+    renderHydrationSection();
+  }
+
+  function groupWeightsByPeriod(weights, mode) {
+    if (mode === 'daily') {
+      return {
+        labels: weights.map((w) => formatDateBR(w.date)),
+        values: weights.map((w) => w.weight)
+      };
+    }
+
+    const groups = new Map();
+    for (const w of weights) {
+      const dt = parseISODate(w.date);
+      let key = '';
+      if (mode === 'weekly') {
+        // Segunda-feira da semana
+        const d = new Date(dt);
+        const diff = (d.getDay() + 6) % 7;
+        d.setDate(d.getDate() - diff);
+        key = `Sem ${formatDateBR(toISODate(d)).slice(0, 5)}`;
+      } else {
+        key = dt.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' });
+      }
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(w.weight);
+    }
+
+    const labels = [];
+    const values = [];
+    groups.forEach((arr, label) => {
+      labels.push(label);
+      const avg = arr.reduce((a, b) => a + b, 0) / arr.length;
+      values.push(Number(avg.toFixed(2)));
+    });
+    return { labels, values };
+  }
+
+  function renderWeightChart(weights) {
+    destroyChart('weight');
+    const canvas = $('weightChartCanvas');
+    if (!global.Chart) return;
+
+    const colors = getThemeChartColors();
+    const series = groupWeightsByPeriod(weights, UI.weightChartMode);
+    const labels = series.labels.length > 0 ? series.labels : ['Sem registros'];
+    const values = series.values.length > 0 ? series.values : [Store.state.profile.weight];
+
+    UI.charts.weight = new global.Chart(canvas, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: UI.weightChartMode === 'daily' ? 'Peso (kg)' : 'Peso médio (kg)',
+          data: values,
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16, 185, 129, 0.16)',
+          borderWidth: 2.5,
+          tension: 0.3,
+          fill: true,
+          pointRadius: 5,
+          pointHoverRadius: 7,
+          pointBackgroundColor: '#10b981'
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: colors.text } }
+        },
+        scales: {
+          x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
+          y: {
+            ticks: { color: colors.text },
+            grid: { color: colors.grid },
+            suggestedMin: Math.floor(Math.min(...values) - 2),
+            suggestedMax: Math.ceil(Math.max(...values) + 2)
+          }
+        }
+      }
+    });
+  }
+
+  function renderHydrationSection() {
+    const date = UI.activeDate;
+    const goalL = Number(Store.state.profile.waterGoalLiters) || 3.2;
+    const entries = Store.getHydrationEntries(date);
+    const totalMl = Store.getHydrationTotalMl(date);
+    const totalL = totalMl / 1000;
+    const pct = Math.round((totalL / goalL) * 100);
+
+    $('hydroDateLabel').textContent = date === getTodayISO() ? `Hoje (${formatDateBR(date)})` : formatDateBR(date);
+    $('hydroQuickGoalInput').value = goalL;
+    $('hydroTotalDisplay').textContent = `${totalL.toFixed(2).replace('.', ',')} L`;
+    $('hydroGoalDisplay').textContent = `${formatNumber(goalL, 1)} L`;
+    $('hydroPctDisplay').textContent = `${pct}%`;
+    $('hydroProgressBar').style.width = `${Math.min(100, pct)}%`;
+
+    const list = $('hydroEntriesList');
+    if (entries.length === 0) {
+      list.innerHTML = `<p class="empty-hint">Nenhum registro de água nesta data.</p>`;
+    } else {
+      list.innerHTML = [...entries].reverse().map((e) => `
+        <div class="compact-row">
+          <div><strong>💧 ${formatInt(e.ml)} ml</strong> <span class="muted">às ${escapeHtml(e.time || '--:--')}</span></div>
+          <button class="icon-btn sm danger" data-delete-water="${e.id}" title="Remover registro">✕</button>
+        </div>
+      `).join('');
+    }
+
+    // Gráfico de água dos últimos 7 dias (terminando na data ativa)
+    destroyChart('hydration');
+    const canvas = $('hydrationChartCanvas');
+    if (!global.Chart) return;
+    const colors = getThemeChartColors();
+
+    const labels = [];
+    const values = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = shiftISODate(date, -i);
+      labels.push(formatDateBR(d).slice(0, 5));
+      values.push(Number((Store.getHydrationTotalMl(d) / 1000).toFixed(2)));
+    }
+
+    UI.charts.hydration = new global.Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'Água (L)',
+            data: values,
+            backgroundColor: values.map((v) => v >= goalL ? 'rgba(16, 185, 129, 0.78)' : 'rgba(56, 189, 248, 0.75)'),
+            borderRadius: 6
+          },
+          {
+            type: 'line',
+            label: 'Meta (L)',
+            data: labels.map(() => goalL),
+            borderColor: '#f59e0b',
+            borderDash: [5, 5],
+            borderWidth: 2,
+            pointRadius: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: colors.text } } },
+        scales: {
+          x: { ticks: { color: colors.text }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+        }
+      }
+    });
+  }
+
+  // =========================================================================
+  // 5B. AVALIAÇÃO FÍSICA (IMPORTAÇÃO PDF/DOCX, PERIMETRIA, DOBRAS E TABELAS)
+  // =========================================================================
+
+  function initAssessmentEditorFields() {
+    const circGrid = $('evalCircEditorGrid');
+    const sfGrid = $('evalSkinfoldsEditorGrid');
+    const diamGrid = $('evalDiametersEditorGrid');
+    if (circGrid && circGrid.children.length === 0) {
+      circGrid.innerHTML = Assessment.CIRCUMFERENCE_FIELDS.map((f) => `
+        <div class="form-group">
+          <label for="ev_circ_${f.key}">${escapeHtml(f.label)} (cm)</label>
+          <input type="number" id="ev_circ_${f.key}" class="input" step="any" min="5" max="250" data-ev-circ="${f.key}" />
+        </div>
+      `).join('');
+    }
+    if (sfGrid && sfGrid.children.length === 0) {
+      sfGrid.innerHTML = Assessment.SKINFOLD_FIELDS.map((f) => `
+        <div class="form-group">
+          <label for="ev_sf_${f.key}">${escapeHtml(f.label)} (mm)</label>
+          <input type="number" id="ev_sf_${f.key}" class="input" step="any" min="0" max="120" data-ev-sf="${f.key}" />
+        </div>
+      `).join('');
+    }
+    if (diamGrid && diamGrid.children.length === 0) {
+      diamGrid.innerHTML = Assessment.DIAMETER_FIELDS.map((f) => `
+        <div class="form-group">
+          <label for="ev_diam_${f.key}">${escapeHtml(f.label)} (cm)</label>
+          <input type="number" id="ev_diam_${f.key}" class="input" step="any" min="1" max="30" data-ev-diam="${f.key}" />
+        </div>
+      `).join('');
+    }
+  }
+
+  function renderHtmlTablesBlock(tables) {
+    if (!Array.isArray(tables) || tables.length === 0) return '';
+    return tables.map((tbl, idx) => {
+      const headers = Array.isArray(tbl.headers) ? tbl.headers : [];
+      const rows = Array.isArray(tbl.rows) ? tbl.rows : [];
+      if (headers.length === 0 && rows.length === 0) return '';
+      const thead = headers.length > 0
+        ? `<thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`
+        : '';
+      const tbody = rows.map((r) => `<tr>${r.map((c) => `<td>${escapeHtml(c)}</td>`).join('')}</tr>`).join('');
+      return `
+        <div class="extracted-table-block">
+          <h4>${escapeHtml(tbl.title || `Tabela ${idx + 1}`)}</h4>
+          <div class="table-responsive">
+            <table class="data-table">${thead}<tbody>${tbody}</tbody></table>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function openAssessmentEditor(data, modeTitle = 'Conferir e Salvar Avaliação Física') {
+    initAssessmentEditorFields();
+    const d = data || {};
+    UI.draftAssessmentTables = Array.isArray(d.extractedTables) ? d.extractedTables : [];
+
+    $('evalEditorEyebrow').textContent = d.fileName ? `Arquivo: ${d.fileName}` : (d.id ? 'Editando Avaliação' : 'Lançamento Manual');
+    $('evalEditorTitle').textContent = modeTitle;
+    $('evalEditId').value = d.id || '';
+    $('evalFileName').value = d.fileName || '';
+    $('evalSourceType').value = d.sourceType || 'manual';
+
+    $('evDate').value = d.date || getTodayISO();
+    $('evEvaluator').value = d.evaluator || '';
+    $('evProtocol').value = d.protocol || '';
+    $('evIdealWeight').value = d.idealWeightKg ?? '';
+    $('evWeight').value = d.weight ?? '';
+    $('evHeight').value = d.height ?? '';
+    $('evBmi').value = d.bmi ?? '';
+    $('evBmiClass').value = d.bmiClassification || '';
+    $('evBodyFat').value = d.bodyFatPct ?? '';
+    $('evBodyFatClass').value = d.bodyFatClassification || '';
+    $('evFatMass').value = d.fatMassKg ?? '';
+    $('evLeanMass').value = d.leanMassKg ?? '';
+    $('evMuscleMass').value = d.muscleMassKg ?? '';
+    $('evBoneMass').value = d.boneMassKg ?? '';
+    $('evResidualMass').value = d.residualMassKg ?? '';
+    $('evVisceral').value = d.visceralFat ?? '';
+    $('evCmbCm').value = d.cmbCm ?? '';
+    $('evCmbClass').value = d.cmbClassification || '';
+    $('evBodyDensity').value = d.bodyDensity ?? '';
+    $('evRcq').value = d.rcq ?? '';
+    $('evNotes').value = d.notes || '';
+
+    const circ = d.circumferences || {};
+    Assessment.CIRCUMFERENCE_FIELDS.forEach((f) => {
+      const el = $(`ev_circ_${f.key}`);
+      if (el) el.value = circ[f.key] ?? '';
+    });
+
+    const sf = d.skinfolds || {};
+    Assessment.SKINFOLD_FIELDS.forEach((f) => {
+      const el = $(`ev_sf_${f.key}`);
+      if (el) el.value = sf[f.key] ?? '';
+    });
+
+    const diam = d.diameters || {};
+    Assessment.DIAMETER_FIELDS.forEach((f) => {
+      const el = $(`ev_diam_${f.key}`);
+      if (el) el.value = diam[f.key] ?? '';
+    });
+
+    const previewBox = $('evalExtractedTablesPreview');
+    if (UI.draftAssessmentTables.length > 0) {
+      previewBox.innerHTML = `
+        <h4 class="eval-group-title">5. Tabelas Adicionais Extraídas do Documento (${UI.draftAssessmentTables.length})</h4>
+        <p class="small muted mb-8">Estas tabelas completas serão salvas junto com a avaliação para consulta integral.</p>
+        <div class="stack-col">${renderHtmlTablesBlock(UI.draftAssessmentTables)}</div>
+      `;
+    } else {
+      previewBox.innerHTML = '';
+    }
+
+    $('evalEditorWrap').classList.remove('hidden');
+    $('evalEditorWrap').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function closeAssessmentEditor() {
+    $('evalEditorWrap').classList.add('hidden');
+    $('evalImportStatus').classList.add('hidden');
+    UI.draftAssessmentTables = [];
+  }
+
+  async function handleAssessmentFileSelected(file) {
+    if (!file) return;
+    const statusBox = $('evalImportStatus');
+    statusBox.classList.remove('hidden');
+    statusBox.innerHTML = `⏳ Lendo e extraindo tabelas de <strong>${escapeHtml(file.name)}</strong>...`;
+
+    try {
+      const parsed = await Assessment.importAssessmentFile(file);
+      const circCount = Object.keys(parsed.circumferences || {}).length;
+      const sfCount = Object.keys(parsed.skinfolds || {}).length;
+      const tblCount = (parsed.extractedTables || []).length;
+
+      statusBox.innerHTML = `✅ <strong>${escapeHtml(file.name)}</strong> importado! Reconhecidos: ${parsed.weight ? `Peso (${formatNumber(parsed.weight, 1)} kg)` : 'dados gerais'}, <strong>${circCount}</strong> circunferências, <strong>${sfCount}</strong> dobras cutâneas e <strong>${tblCount}</strong> ${tblCount === 1 ? 'tabela' : 'tabelas'}. Confira abaixo e clique em "Salvar Avaliação Física".`;
+      openAssessmentEditor(parsed, 'Conferir Dados Extraídos do Arquivo');
+    } catch (err) {
+      statusBox.innerHTML = `⚠️ <strong>Erro ao ler o arquivo:</strong> ${escapeHtml(err.message)}`;
+      showToast(err.message, 'error');
+    }
+  }
+
+  function buildDeltaBadge(curVal, prevVal, unit = '', invertGood = false) {
+    if (curVal === null || curVal === undefined || prevVal === null || prevVal === undefined) return '';
+    const diff = Number((Number(curVal) - Number(prevVal)).toFixed(2));
+    if (diff === 0) return `<span class="delta-pill delta-flat">0${unit}</span>`;
+    const sign = diff > 0 ? '+' : '';
+    const cls = diff < 0 ? (invertGood ? 'delta-down' : 'delta-up') : (invertGood ? 'delta-up' : 'delta-down');
+    return `<span class="delta-pill ${cls}">${sign}${formatNumber(diff, 1)}${unit}</span>`;
+  }
+
+  function renderAssessmentView() {
+    initAssessmentEditorFields();
+    const list = Store.getAssessmentsSorted();
+
+    if (list.length === 0) {
+      $('evalEmptyStateCard').classList.remove('hidden');
+      $('evalDashboardWrap').classList.add('hidden');
+      destroyChart('evalSkinfolds');
+      return;
+    }
+
+    $('evalEmptyStateCard').classList.add('hidden');
+    $('evalDashboardWrap').classList.remove('hidden');
+
+    if (!UI.activeAssessmentId || !list.some((a) => a.id === UI.activeAssessmentId)) {
+      UI.activeAssessmentId = list[0].id;
+    }
+
+    const sel = $('evalSelectDropdown');
+    sel.innerHTML = list.map((a) => {
+      const label = `${formatDateBR(a.date)}${a.weight ? ` — ${formatNumber(a.weight, 1)} kg` : ''}${a.bodyFatPct !== null ? ` (${formatNumber(a.bodyFatPct, 1)}% GC)` : ''}${a.fileName ? ` • ${a.fileName}` : ''}`;
+      return `<option value="${a.id}" ${a.id === UI.activeAssessmentId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+    }).join('');
+
+    const activeIdx = list.findIndex((a) => a.id === UI.activeAssessmentId);
+    const active = list[activeIdx];
+    const prev = activeIdx < list.length - 1 ? list[activeIdx + 1] : null;
+
+    const metaParts = [];
+    if (active.protocol) metaParts.push(active.protocol);
+    if (active.evaluator) metaParts.push(active.evaluator);
+    if (active.fileName) metaParts.push(active.fileName);
+    $('evalActiveMetaBadge').textContent = metaParts.length ? metaParts.join(' · ') : `Fonte: ${active.sourceType.toUpperCase()}`;
+
+    const notesEl = $('evalActiveNotes');
+    if (active.notes) {
+      notesEl.textContent = `Obs.: ${active.notes}`;
+      notesEl.classList.remove('hidden');
+    } else {
+      notesEl.classList.add('hidden');
+    }
+
+    // KPIs principais
+    const kpiCards = [
+      {
+        label: '⚖️ Peso Corporal',
+        val: active.weight !== null ? `${formatNumber(active.weight, 1)} kg` : '—',
+        delta: buildDeltaBadge(active.weight, prev?.weight, ' kg', true),
+        sub: active.idealWeightKg ? `Peso ideal ref.: ${formatNumber(active.idealWeightKg, 1)} kg` : `Data: ${formatDateBR(active.date)}`
+      },
+      {
+        label: '📐 Altura & IMC',
+        val: active.bmi !== null ? `${formatNumber(active.bmi, 2)} kg/m²` : '—',
+        delta: buildDeltaBadge(active.bmi, prev?.bmi, '', true),
+        sub: `${active.height ? `${formatInt(active.height)} cm • ` : ''}${active.bmiClassification || 'Classificação não informada'}`
+      },
+      {
+        label: '🔥 Gordura Corporal',
+        val: active.bodyFatPct !== null ? `${formatNumber(active.bodyFatPct, 1)}%` : (active.fatMassKg !== null ? `${formatNumber(active.fatMassKg, 2)} kg` : '—'),
+        delta: buildDeltaBadge(active.bodyFatPct, prev?.bodyFatPct, '%', true),
+        sub: `${active.fatMassKg !== null ? `Gorda: ${formatNumber(active.fatMassKg, 2)} kg` : 'Massa gorda não informada'}${active.bodyFatClassification ? ` • ${active.bodyFatClassification}` : ''}`
+      },
+      {
+        label: '💪 Massa Magra',
+        val: active.leanMassKg !== null ? `${formatNumber(active.leanMassKg, 2)} kg` : '—',
+        delta: buildDeltaBadge(active.leanMassKg, prev?.leanMassKg, ' kg', false),
+        sub: active.muscleMassKg !== null ? `Muscular: ${formatNumber(active.muscleMassKg, 2)} kg${active.cmbCm ? ` • CMB: ${formatNumber(active.cmbCm, 1)} cm` : ''}` : (active.visceralFat !== null ? `Gordura visceral: nível ${formatNumber(active.visceralFat, 1)}` : 'Massa livre de gordura')
+      }
+    ];
+
+    $('evalPrimaryKpis').innerHTML = kpiCards.map((k) => `
+      <div class="card kpi-card">
+        <span class="kpi-label">${k.label}</span>
+        <div><strong class="kpi-big">${k.val}</strong>${k.delta}</div>
+        <span class="muted small">${escapeHtml(k.sub)}</span>
+      </div>
+    `).join('');
+
+    // Barra de proporção Massa Magra x Massa de Gordura
+    const compCard = $('evalCompBarCard');
+    if (active.leanMassKg !== null && active.fatMassKg !== null && (active.leanMassKg + active.fatMassKg) > 0) {
+      compCard.classList.remove('hidden');
+      const sumMass = active.leanMassKg + active.fatMassKg;
+      const leanPct = Number(((active.leanMassKg / sumMass) * 100).toFixed(1));
+      const fatPct = Number((100 - leanPct).toFixed(1));
+      $('evalCompLeanFill').style.width = `${leanPct}%`;
+      $('evalCompFatFill').style.width = `${fatPct}%`;
+      $('evalCompLegend').innerHTML = `
+        <span><span class="dot dot-protein"></span> <strong>Massa Magra:</strong> ${formatNumber(active.leanMassKg, 2)} kg (${formatNumber(leanPct, 1)}%)</span>
+        <span><span class="dot dot-fat"></span> <strong>Massa de Gordura:</strong> ${formatNumber(active.fatMassKg, 2)} kg (${formatNumber(fatPct, 1)}%)</span>
+      `;
+      const extraMasses = [];
+      if (active.muscleMassKg !== null) extraMasses.push(`Muscular: ${formatNumber(active.muscleMassKg, 2)} kg`);
+      if (active.boneMassKg !== null) extraMasses.push(`Óssea: ${formatNumber(active.boneMassKg, 2)} kg`);
+      if (active.residualMassKg !== null) extraMasses.push(`Residual: ${formatNumber(active.residualMassKg, 2)} kg`);
+      if (active.bodyDensity !== null && active.bodyDensity !== undefined) extraMasses.push(`Densidade: ${formatNumber(active.bodyDensity, 3)} g/mL`);
+      if (active.cmbCm !== null && active.cmbCm !== undefined) extraMasses.push(`CMB: ${formatNumber(active.cmbCm, 1)} cm${active.cmbClassification ? ` (${active.cmbClassification})` : ''}`);
+      if (active.visceralFat !== null) extraMasses.push(`Visceral: ${formatNumber(active.visceralFat, 1)}`);
+      $('evalExtraMassesLine').textContent = extraMasses.join(' · ');
+    } else {
+      compCard.classList.add('hidden');
+    }
+
+    // Circunferências Musculares
+    $('evalRcqBadge').textContent = active.rcq !== null ? `RCQ: ${formatNumber(active.rcq, 2)}` : 'RCQ: —';
+    const circ = active.circumferences || {};
+    const prevCirc = prev?.circumferences || {};
+    const circRows = Assessment.CIRCUMFERENCE_FIELDS
+      .filter((f) => circ[f.key] !== null && circ[f.key] !== undefined && circ[f.key] !== '')
+      .map((f) => `
+        <tr>
+          <td><strong>${escapeHtml(f.label)}</strong> <span class="small muted">(${escapeHtml(f.group)})</span></td>
+          <td class="text-right"><strong>${formatNumber(circ[f.key], 1)} cm</strong>${buildDeltaBadge(circ[f.key], prevCirc[f.key], ' cm', f.key === 'cintura' || f.key === 'abdomen')}</td>
+        </tr>
+      `).join('');
+
+    const diam = active.diameters || {};
+    const prevDiam = prev?.diameters || {};
+    const diamRows = Assessment.DIAMETER_FIELDS
+      .filter((f) => diam[f.key] !== null && diam[f.key] !== undefined && diam[f.key] !== '')
+      .map((f) => `
+        <tr>
+          <td><strong>${escapeHtml(f.label)}</strong> <span class="small muted">(Diâmetro Ósseo)</span></td>
+          <td class="text-right"><strong>${formatNumber(diam[f.key], 1)} cm</strong>${buildDeltaBadge(diam[f.key], prevDiam[f.key], ' cm', false)}</td>
+        </tr>
+      `).join('');
+
+    const combinedCircRows = circRows + diamRows;
+    $('evalCircDisplayTable').innerHTML = combinedCircRows
+      ? `<div class="table-responsive"><table class="data-table"><thead><tr><th>Região</th><th class="text-right">Medida</th></tr></thead><tbody>${combinedCircRows}</tbody></table></div>`
+      : `<p class="empty-hint">Nenhuma circunferência registrada nesta avaliação. Clique em "Editar" para informar.</p>`;
+
+    // Dobras Cutâneas + Gráfico
+    $('evalSkinfoldSumBadge').textContent = active.skinfoldsSum !== null ? `Soma: ${formatNumber(active.skinfoldsSum, 1)} mm` : 'Soma: —';
+    const sf = active.skinfolds || {};
+    const prevSf = prev?.skinfolds || {};
+    const activeSfItems = Assessment.SKINFOLD_FIELDS
+      .filter((f) => sf[f.key] !== null && sf[f.key] !== undefined && sf[f.key] !== '');
+
+    const sfRows = activeSfItems.map((f) => `
+      <tr>
+        <td><strong>${escapeHtml(f.label)}</strong></td>
+        <td class="text-right"><strong>${formatNumber(sf[f.key], 1)} mm</strong>${buildDeltaBadge(sf[f.key], prevSf[f.key], ' mm', true)}</td>
+      </tr>
+    `).join('');
+
+    $('evalSkinfoldDisplayTable').innerHTML = sfRows
+      ? `<div class="table-responsive"><table class="data-table"><thead><tr><th>Dobra Cutânea</th><th class="text-right">Espessura</th></tr></thead><tbody>${sfRows}</tbody></table></div>`
+      : `<p class="empty-hint">Nenhuma dobra cutânea registrada nesta avaliação.</p>`;
+
+    destroyChart('evalSkinfolds');
+    const sfChartWrap = $('evalSkinfoldChartWrap');
+    if (activeSfItems.length > 0 && global.Chart) {
+      sfChartWrap.classList.remove('hidden');
+      const colors = getThemeChartColors();
+      UI.charts.evalSkinfolds = new global.Chart($('evalSkinfoldChart'), {
+        type: 'bar',
+        data: {
+          labels: activeSfItems.map((f) => f.label.split(' ')[0]),
+          datasets: [{
+            label: 'Dobra (mm)',
+            data: activeSfItems.map((f) => Number(sf[f.key])),
+            backgroundColor: 'rgba(139, 92, 246, 0.78)',
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } },
+            y: { ticks: { color: colors.text }, grid: { display: false } }
+          }
+        }
+      });
+    } else {
+      sfChartWrap.classList.add('hidden');
+    }
+
+    // Todas as tabelas extraídas do documento
+    const tablesCard = $('evalAllTablesCard');
+    const tables = Array.isArray(active.extractedTables) ? active.extractedTables : [];
+    if (tables.length > 0) {
+      tablesCard.classList.remove('hidden');
+      $('evalTablesCountBadge').textContent = `${tables.length} ${tables.length === 1 ? 'tabela' : 'tabelas'}`;
+      $('evalAllTablesContainer').innerHTML = renderHtmlTablesBlock(tables);
+    } else {
+      tablesCard.classList.add('hidden');
+    }
+  }
+
+  // =========================================================================
+  // 6. RELATÓRIOS E ANÁLISES
+  // =========================================================================
+
+  function getReportDateSeries() {
+    const today = getTodayISO();
+    const allMealDates = Array.from(new Set(Store.state.meals.map((m) => m.date))).sort();
+
+    if (UI.reportDays === 'all') {
+      if (allMealDates.length === 0) return [today];
+      const start = allMealDates[0];
+      const end = allMealDates[allMealDates.length - 1] > today ? allMealDates[allMealDates.length - 1] : today;
+      const dates = [];
+      let cur = start;
+      let guard = 0;
+      while (cur <= end && guard < 180) {
+        dates.push(cur);
+        cur = shiftISODate(cur, 1);
+        guard++;
+      }
+      return dates;
+    }
+
+    const n = Number(UI.reportDays) || 7;
+    const dates = [];
+    for (let i = n - 1; i >= 0; i--) {
+      dates.push(shiftISODate(today, -i));
+    }
+    return dates;
+  }
+
+  function renderReports() {
+    const p = Store.state.profile;
+    const dates = getReportDateSeries();
+    const dailyData = dates.map((d) => ({
+      date: d,
+      label: formatDateBR(d).slice(0, 5),
+      totals: Store.getDayTotals(d),
+      waterL: Store.getHydrationTotalMl(d) / 1000
+    }));
+
+    // Calcula médias considerando dias com registro alimentar (para não distorcer com dias futuros/vazios)
+    const loggedDays = dailyData.filter((d) => d.totals.mealCount > 0);
+    const count = loggedDays.length;
+
+    const avg = (fn) => count > 0 ? loggedDays.reduce((s, d) => s + fn(d), 0) / count : 0;
+    const avgCal = avg((d) => d.totals.calories);
+    const avgProt = avg((d) => d.totals.protein);
+    const avgCarbs = avg((d) => d.totals.carbs);
+    const avgFat = avg((d) => d.totals.fat);
+    const avgFiber = avg((d) => d.totals.fiber);
+
+    const waterLogged = dailyData.filter((d) => d.waterL > 0);
+    const avgWater = waterLogged.length > 0
+      ? waterLogged.reduce((s, d) => s + d.waterL, 0) / waterLogged.length
+      : 0;
+
+    const calHitDays = loggedDays.filter((d) => {
+      const r = d.totals.calories / Math.max(1, p.caloriesGoal);
+      return r >= 0.85 && r <= 1.08;
+    }).length;
+
+    const protHitDays = loggedDays.filter((d) => d.totals.protein >= p.proteinGoal * 0.90).length;
+
+    $('repAvgCal').textContent = `${formatInt(avgCal)} kcal`;
+    $('repAvgCalSub').textContent = `Meta: ${formatInt(p.caloriesGoal)} kcal (${count} ${count === 1 ? 'dia registrado' : 'dias registrados'})`;
+    $('repAvgProt').textContent = `${formatNumber(avgProt, 1)} g`;
+    $('repAvgProtSub').textContent = `Meta: ${p.proteinGoal} g`;
+    $('repDaysCalHit').textContent = `${calHitDays} / ${count}`;
+    $('repDaysProtHit').textContent = `${protHitDays} / ${count}`;
+
+    $('repAvgCarbs').textContent = `${formatNumber(avgCarbs, 1)} g`;
+    $('repAvgFat').textContent = `${formatNumber(avgFat, 1)} g`;
+    $('repAvgFiber').textContent = `${formatNumber(avgFiber, 1)} g`;
+    $('repAvgWater').textContent = `${formatNumber(avgWater, 2)} L`;
+
+    renderReportCharts(dailyData, p);
+  }
+
+  function renderReportCharts(dailyData, profile) {
+    destroyChart('repCalories');
+    destroyChart('repProtein');
+    destroyChart('repWeekly');
+    if (!global.Chart) return;
+
+    const colors = getThemeChartColors();
+    const labels = dailyData.map((d) => d.label);
+
+    // 1. Calorias diárias vs Meta e TMB
+    UI.charts.repCalories = new global.Chart($('reportCaloriesChart'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'Calorias (kcal)',
+            data: dailyData.map((d) => Math.round(d.totals.calories)),
+            backgroundColor: dailyData.map((d) => {
+              if (d.totals.calories === 0) return 'rgba(148, 163, 184, 0.2)';
+              const r = d.totals.calories / Math.max(1, profile.caloriesGoal);
+              if (r < 0.85) return 'rgba(245, 158, 11, 0.8)';
+              if (r > 1.08) return 'rgba(244, 63, 94, 0.8)';
+              return 'rgba(16, 185, 129, 0.82)';
+            }),
+            borderRadius: 6
+          },
+          {
+            type: 'line',
+            label: 'Meta diária',
+            data: labels.map(() => profile.caloriesGoal),
+            borderColor: '#10b981',
+            borderDash: [6, 4],
+            borderWidth: 2,
+            pointRadius: 0
+          },
+          {
+            type: 'line',
+            label: 'TMB estimada',
+            data: labels.map(() => profile.bmr),
+            borderColor: '#f43f5e',
+            borderDash: [3, 4],
+            borderWidth: 1.8,
+            pointRadius: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: colors.text } } },
+        scales: {
+          x: { ticks: { color: colors.text }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+        }
+      }
+    });
+
+    // 2. Proteínas diárias vs Meta
+    UI.charts.repProtein = new global.Chart($('reportProteinChart'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: 'Proteínas (g)',
+            data: dailyData.map((d) => Number(d.totals.protein.toFixed(1))),
+            backgroundColor: 'rgba(14, 165, 233, 0.8)',
+            borderRadius: 6
+          },
+          {
+            type: 'line',
+            label: 'Meta de proteína',
+            data: labels.map(() => profile.proteinGoal),
+            borderColor: '#10b981',
+            borderDash: [6, 4],
+            borderWidth: 2,
+            pointRadius: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: colors.text } } },
+        scales: {
+          x: { ticks: { color: colors.text }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+        }
+      }
+    });
+
+    // 3. Comparação semanal (agrupa todos os dias com registro por semana)
+    const allDates = Array.from(new Set(Store.state.meals.map((m) => m.date))).sort();
+    const weekMap = new Map();
+    for (const d of allDates) {
+      const dt = parseISODate(d);
+      const monday = new Date(dt);
+      monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+      const key = `Sem ${formatDateBR(toISODate(monday)).slice(0, 5)}`;
+      if (!weekMap.has(key)) weekMap.set(key, []);
+      weekMap.get(key).push(Store.getDayTotals(d));
+    }
+
+    const wLabels = [];
+    const wCalAvg = [];
+    const wProtAvg = [];
+    weekMap.forEach((arr, label) => {
+      wLabels.push(label);
+      wCalAvg.push(Math.round(arr.reduce((s, x) => s + x.calories, 0) / arr.length));
+      wProtAvg.push(Number((arr.reduce((s, x) => s + x.protein, 0) / arr.length).toFixed(1)));
+    });
+
+    UI.charts.repWeekly = new global.Chart($('reportWeeklyChart'), {
+      type: 'bar',
+      data: {
+        labels: wLabels.length ? wLabels : ['Sem dados'],
+        datasets: [
+          {
+            label: 'Média Calorias (kcal)',
+            data: wCalAvg.length ? wCalAvg : [0],
+            backgroundColor: 'rgba(16, 185, 129, 0.78)',
+            borderRadius: 6,
+            yAxisID: 'y'
+          },
+          {
+            label: 'Média Proteínas (g)',
+            data: wProtAvg.length ? wProtAvg : [0],
+            backgroundColor: 'rgba(14, 165, 233, 0.78)',
+            borderRadius: 6,
+            yAxisID: 'y1'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: colors.text } } },
+        scales: {
+          x: { ticks: { color: colors.text }, grid: { display: false } },
+          y: {
+            type: 'linear',
+            position: 'left',
+            beginAtZero: true,
+            ticks: { color: colors.text },
+            grid: { color: colors.grid },
+            title: { display: true, text: 'kcal', color: colors.text }
+          },
+          y1: {
+            type: 'linear',
+            position: 'right',
+            beginAtZero: true,
+            ticks: { color: colors.text },
+            grid: { drawOnChartArea: false },
+            title: { display: true, text: 'g proteína', color: colors.text }
+          }
+        }
+      }
+    });
+  }
+
+  // =========================================================================
+  // 7. PERFIL CORPORAL E ANAMNESE GUIADA (ONBOARDING)
+  // =========================================================================
+
+  function renderProfileEnergyBreakdown(profileDraft) {
+    const box = $('profEnergyBreakdown');
+    if (!box) return;
+    if (!profileDraft.weight || !profileDraft.height || !profileDraft.age) {
+      box.textContent = 'Preencha peso, altura e idade para calcular o gasto detalhado.';
+      return;
+    }
+    const est = Calc.suggestGoals(profileDraft);
+    const parts = [
+      `Base rotina: <strong>${formatInt(est.baseDailyKcal)} kcal</strong>`
+    ];
+    if (est.dailyStrengthKcal > 0) {
+      parts.push(`Musculação: <strong>+${formatInt(est.dailyStrengthKcal)} kcal/dia</strong> (${formatInt(est.strengthSessionKcal)} kcal/treino)`);
+    }
+    if (est.dailyCardioKcal > 0) {
+      parts.push(`Cardio: <strong>+${formatInt(est.dailyCardioKcal)} kcal/dia</strong> (${formatInt(est.cardioSessionKcal)} kcal/sessão)`);
+    }
+    parts.push(`Água sugerida: <strong>${formatNumber(est.waterGoalLiters, 1)} L/dia</strong>`);
+    box.innerHTML = parts.join(' · ');
+  }
+
+  function renderSettingsView() {
+    const p = Store.state.profile;
+    $('profName').value = p.name || '';
+    $('profSex').value = p.sex || '';
+    $('profAge').value = p.age !== null && p.age !== undefined ? p.age : '';
+    $('profHeight').value = p.height !== null && p.height !== undefined ? p.height : '';
+    $('profWeight').value = p.weight !== null && p.weight !== undefined ? p.weight : '';
+    $('profGoal').value = p.goal || '';
+    $('profActivity').value = p.activityLevel || '';
+
+    $('profStrength').value = p.strengthFrequency ?? 0;
+    $('profStrengthDuration').value = p.strengthDurationMin || '';
+    $('profStrengthFasted').value = String(Boolean(p.strengthFasted));
+
+    $('profCardio').value = p.cardioFrequency ?? 0;
+    $('profCardioKm').value = p.cardioDistanceKm || '';
+    $('profCardioPace').value = p.cardioPace || '';
+    $('profCardioFasted').value = String(Boolean(p.cardioFasted));
+
+    $('profCurrentWater').value = p.currentWaterIntakeLiters !== null && p.currentWaterIntakeLiters !== undefined ? p.currentWaterIntakeLiters : '';
+
+    $('profBmr').value = p.bmr || '';
+    $('profTdee').value = p.tdee || '';
+    $('profCalGoal').value = p.caloriesGoal || '';
+    $('profProtGoal').value = p.proteinGoal || '';
+    $('profFatGoal').value = p.fatGoal || '';
+    $('profCarbsGoal').value = p.carbsGoal || '';
+    $('profFiberGoal').value = p.fiberGoal || 28;
+    $('profWaterGoal').value = p.waterGoalLiters || 2.5;
+
+    $('usdaApiKeyInput').value = Store.state.settings.usdaApiKey || '';
+    renderProfileEnergyBreakdown(p);
+    applyTheme(Store.state.settings.theme || 'dark');
+  }
+
+  function readProfileFormDraft() {
+    return {
+      name: $('profName').value.trim(),
+      sex: $('profSex').value,
+      age: Number($('profAge').value),
+      height: Number($('profHeight').value),
+      weight: Number($('profWeight').value),
+      goal: $('profGoal').value,
+      activityLevel: $('profActivity').value,
+      strengthFrequency: Math.max(0, Number($('profStrength').value) || 0),
+      strengthDurationMin: Math.max(0, Number($('profStrengthDuration').value) || 0),
+      strengthFasted: $('profStrengthFasted').value === 'true',
+      cardioFrequency: Math.max(0, Number($('profCardio').value) || 0),
+      cardioDistanceKm: Math.max(0, Number($('profCardioKm').value) || 0),
+      cardioPace: $('profCardioPace').value.trim(),
+      cardioFasted: $('profCardioFasted').value === 'true',
+      currentWaterIntakeLiters: $('profCurrentWater').value === '' ? null : Number($('profCurrentWater').value)
+    };
+  }
+
+  function recalculateProfileEstimates() {
+    const draft = readProfileFormDraft();
+    if (!draft.sex || !draft.age || !draft.height || !draft.weight) {
+      showToast('Preencha sexo, idade, altura e peso antes de recalcular.', 'warn');
+      return;
+    }
+    const est = Calc.suggestGoals(draft);
+    $('profBmr').value = est.bmr;
+    $('profTdee').value = est.tdee;
+    $('profCalGoal').value = est.caloriesGoal;
+    $('profProtGoal').value = est.proteinGoal;
+    $('profFatGoal').value = est.fatGoal;
+    $('profCarbsGoal').value = est.carbsGoal;
+    $('profFiberGoal').value = est.fiberGoal;
+    $('profWaterGoal').value = est.waterGoalLiters;
+    renderProfileEnergyBreakdown(draft);
+    showToast(`Recalculado: TMB ${formatInt(est.bmr)} kcal | GET ${formatInt(est.tdee)} kcal | Água ${formatNumber(est.waterGoalLiters, 1)} L. Clique em "Salvar Perfil Corporal".`);
+  }
+
+  // --- WIZARD DE BOAS-VINDAS E ANAMNESE ---
+
+  function openOnboarding(isReEdit = false) {
+    UI.obIsReEdit = Boolean(isReEdit);
+    UI.obStep = 1;
+    UI.obLastCalc = null;
+
+    const p = Store.state.profile;
+    if (isReEdit) {
+      $('obName').value = p.name || '';
+      $('obSex').value = p.sex || '';
+      $('obAge').value = p.age || '';
+      $('obHeight').value = p.height || '';
+      $('obWeight').value = p.weight || '';
+      $('obGoal').value = p.goal || '';
+      $('obActivity').value = p.activityLevel || '';
+      $('obStrengthFreq').value = p.strengthFrequency !== null && p.strengthFrequency !== undefined ? p.strengthFrequency : '';
+      $('obStrengthMin').value = p.strengthDurationMin || '';
+      $('obStrengthFasted').value = String(Boolean(p.strengthFasted));
+      $('obCardioFreq').value = p.cardioFrequency !== null && p.cardioFrequency !== undefined ? p.cardioFrequency : '';
+      $('obCardioKm').value = p.cardioDistanceKm || '';
+      $('obCardioPace').value = p.cardioPace || '';
+      $('obCardioFasted').value = String(Boolean(p.cardioFasted));
+      $('obCurrentWater').value = p.currentWaterIntakeLiters !== null && p.currentWaterIntakeLiters !== undefined ? p.currentWaterIntakeLiters : '';
+      $('obCloseBtn').classList.remove('hidden');
+    } else {
+      // Novo acesso / novo dispositivo: tudo em branco!
+      $('obName').value = '';
+      $('obSex').value = '';
+      $('obAge').value = '';
+      $('obHeight').value = '';
+      $('obWeight').value = '';
+      $('obGoal').value = '';
+      $('obActivity').value = '';
+      $('obStrengthFreq').value = '';
+      $('obStrengthMin').value = '';
+      $('obStrengthFasted').value = 'false';
+      $('obCardioFreq').value = '';
+      $('obCardioKm').value = '';
+      $('obCardioPace').value = '';
+      $('obCardioFasted').value = 'false';
+      $('obCurrentWater').value = '';
+      $('obCloseBtn').classList.add('hidden');
+    }
+
+    $('obStrengthMin').disabled = false;
+    $('obStrengthFasted').disabled = false;
+    $('obCardioKm').disabled = false;
+    $('obCardioPace').disabled = false;
+    $('obCardioFasted').disabled = false;
+
+    $('onboardingOverlay').classList.remove('hidden');
+    goToOnboardingStep(1);
+  }
+
+  function closeOnboarding() {
+    $('onboardingOverlay').classList.add('hidden');
+  }
+
+  function goToOnboardingStep(step) {
+    UI.obStep = step;
+    document.querySelectorAll('[data-ob-step]').forEach((panel) => {
+      panel.classList.toggle('active', Number(panel.dataset.obStep) === step);
+    });
+    document.querySelectorAll('[data-ob-indicator]').forEach((ind) => {
+      const n = Number(ind.dataset.obIndicator);
+      ind.classList.toggle('active', n === step);
+      ind.classList.toggle('done', n < step);
+    });
+
+    $('obPrevBtn').classList.toggle('hidden', step <= 1);
+    $('obNextBtn').classList.toggle('hidden', step >= 4);
+    $('obFinishBtn').classList.toggle('hidden', step < 4);
+
+    if (step === 4) {
+      buildOnboardingSummary();
+    }
+    const overlay = $('onboardingOverlay');
+    if (overlay) overlay.scrollTop = 0;
+  }
+
+  function readOnboardingDraft() {
+    const sFreq = Math.max(0, Number($('obStrengthFreq').value) || 0);
+    const cFreq = Math.max(0, Number($('obCardioFreq').value) || 0);
+    return {
+      name: $('obName').value.trim(),
+      sex: $('obSex').value,
+      age: Number($('obAge').value),
+      height: Number($('obHeight').value),
+      weight: Number($('obWeight').value),
+      goal: $('obGoal').value,
+      activityLevel: $('obActivity').value,
+      strengthFrequency: sFreq,
+      strengthDurationMin: sFreq > 0 ? Math.max(0, Number($('obStrengthMin').value) || 0) : 0,
+      strengthFasted: sFreq > 0 && $('obStrengthFasted').value === 'true',
+      cardioFrequency: cFreq,
+      cardioDistanceKm: cFreq > 0 ? Math.max(0, Number($('obCardioKm').value) || 0) : 0,
+      cardioPace: cFreq > 0 ? $('obCardioPace').value.trim() : '',
+      cardioFasted: cFreq > 0 && $('obCardioFasted').value === 'true',
+      currentWaterIntakeLiters: $('obCurrentWater').value === '' ? null : Number($('obCurrentWater').value)
+    };
+  }
+
+  function validateOnboardingStep(step) {
+    if (step === 1) {
+      const name = $('obName').value.trim();
+      const sex = $('obSex').value;
+      const age = Number($('obAge').value);
+      const height = Number($('obHeight').value);
+      const weight = Number($('obWeight').value);
+      if (!name) { showToast('Informe seu nome para continuar.', 'warn'); $('obName').focus(); return false; }
+      if (!sex) { showToast('Selecione o sexo para o cálculo basal.', 'warn'); $('obSex').focus(); return false; }
+      if (!age || age < 14 || age > 110) { showToast('Informe uma idade válida (14 a 110 anos).', 'warn'); $('obAge').focus(); return false; }
+      if (!height || height < 100 || height > 240) { showToast('Informe sua altura em cm (ex.: 175).', 'warn'); $('obHeight').focus(); return false; }
+      if (!weight || weight < 30 || weight > 300) { showToast('Informe seu peso atual em kg (ex.: 80).', 'warn'); $('obWeight').focus(); return false; }
+      return true;
+    }
+    if (step === 2) {
+      if (!$('obGoal').value) { showToast('Selecione o seu objetivo principal.', 'warn'); $('obGoal').focus(); return false; }
+      if (!$('obActivity').value) { showToast('Selecione como é a sua rotina diária.', 'warn'); $('obActivity').focus(); return false; }
+      return true;
+    }
+    if (step === 3) {
+      if ($('obStrengthFreq').value === '') { showToast('Informe quantas vezes por semana faz musculação (digite 0 se não faz).', 'warn'); $('obStrengthFreq').focus(); return false; }
+      const sFreq = Number($('obStrengthFreq').value);
+      if (sFreq > 0 && (!Number($('obStrengthMin').value) || Number($('obStrengthMin').value) <= 0)) {
+        showToast('Informe o tempo médio por treino de musculação em minutos.', 'warn');
+        $('obStrengthMin').focus();
+        return false;
+      }
+      if ($('obCardioFreq').value === '') { showToast('Informe quantas vezes por semana faz cardio (digite 0 se não faz).', 'warn'); $('obCardioFreq').focus(); return false; }
+      const cFreq = Number($('obCardioFreq').value);
+      if (cFreq > 0 && (!Number($('obCardioKm').value) || Number($('obCardioKm').value) <= 0)) {
+        showToast('Informe a distância média percorrida por sessão de cardio (em km).', 'warn');
+        $('obCardioKm').focus();
+        return false;
+      }
+      return true;
+    }
+    return true;
+  }
+
+  function buildOnboardingSummary() {
+    const draft = readOnboardingDraft();
+    const est = Calc.suggestGoals(draft);
+    UI.obLastCalc = est;
+
+    $('obResultHeadline').textContent = `Pronto, ${draft.name}! Veja suas estimativas personalizadas`;
+
+    const trainingLines = [];
+    trainingLines.push(`Rotina base: ${formatInt(est.baseDailyKcal)} kcal`);
+    if (est.dailyStrengthKcal > 0) trainingLines.push(`Musc.: +${formatInt(est.dailyStrengthKcal)} kcal/dia`);
+    if (est.dailyCardioKcal > 0) trainingLines.push(`Cardio: +${formatInt(est.dailyCardioKcal)} kcal/dia`);
+
+    let waterNote = `Baseado em ${formatNumber(draft.weight, 1)} kg + volume semanal de treinos`;
+    if (draft.currentWaterIntakeLiters !== null && draft.currentWaterIntakeLiters > 0) {
+      waterNote = `Você informou ${formatNumber(draft.currentWaterIntakeLiters, 1)} L/dia atualmente`;
+    }
+
+    $('obSummaryCards').innerHTML = `
+      <div class="ob-metric-card">
+        <span>Metabolismo Basal (TMB)</span>
+        <strong>${formatInt(est.bmr)} kcal</strong>
+        <small>Energia mínima diária estimada em repouso (Mifflin-St Jeor)</small>
+      </div>
+      <div class="ob-metric-card">
+        <span>Gasto Diário Total (GET)</span>
+        <strong>${formatInt(est.tdee)} kcal</strong>
+        <small>${trainingLines.join(' • ')}</small>
+      </div>
+      <div class="ob-metric-card">
+        <span>Água Diária Proposta</span>
+        <strong style="color:var(--c-water);">${formatNumber(est.waterGoalLiters, 1)} L/dia</strong>
+        <small>${waterNote}</small>
+      </div>
+    `;
+
+    // Dicas personalizadas (jejum, hidratação e ritmo de corrida)
+    const tips = [];
+    if (draft.cardioFasted || draft.strengthFasted) {
+      const which = draft.cardioFasted && draft.strengthFasted
+        ? 'musculação e cardio em jejum'
+        : (draft.cardioFasted ? 'cardio em jejum' : 'musculação em jejum');
+      tips.push(`⚡ <strong>Treino em jejum (${which}):</strong> capriche na hidratação logo ao acordar e priorize uma boa fonte de proteína na refeição pós-treino para proteger sua massa muscular.`);
+    }
+    if (draft.cardioFrequency > 0 && draft.cardioPace) {
+      tips.push(`🏃 <strong>Cardio calculado com precisão:</strong> ${draft.cardioFrequency}x/sem de ${formatNumber(draft.cardioDistanceKm, 1)} km no pace ${escapeHtml(formatPaceDisplay(draft.cardioPace))} (≈ ${formatInt(est.cardioSessionKcal)} kcal por sessão).`);
+    }
+    if (draft.currentWaterIntakeLiters !== null && draft.currentWaterIntakeLiters < est.waterGoalLiters - 0.3) {
+      tips.push(`💧 <strong>Hidratação:</strong> seu consumo atual (${formatNumber(draft.currentWaterIntakeLiters, 1)} L) está abaixo do recomendado (${formatNumber(est.waterGoalLiters, 1)} L). Subir gradualmente ajuda no desempenho, na saciedade e no intestino.`);
+    }
+
+    $('obPersonalizedTips').innerHTML = tips.length > 0
+      ? `<div class="info-banner" style="margin-bottom:0;">${tips.join('<br/>')}</div>`
+      : '';
+
+    $('obResCal').value = est.caloriesGoal;
+    $('obResProt').value = est.proteinGoal;
+    $('obResCarbs').value = est.carbsGoal;
+    $('obResFat').value = est.fatGoal;
+    $('obResFiber').value = est.fiberGoal;
+    $('obResWater').value = est.waterGoalLiters;
+  }
+
+  function finishOnboarding() {
+    const draft = readOnboardingDraft();
+    const est = UI.obLastCalc || Calc.suggestGoals(draft);
+
+    Store.completeOnboarding({
+      ...draft,
+      bmr: est.bmr,
+      tdee: est.tdee,
+      caloriesGoal: Number($('obResCal').value) || est.caloriesGoal,
+      proteinGoal: Number($('obResProt').value) || est.proteinGoal,
+      carbsGoal: Number($('obResCarbs').value) || est.carbsGoal,
+      fatGoal: Number($('obResFat').value) || est.fatGoal,
+      fiberGoal: Number($('obResFiber').value) || est.fiberGoal,
+      waterGoalLiters: Number($('obResWater').value) || est.waterGoalLiters
+    });
+
+    closeOnboarding();
+    showToast(`Bem-vindo(a), ${draft.name}! Seu Perfil Corporal e suas metas foram salvos.`);
+    navigateTo('dashboard');
+  }
+
+  // =========================================================================
+  // INICIALIZAÇÃO DE SELECTS E EVENTOS
+  // =========================================================================
+
+  function populateStaticSelects() {
+    const mealCatSel = $('mealCategory');
+    mealCatSel.innerHTML = MEAL_CATEGORIES.map((c) => `<option value="${c.id}">${c.icon} ${c.label}</option>`).join('');
+
+    const catOptions = FOOD_CATEGORIES.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    $('foodCategory').innerHTML = catOptions;
+    $('qfCategory').innerHTML = catOptions;
+    $('bankCategoryFilter').innerHTML = `<option value="">Todas as categorias</option>${catOptions}`;
+
+    const unitOptions = UNITS.map((u) => `<option value="${escapeHtml(u)}">${escapeHtml(u)}</option>`).join('');
+    $('foodUnit').innerHTML = unitOptions;
+    $('qfUnit').innerHTML = unitOptions;
+  }
+
+  function bindEvents() {
+    // Navegação Sidebar + Bottom Nav + Links internos
+    document.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => navigateTo(btn.dataset.view));
+    });
+    document.addEventListener('click', (e) => {
+      const gotoBtn = e.target.closest('[data-nav-goto]');
+      if (gotoBtn) navigateTo(gotoBtn.dataset.navGoto);
+    });
+
+    // Drawer mobile
+    $('mobileMenuBtn').addEventListener('click', openMobileDrawer);
+    $('drawerBackdrop').addEventListener('click', closeMobileDrawer);
+
+    // Seletor de data global
+    $('globalDateInput').addEventListener('change', (e) => setGlobalDate(e.target.value));
+    $('prevDayBtn').addEventListener('click', () => setGlobalDate(shiftISODate(UI.activeDate, -1)));
+    $('nextDayBtn').addEventListener('click', () => setGlobalDate(shiftISODate(UI.activeDate, 1)));
+    $('todayBtn').addEventListener('click', () => setGlobalDate(getTodayISO()));
+
+    // Tema
+    $('themeToggleBtn').addEventListener('click', toggleTheme);
+    $('settingsThemeBtn').addEventListener('click', toggleTheme);
+
+    // Botão rápido de registrar refeição no dashboard
+    $('dashQuickAddMealBtn').addEventListener('click', () => {
+      resetMealDraft();
+      $('mealDate').value = UI.activeDate;
+      navigateTo('meals');
+    });
+
+    // Botões rápidos de adicionar água (delegação global: Dashboard + Evolução)
+    document.addEventListener('click', (e) => {
+      const waterBtn = e.target.closest('[data-add-water]');
+      if (waterBtn) {
+        const ml = Number(waterBtn.dataset.addWater);
+        Store.addHydration(UI.activeDate, ml);
+        showToast(`+${ml} ml de água registrados!`);
+        renderActiveView();
+      }
+    });
+
+    // Ações nas listas de refeições (Editar / Excluir — delegação global)
+    document.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-edit-meal]');
+      if (editBtn) startEditMeal(editBtn.dataset.editMeal);
+
+      const delBtn = e.target.closest('[data-delete-meal]');
+      if (delBtn) deleteMealWithConfirm(delBtn.dataset.deleteMeal);
+    });
+
+    // --- VIEW: REGISTRAR REFEIÇÃO ---
+    document.querySelectorAll('[data-meal-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => switchMealMode(btn.dataset.mealMode));
+    });
+
+    $('fillSampleTextBtn').addEventListener('click', () => {
+      const todayParts = UI.activeDate.split('-');
+      const dStr = `${todayParts[2]}/${todayParts[1]}`;
+      $('mealPasteInput').value = `DIA ${dStr}\n\n8:30hr\n1 pao frances\n80g de frango desfiado\n\n11:40hr\n150g de frango gralhado\n100g de abobora cozida\n\n13:15\n214g de manGa tommy`;
+      $('mealPasteInput').focus();
+    });
+
+    $('autoRegisterTextBtn').addEventListener('click', () => handleAnalyzeText(true));
+    $('previewTextBtn').addEventListener('click', () => handleAnalyzeText(false));
+    $('clearPasteTextBtn').addEventListener('click', () => {
+      $('mealPasteInput').value = '';
+      UI.parsedPreview = null;
+      $('textParsePreviewWrap').classList.add('hidden');
+    });
+    $('cancelParsedPreviewBtn').addEventListener('click', () => {
+      UI.parsedPreview = null;
+      $('textParsePreviewWrap').classList.add('hidden');
+    });
+    $('confirmParsedMealsBtn').addEventListener('click', () => {
+      const includeWaterEl = $('parseIncludeWaterCheck');
+      const includeWater = includeWaterEl ? includeWaterEl.checked : true;
+      commitParsedMeals(UI.parsedPreview, includeWater);
+    });
+
+    // Interações dentro da prévia do parser (trocar categoria, alimento, quantidade, remover ou cadastrar novo)
+    $('parsePreviewList').addEventListener('change', (e) => {
+      if (!UI.parsedPreview) return;
+      const catSel = e.target.closest('[data-parse-cat-m]');
+      if (catSel) {
+        const mIdx = Number(catSel.dataset.parseCatM);
+        if (UI.parsedPreview.meals[mIdx]) {
+          UI.parsedPreview.meals[mIdx].category = catSel.value;
+        }
+        return;
+      }
+      const foodSel = e.target.closest('[data-parse-food-m]');
+      if (foodSel) {
+        const mIdx = Number(foodSel.dataset.parseFoodM);
+        const iIdx = Number(foodSel.dataset.parseFoodI);
+        const item = UI.parsedPreview.meals[mIdx]?.items[iIdx];
+        if (item) {
+          const found = Store.state.foods.find((f) => f.id === foodSel.value) || null;
+          item.foodId = found ? found.id : null;
+          item.matchedFood = found;
+          renderParsedPreview();
+        }
+        return;
+      }
+      const qtyInp = e.target.closest('[data-parse-qty-m]');
+      if (qtyInp) {
+        const mIdx = Number(qtyInp.dataset.parseQtyM);
+        const iIdx = Number(qtyInp.dataset.parseQtyI);
+        const item = UI.parsedPreview.meals[mIdx]?.items[iIdx];
+        const val = Number(qtyInp.value);
+        if (item && val > 0) {
+          item.quantity = val;
+          renderParsedPreview();
+        }
+      }
+    });
+
+    $('parsePreviewList').addEventListener('click', (e) => {
+      if (!UI.parsedPreview) return;
+      const remBtn = e.target.closest('[data-parse-remove-m]');
+      if (remBtn) {
+        const mIdx = Number(remBtn.dataset.parseRemoveM);
+        const iIdx = Number(remBtn.dataset.parseRemoveI);
+        const meal = UI.parsedPreview.meals[mIdx];
+        if (meal) {
+          meal.items.splice(iIdx, 1);
+          if (meal.items.length === 0) UI.parsedPreview.meals.splice(mIdx, 1);
+          renderParsedPreview();
+        }
+        return;
+      }
+      const createBtn = e.target.closest('[data-parse-create-m]');
+      if (createBtn) {
+        const mIdx = Number(createBtn.dataset.parseCreateM);
+        const iIdx = Number(createBtn.dataset.parseCreateI);
+        const item = UI.parsedPreview.meals[mIdx]?.items[iIdx];
+        if (item) {
+          UI.pendingQuickFoodParseTarget = { mealIdx: mIdx, itemIdx: iIdx };
+          $('quickFoodForm').reset();
+          $('qfName').value = item.queryName.charAt(0).toUpperCase() + item.queryName.slice(1);
+          $('qfRefQty').value = item.parsedUnit === 'unidade' ? '1' : '100';
+          $('qfUnit').value = UNITS.includes(item.parsedUnit) ? item.parsedUnit : 'g';
+          $('quickFoodModal').classList.remove('hidden');
+          $('qfCalories').focus();
+        }
+      }
+    });
+
+    $('mealDate').addEventListener('change', () => renderMealsView());
+    $('mealCategory').addEventListener('change', (e) => {
+      if (!UI.editingMealId) {
+        $('mealTime').value = getCategoryInfo(e.target.value).defaultTime;
+      }
+    });
+
+    $('mealFoodSearch').addEventListener('focus', (e) => renderFoodSuggestions(e.target.value));
+    $('mealFoodSearch').addEventListener('input', (e) => renderFoodSuggestions(e.target.value));
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.search-input-wrap')) {
+        $('mealFoodSuggestions').classList.add('hidden');
+      }
+      const pickBtn = e.target.closest('[data-pick-food]');
+      if (pickBtn) {
+        const food = Store.state.foods.find((f) => f.id === pickBtn.dataset.pickFood);
+        if (food) selectFoodForMeal(food);
+      }
+    });
+
+    $('clearSelectedFoodBtn').addEventListener('click', clearSelectedFood);
+    $('selFoodQty').addEventListener('input', updateSelectedFoodLivePreview);
+    $('selFoodQty').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addSelectedFoodToDraft();
+      }
+    });
+    $('addItemToMealBtn').addEventListener('click', addSelectedFoodToDraft);
+
+    // Alterar quantidade ou remover item dentro do rascunho da refeição
+    $('draftItemsList').addEventListener('input', (e) => {
+      const inp = e.target.closest('[data-draft-qty-idx]');
+      if (!inp) return;
+      const idx = Number(inp.dataset.draftQtyIdx);
+      const item = UI.draftItems[idx];
+      const newQty = Number(inp.value) || 0;
+      if (item && newQty > 0) {
+        item.quantity = newQty;
+        item.nutrients = Calc.calculateItemNutrients(
+          { refQty: item.refQty, ...item.refNutrients },
+          newQty
+        );
+        // Atualiza texto de resumo sem perder foco do input
+        const row = inp.closest('.draft-item-row');
+        const metaDiv = row.querySelector('.small.muted');
+        if (metaDiv) {
+          metaDiv.textContent = `${formatNumber(item.nutrients.calories, 1)} kcal · P: ${formatNumber(item.nutrients.protein, 1)}g · C: ${formatNumber(item.nutrients.carbs, 1)}g · G: ${formatNumber(item.nutrients.fat, 1)}g${item.nutrients.fiber > 0 ? ` · F: ${formatNumber(item.nutrients.fiber, 1)}g` : ''}`;
+        }
+        const totals = Calc.sumNutrients(UI.draftItems);
+        $('draftTotalSummary').textContent = `${formatNumber(totals.calories, 1)} kcal · P: ${formatNumber(totals.protein, 1)}g · C: ${formatNumber(totals.carbs, 1)}g · G: ${formatNumber(totals.fat, 1)}g`;
+      }
+    });
+
+    $('draftItemsList').addEventListener('click', (e) => {
+      const rem = e.target.closest('[data-remove-draft-idx]');
+      if (rem) {
+        UI.draftItems.splice(Number(rem.dataset.removeDraftIdx), 1);
+        renderDraftMealItems();
+      }
+    });
+
+    $('saveMealBtn').addEventListener('click', saveCurrentMeal);
+    $('clearDraftMealBtn').addEventListener('click', resetMealDraft);
+    $('cancelEditMealBtn').addEventListener('click', () => {
+      resetMealDraft();
+      renderMealsView();
+    });
+
+    // Modal de cadastro rápido de alimento
+    const openQf = () => {
+      UI.pendingQuickFoodParseTarget = null;
+      $('quickFoodForm').reset();
+      $('qfRefQty').value = '100';
+      $('qfUnit').value = 'g';
+      $('quickFoodModal').classList.remove('hidden');
+      $('qfName').focus();
+    };
+    const closeQf = () => {
+      UI.pendingQuickFoodParseTarget = null;
+      $('quickFoodModal').classList.add('hidden');
+    };
+    $('openQuickFoodModalBtn').addEventListener('click', openQf);
+    $('closeQuickFoodModalBtn').addEventListener('click', closeQf);
+    $('cancelQuickFoodBtn').addEventListener('click', closeQf);
+    $('quickFoodModal').addEventListener('click', (e) => {
+      if (e.target === $('quickFoodModal')) closeQf();
+    });
+
+    $('quickFoodForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const created = Store.addFood({
+          name: $('qfName').value,
+          category: $('qfCategory').value,
+          refQty: $('qfRefQty').value,
+          unit: $('qfUnit').value,
+          calories: $('qfCalories').value,
+          protein: $('qfProtein').value,
+          carbs: $('qfCarbs').value,
+          fat: $('qfFat').value,
+          fiber: $('qfFiber').value,
+          sodium: null,
+          sourceType: 'manual',
+          sourceDetail: 'Cadastrado manualmente (cadastro rápido)'
+        });
+        const target = UI.pendingQuickFoodParseTarget;
+        closeQf();
+        if (target && UI.parsedPreview) {
+          const item = UI.parsedPreview.meals[target.mealIdx]?.items[target.itemIdx];
+          if (item) {
+            item.foodId = created.id;
+            item.matchedFood = created;
+          }
+          renderParsedPreview();
+          showToast(`Alimento "${created.name}" cadastrado e vinculado à prévia!`);
+        } else {
+          selectFoodForMeal(created);
+          showToast(`Alimento "${created.name}" cadastrado e selecionado!`);
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    // --- VIEW: BANCO DE ALIMENTOS ---
+    document.querySelectorAll('[data-food-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchFoodTab(btn.dataset.foodTab));
+    });
+    $('btnGoToNewFood').addEventListener('click', () => {
+      resetFoodForm();
+      switchFoodTab('manual');
+      $('foodName').focus();
+    });
+    $('bankSearchInput').addEventListener('input', renderFoodsView);
+    $('bankCategoryFilter').addEventListener('change', renderFoodsView);
+    $('bankSourceFilter').addEventListener('change', renderFoodsView);
+
+    $('foodsTableBody').addEventListener('click', (e) => {
+      const useBtn = e.target.closest('[data-use-food]');
+      if (useBtn) {
+        const f = Store.state.foods.find((item) => item.id === useBtn.dataset.useFood);
+        if (f) {
+          switchMealMode('manual');
+          navigateTo('meals');
+          selectFoodForMeal(f);
+        }
+        return;
+      }
+      const editBtn = e.target.closest('[data-edit-food]');
+      if (editBtn) {
+        startEditFood(editBtn.dataset.editFood);
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-food]');
+      if (delBtn) {
+        const f = Store.state.foods.find((item) => item.id === delBtn.dataset.deleteFood);
+        if (f && confirm(`Excluir "${f.name}" do banco de alimentos? Refeições antigas já registradas serão preservadas.`)) {
+          Store.deleteFood(f.id);
+          showToast('Alimento excluído.');
+          renderFoodsView();
+        }
+      }
+    });
+
+    $('foodForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const payload = {
+        name: $('foodName').value,
+        category: $('foodCategory').value,
+        refQty: $('foodRefQty').value,
+        unit: $('foodUnit').value,
+        calories: $('foodCalories').value,
+        protein: $('foodProtein').value,
+        carbs: $('foodCarbs').value,
+        fat: $('foodFat').value,
+        fiber: $('foodFiber').value,
+        sodium: $('foodSodium').value,
+        sourceType: $('foodSourceType').value || 'manual',
+        sourceDetail: $('foodSourceNote').value.trim() || $('foodSourceDetail').value || 'Informado manualmente pelo usuário',
+        barcode: $('foodBarcode').value || null
+      };
+
+      try {
+        if (UI.editingFoodId) {
+          Store.updateFood(UI.editingFoodId, payload);
+          showToast('Alimento atualizado com sucesso!');
+        } else {
+          Store.addFood(payload);
+          showToast('Alimento cadastrado no banco!');
+        }
+        resetFoodForm();
+        switchFoodTab('bank');
+        renderFoodsView();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    $('resetFoodFormBtn').addEventListener('click', resetFoodForm);
+    $('cancelEditFoodBtn').addEventListener('click', () => {
+      resetFoodForm();
+      switchFoodTab('bank');
+    });
+
+    // API Search
+    $('apiSearchForm').addEventListener('submit', handleApiSearch);
+    $('apiResultsList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-import-api-idx]');
+      if (!btn) return;
+      const item = UI.lastApiResults[Number(btn.dataset.importApiIdx)];
+      if (item) loadApiFoodIntoForm(item);
+    });
+
+    // --- VIEW: HISTÓRICO ---
+    $('calPrevMonthBtn').addEventListener('click', () => {
+      UI.calendarMonth -= 1;
+      if (UI.calendarMonth < 0) { UI.calendarMonth = 11; UI.calendarYear -= 1; }
+      renderHistoryView();
+    });
+    $('calNextMonthBtn').addEventListener('click', () => {
+      UI.calendarMonth += 1;
+      if (UI.calendarMonth > 11) { UI.calendarMonth = 0; UI.calendarYear += 1; }
+      renderHistoryView();
+    });
+    $('calendarGrid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-cal-date]');
+      if (!btn) return;
+      UI.historySelectedDate = btn.dataset.calDate;
+      renderHistoryView();
+    });
+    $('histAddMealBtn').addEventListener('click', () => {
+      UI.activeDate = UI.historySelectedDate;
+      $('globalDateInput').value = UI.activeDate;
+      resetMealDraft();
+      $('mealDate').value = UI.activeDate;
+      navigateTo('meals');
+    });
+
+    // --- VIEW: EVOLUÇÃO & HIDRATAÇÃO ---
+    $('weightChartMode').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-wmode]');
+      if (!btn) return;
+      UI.weightChartMode = btn.dataset.wmode;
+      $('weightChartMode').querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      renderWeightChart(Store.getWeightsSorted());
+    });
+
+    $('weightForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        Store.saveWeight({
+          id: $('weightEntryId').value || null,
+          date: $('weightDate').value,
+          weight: $('weightValue').value,
+          bodyFat: $('weightBodyFat').value,
+          notes: $('weightNotes').value
+        });
+        $('weightEntryId').value = '';
+        $('weightFormTitle').textContent = 'Registrar Peso Corporal';
+        $('cancelEditWeightBtn').classList.add('hidden');
+        $('weightValue').value = '';
+        $('weightBodyFat').value = '';
+        $('weightNotes').value = '';
+        showToast('Pesagem salva com sucesso!');
+        renderEvolution();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    $('cancelEditWeightBtn').addEventListener('click', () => {
+      $('weightEntryId').value = '';
+      $('weightForm').reset();
+      $('weightDate').value = UI.activeDate;
+      $('weightFormTitle').textContent = 'Registrar Peso Corporal';
+      $('cancelEditWeightBtn').classList.add('hidden');
+    });
+
+    $('weightHistoryList').addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-edit-weight]');
+      if (editBtn) {
+        const w = Store.state.weights.find((item) => item.id === editBtn.dataset.editWeight);
+        if (w) {
+          $('weightEntryId').value = w.id;
+          $('weightDate').value = w.date;
+          $('weightValue').value = w.weight;
+          $('weightBodyFat').value = w.bodyFat !== null ? w.bodyFat : '';
+          $('weightNotes').value = w.notes || '';
+          $('weightFormTitle').textContent = 'Editar Pesagem';
+          $('cancelEditWeightBtn').classList.remove('hidden');
+        }
+        return;
+      }
+      const delBtn = e.target.closest('[data-delete-weight]');
+      if (delBtn && confirm('Excluir este registro de peso?')) {
+        Store.deleteWeight(delBtn.dataset.deleteWeight);
+        showToast('Pesagem excluída.');
+        renderEvolution();
+      }
+    });
+
+    $('customWaterForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const ml = Number($('customWaterMl').value);
+      if (ml > 0) {
+        Store.addHydration(UI.activeDate, ml);
+        $('customWaterMl').value = '';
+        showToast(`+${ml} ml registrados!`);
+        renderHydrationSection();
+      }
+    });
+
+    $('hydroEntriesList').addEventListener('click', (e) => {
+      const del = e.target.closest('[data-delete-water]');
+      if (del) {
+        Store.deleteHydrationEntry(UI.activeDate, del.dataset.deleteWater);
+        showToast('Registro de água removido.');
+        renderHydrationSection();
+      }
+    });
+
+    $('saveHydroGoalBtn').addEventListener('click', () => {
+      const val = Number($('hydroQuickGoalInput').value);
+      if (!val || val < 0.5 || val > 10) {
+        showToast('Informe uma meta de água entre 0,5 L e 10 L.', 'warn');
+        return;
+      }
+      Store.updateProfile({ waterGoalLiters: Number(val.toFixed(1)) });
+      showToast(`Meta de água atualizada para ${formatNumber(val, 1)} L!`);
+      renderActiveView();
+    });
+
+    // --- VIEW: AVALIAÇÃO FÍSICA ---
+    const dz = $('evalDropzone');
+    ['dragenter', 'dragover'].forEach((evName) => {
+      dz.addEventListener(evName, (e) => { e.preventDefault(); dz.classList.add('dragover'); });
+    });
+    ['dragleave', 'drop'].forEach((evName) => {
+      dz.addEventListener(evName, (e) => { e.preventDefault(); dz.classList.remove('dragover'); });
+    });
+    dz.addEventListener('drop', (e) => {
+      const f = e.dataTransfer?.files?.[0];
+      if (f) handleAssessmentFileSelected(f);
+    });
+    $('evalFileInput').addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) handleAssessmentFileSelected(f);
+      e.target.value = '';
+    });
+
+    $('evalTogglePasteBtn').addEventListener('click', () => {
+      $('evalPasteBox').classList.toggle('hidden');
+      if (!$('evalPasteBox').classList.contains('hidden')) $('evalPasteTextarea').focus();
+    });
+    $('evalClosePasteBtn').addEventListener('click', () => $('evalPasteBox').classList.add('hidden'));
+    $('evalParsePasteBtn').addEventListener('click', () => {
+      const txt = $('evalPasteTextarea').value.trim();
+      if (!txt) {
+        showToast('Cole o texto da avaliação física antes de extrair.', 'warn');
+        return;
+      }
+      const parsed = Assessment.parseAssessmentContent(txt, [], { fileName: 'Texto colado', sourceType: 'file' });
+      $('evalPasteBox').classList.add('hidden');
+      openAssessmentEditor(parsed, 'Conferir Dados Extraídos do Texto');
+    });
+
+    $('evalManualNewBtn').addEventListener('click', () => {
+      $('evalPasteBox').classList.add('hidden');
+      $('evalImportStatus').classList.add('hidden');
+      openAssessmentEditor({ date: getTodayISO(), sourceType: 'manual' }, 'Nova Avaliação Física Manual');
+    });
+
+    $('evalCancelEditorBtn').addEventListener('click', closeAssessmentEditor);
+    $('evalCancelEditorBtn2').addEventListener('click', closeAssessmentEditor);
+
+    $('evalEditorForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const circ = {};
+      Assessment.CIRCUMFERENCE_FIELDS.forEach((f) => {
+        const val = $(`ev_circ_${f.key}`)?.value;
+        if (val !== '' && val !== undefined) circ[f.key] = Number(val);
+      });
+      const sf = {};
+      Assessment.SKINFOLD_FIELDS.forEach((f) => {
+        const val = $(`ev_sf_${f.key}`)?.value;
+        if (val !== '' && val !== undefined) sf[f.key] = Number(val);
+      });
+      const diam = {};
+      Assessment.DIAMETER_FIELDS.forEach((f) => {
+        const val = $(`ev_diam_${f.key}`)?.value;
+        if (val !== '' && val !== undefined) diam[f.key] = Number(val);
+      });
+
+      const saved = Store.saveAssessment({
+        id: $('evalEditId').value || null,
+        date: $('evDate').value || getTodayISO(),
+        evaluator: $('evEvaluator').value,
+        protocol: $('evProtocol').value,
+        fileName: $('evalFileName').value,
+        sourceType: $('evalSourceType').value || 'manual',
+        notes: $('evNotes').value,
+        weight: $('evWeight').value,
+        height: $('evHeight').value,
+        bmi: $('evBmi').value,
+        bmiClassification: $('evBmiClass').value,
+        bodyFatPct: $('evBodyFat').value,
+        bodyFatClassification: $('evBodyFatClass').value,
+        fatMassKg: $('evFatMass').value,
+        leanMassKg: $('evLeanMass').value,
+        muscleMassKg: $('evMuscleMass').value,
+        boneMassKg: $('evBoneMass').value,
+        residualMassKg: $('evResidualMass').value,
+        visceralFat: $('evVisceral').value,
+        bodyDensity: $('evBodyDensity').value,
+        cmbCm: $('evCmbCm').value,
+        cmbClassification: $('evCmbClass').value,
+        idealWeightKg: $('evIdealWeight').value,
+        rcq: $('evRcq').value,
+        circumferences: circ,
+        skinfolds: sf,
+        diameters: diam,
+        extractedTables: UI.draftAssessmentTables
+      }, $('evSyncProfileCheck').checked);
+
+      UI.activeAssessmentId = saved.id;
+      closeAssessmentEditor();
+      showToast('Avaliação física salva com sucesso!');
+      renderAssessmentView();
+      renderSidebarGoals();
+    });
+
+    $('evalSelectDropdown').addEventListener('change', (e) => {
+      UI.activeAssessmentId = e.target.value;
+      renderAssessmentView();
+    });
+
+    $('evalEditActiveBtn').addEventListener('click', () => {
+      const active = Store.getAssessmentsSorted().find((a) => a.id === UI.activeAssessmentId);
+      if (active) openAssessmentEditor(active, `Editar Avaliação (${formatDateBR(active.date)})`);
+    });
+
+    $('evalDeleteActiveBtn').addEventListener('click', () => {
+      if (!UI.activeAssessmentId) return;
+      if (!confirm('Deseja excluir esta avaliação física?')) return;
+      Store.deleteAssessment(UI.activeAssessmentId);
+      UI.activeAssessmentId = null;
+      showToast('Avaliação física excluída.');
+      renderAssessmentView();
+    });
+
+    // --- VIEW: RELATÓRIOS ---
+    $('reportPeriodGroup').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-days]');
+      if (!btn) return;
+      UI.reportDays = btn.dataset.days;
+      $('reportPeriodGroup').querySelectorAll('.seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      renderReports();
+    });
+
+    const doExportCsv = () => {
+      const csv = Store.exportCSV();
+      downloadFile(`nutritrack-relatorio-${getTodayISO()}.csv`, csv, 'text/csv;charset=utf-8;');
+      showToast('Planilha CSV exportada!');
+    };
+    const doExportJson = () => {
+      const json = Store.exportJSON();
+      const rawName = Store.state?.profile?.name || '';
+      const slug = normalizeText(rawName).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const fileName = slug
+        ? `nutritrack-${slug}-${getTodayISO()}.json`
+        : `nutritrack-backup-${getTodayISO()}.json`;
+      downloadFile(fileName, json, 'application/json;charset=utf-8;');
+      showToast('Backup completo (JSON) exportado com todos os seus dados!');
+    };
+
+    $('repExportCsvBtn').addEventListener('click', doExportCsv);
+    $('repExportJsonBtn').addEventListener('click', doExportJson);
+    $('exportCsvBtn').addEventListener('click', doExportCsv);
+    $('exportJsonBtn').addEventListener('click', doExportJson);
+    $('sidebarExportBtn').addEventListener('click', doExportJson);
+
+    const handleSidebarOrSettingsImport = (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          if (!confirm('Importar este backup substituirá os dados atuais no navegador. Deseja continuar?')) {
+            e.target.value = '';
+            return;
+          }
+          Store.importJSON(reader.result);
+          applyTheme(Store.state.settings.theme || 'dark');
+          closeOnboarding();
+          showToast('Todos os dados e configurações foram importados com sucesso!');
+          renderActiveView();
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    };
+    $('sidebarImportJsonInput').addEventListener('change', handleSidebarOrSettingsImport);
+
+    // --- VIEW: PERFIL CORPORAL & ANAMNESE ---
+    $('reopenAnamnesisBtn').addEventListener('click', () => openOnboarding(true));
+    $('recalcProfileBtn').addEventListener('click', recalculateProfileEstimates);
+
+    $('obCloseBtn').addEventListener('click', closeOnboarding);
+    const syncObTrainingFields = () => {
+      const noStr = $('obStrengthFreq').value !== '' && Number($('obStrengthFreq').value) <= 0;
+      $('obStrengthMin').disabled = noStr;
+      $('obStrengthFasted').disabled = noStr;
+      if (noStr) { $('obStrengthMin').value = ''; $('obStrengthFasted').value = 'false'; }
+
+      const noCardio = $('obCardioFreq').value !== '' && Number($('obCardioFreq').value) <= 0;
+      $('obCardioKm').disabled = noCardio;
+      $('obCardioPace').disabled = noCardio;
+      $('obCardioFasted').disabled = noCardio;
+      if (noCardio) { $('obCardioKm').value = ''; $('obCardioPace').value = ''; $('obCardioFasted').value = 'false'; }
+    };
+    $('obStrengthFreq').addEventListener('input', syncObTrainingFields);
+    $('obCardioFreq').addEventListener('input', syncObTrainingFields);
+
+    $('obPrevBtn').addEventListener('click', () => {
+      if (UI.obStep > 1) goToOnboardingStep(UI.obStep - 1);
+    });
+    $('obNextBtn').addEventListener('click', () => {
+      if (validateOnboardingStep(UI.obStep)) {
+        goToOnboardingStep(UI.obStep + 1);
+      }
+    });
+    $('obFinishBtn').addEventListener('click', finishOnboarding);
+
+    $('obImportJsonInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          Store.importJSON(reader.result);
+          applyTheme(Store.state.settings.theme || 'dark');
+          closeOnboarding();
+          showToast('Backup importado com sucesso! Bem-vindo(a) de volta.');
+          navigateTo('dashboard');
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    $('profileForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const draft = readProfileFormDraft();
+      Store.updateProfile({
+        ...draft,
+        bmr: Number($('profBmr').value),
+        tdee: Number($('profTdee').value),
+        caloriesGoal: Number($('profCalGoal').value),
+        proteinGoal: Number($('profProtGoal').value),
+        fatGoal: Number($('profFatGoal').value),
+        carbsGoal: Number($('profCarbsGoal').value),
+        fiberGoal: Number($('profFiberGoal').value),
+        waterGoalLiters: Number($('profWaterGoal').value)
+      });
+      renderProfileEnergyBreakdown(Store.state.profile);
+      showToast('Perfil Corporal e metas salvos com sucesso!');
+      renderSidebarGoals();
+    });
+
+    $('saveApiSettingsBtn').addEventListener('click', () => {
+      Store.updateSettings({ usdaApiKey: $('usdaApiKeyInput').value.trim() });
+      showToast('Configuração de API salva localmente!');
+    });
+
+    $('importJsonInput').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          if (!confirm('Importar este backup substituirá os dados atuais no navegador. Deseja continuar?')) {
+            e.target.value = '';
+            return;
+          }
+          Store.importJSON(reader.result);
+          applyTheme(Store.state.settings.theme || 'dark');
+          showToast('Backup importado e restaurado com sucesso!');
+          renderActiveView();
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          e.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    $('clearRecordsBtn').addEventListener('click', () => {
+      if (!confirm('Limpar todas as refeições, registros de água e pesagens (mantendo seu Perfil Corporal e o banco de alimentos)?')) return;
+      Store.clearLogsOnly();
+      showToast('Registros limpos com sucesso.');
+      renderActiveView();
+    });
+
+    $('resetFreshAppBtn').addEventListener('click', () => {
+      if (!confirm('Reiniciar completamente o aplicativo em branco e abrir uma nova anamnese? Esta ação apaga todos os dados salvos neste navegador.')) return;
+      Store.resetAllToFreshStart();
+      renderActiveView();
+      openOnboarding(false);
+    });
+  }
+
+  // =========================================================================
+  // PWA: SERVICE WORKER (OFFLINE) E BOTÃO DE INSTALAÇÃO
+  // =========================================================================
+
+  let deferredPwaPrompt = null;
+
+  function initPWA() {
+    const isSecureContext =
+      global.location.protocol === 'https:' ||
+      global.location.hostname === 'localhost' ||
+      global.location.hostname === '127.0.0.1';
+
+    if ('serviceWorker' in navigator && isSecureContext) {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('Service Worker não registrado:', err);
+      });
+    }
+
+    const installBtn = $('pwaInstallBtn');
+    global.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPwaPrompt = e;
+      if (installBtn) installBtn.classList.remove('hidden');
+    });
+
+    global.addEventListener('appinstalled', () => {
+      deferredPwaPrompt = null;
+      if (installBtn) installBtn.classList.add('hidden');
+      showToast('NutriTrack instalado na tela inicial!');
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredPwaPrompt) return;
+        deferredPwaPrompt.prompt();
+        const choice = await deferredPwaPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          deferredPwaPrompt = null;
+          installBtn.classList.add('hidden');
+        }
+      });
+    }
+  }
+
+  // =========================================================================
+  // BOOTSTRAP
+  // =========================================================================
+
+  function bootstrap() {
+    Store.init();
+    populateStaticSelects();
+    applyTheme(Store.state.settings.theme || 'dark');
+
+    $('globalDateInput').value = UI.activeDate;
+    $('mealDate').value = UI.activeDate;
+    $('weightDate').value = UI.activeDate;
+
+    bindEvents();
+    renderActiveView();
+    initPWA();
+
+    // Primeiro acesso / novo dispositivo: abre tela de boas-vindas + anamnese em branco
+    if (!Store.state.onboardingCompleted) {
+      openOnboarding(false);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', bootstrap);
+})(window);

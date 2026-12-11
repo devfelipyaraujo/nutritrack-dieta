@@ -1,0 +1,1642 @@
+/**
+ * NutriTrack Pro — Camada de Dados, Anamnese, Cálculos Metabólicos e Persistência
+ * Arquitetura preparada para uso 100% local (localStorage) por qualquer usuário/dispositivo,
+ * iniciando em branco com anamnese guiada na primeira visita e pronta para futura nuvem.
+ */
+(function (global) {
+  'use strict';
+
+  const STORAGE_KEY = 'nutritrack_pro_db_v2';
+  const SCHEMA_VERSION = 2;
+
+  // =========================================================================
+  // UTILITÁRIOS DE DATA E FORMATAÇÃO (PT-BR)
+  // =========================================================================
+
+  function toISODate(date) {
+    const d = date instanceof Date ? date : new Date(date);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function getTodayISO() {
+    return toISODate(new Date());
+  }
+
+  function shiftISODate(iso, deltaDays) {
+    const [y, m, d] = iso.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    dt.setDate(dt.getDate() + deltaDays);
+    return toISODate(dt);
+  }
+
+  function parseISODate(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  function formatDateBR(iso, withWeekday = false) {
+    if (!iso) return '—';
+    const dt = parseISODate(iso);
+    const opts = withWeekday
+      ? { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }
+      : { day: '2-digit', month: '2-digit', year: 'numeric' };
+    return dt.toLocaleDateString('pt-BR', opts);
+  }
+
+  function formatNumber(val, decimals = 1) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+    const num = Number(val);
+    return num.toLocaleString('pt-BR', {
+      minimumFractionDigits: decimals === 0 ? 0 : (Number.isInteger(num) ? 0 : Math.min(decimals, 1)),
+      maximumFractionDigits: decimals
+    });
+  }
+
+  function formatInt(val) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+    return Math.round(Number(val)).toLocaleString('pt-BR');
+  }
+
+  function normalizeText(str) {
+    return String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function generateId(prefix = 'id') {
+    if (global.crypto && typeof global.crypto.randomUUID === 'function') {
+      return `${prefix}_${global.crypto.randomUUID().slice(0, 12)}`;
+    }
+    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  }
+
+  /**
+   * Converte pace em formato "6:30", "6.5" ou "6,5" para minutos decimais por km (ex.: 6.5)
+   */
+  function parsePaceToMinutes(paceVal) {
+    if (paceVal === null || paceVal === undefined || paceVal === '') return null;
+    const str = String(paceVal).trim().replace(',', '.');
+    if (str.includes(':')) {
+      const [mStr, sStr] = str.split(':');
+      const m = Number(mStr);
+      const s = Number(sStr || 0);
+      if (Number.isFinite(m) && Number.isFinite(s) && m >= 2 && m <= 20 && s >= 0 && s < 60) {
+        return Number((m + (s / 60)).toFixed(2));
+      }
+      return null;
+    }
+    const n = Number(str);
+    return Number.isFinite(n) && n >= 2 && n <= 20 ? Number(n.toFixed(2)) : null;
+  }
+
+  function formatPaceDisplay(paceVal) {
+    const mins = parsePaceToMinutes(paceVal);
+    if (mins === null) return '—';
+    const m = Math.floor(mins);
+    const s = Math.round((mins - m) * 60);
+    if (s === 60) return `${m + 1}:00 min/km`;
+    return `${m}:${String(s).padStart(2, '0')} min/km`;
+  }
+
+  // =========================================================================
+  // MOTOR DE CÁLCULO NUTRICIONAL, METABÓLICO E HIDRATAÇÃO
+  // =========================================================================
+
+  const Calc = {
+    roundPrecision(value, decimals = 4) {
+      if (value === null || value === undefined || Number.isNaN(Number(value))) return null;
+      const factor = Math.pow(10, decimals);
+      return Math.round(Number(value) * factor) / factor;
+    },
+
+    calculateItemNutrients(food, quantity) {
+      const qty = Number(quantity) || 0;
+      const refQty = Number(food.refQty) || 100;
+      if (qty <= 0 || refQty <= 0) {
+        return { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sodium: null };
+      }
+      const ratio = qty / refQty;
+      const calcField = (v, nullable = false) => {
+        if (v === null || v === undefined || v === '') return nullable ? null : 0;
+        return this.roundPrecision(Number(v) * ratio, 4);
+      };
+      return {
+        calories: calcField(food.calories, false),
+        protein: calcField(food.protein, false),
+        carbs: calcField(food.carbs, false),
+        fat: calcField(food.fat, false),
+        fiber: calcField(food.fiber, false),
+        sodium: calcField(food.sodium, true)
+      };
+    },
+
+    sumNutrients(items) {
+      let calories = 0;
+      let protein = 0;
+      let carbs = 0;
+      let fat = 0;
+      let fiber = 0;
+      let sodium = 0;
+      let hasSodium = false;
+
+      for (const item of items) {
+        const n = item.nutrients || item;
+        calories += Number(n.calories) || 0;
+        protein += Number(n.protein) || 0;
+        carbs += Number(n.carbs) || 0;
+        fat += Number(n.fat) || 0;
+        fiber += Number(n.fiber) || 0;
+        if (n.sodium !== null && n.sodium !== undefined && !Number.isNaN(Number(n.sodium))) {
+          sodium += Number(n.sodium);
+          hasSodium = true;
+        }
+      }
+
+      return {
+        calories: this.roundPrecision(calories, 2),
+        protein: this.roundPrecision(protein, 2),
+        carbs: this.roundPrecision(carbs, 2),
+        fat: this.roundPrecision(fat, 2),
+        fiber: this.roundPrecision(fiber, 2),
+        sodium: hasSodium ? this.roundPrecision(sodium, 1) : null
+      };
+    },
+
+    /**
+     * Classificação oficial do IMC (OMS)
+     */
+    calculateBMI(weightKg, heightCm) {
+      const w = Number(weightKg);
+      const h = Number(heightCm);
+      if (!w || !h || w <= 0 || h <= 0) return { bmi: null, classification: '' };
+      const hm = h > 3 ? h / 100 : h;
+      const bmi = Number((w / (hm * hm)).toFixed(2));
+      let classification = 'Peso normal';
+      if (bmi < 18.5) classification = 'Abaixo do peso';
+      else if (bmi < 25) classification = 'Peso normal (Eutrofia)';
+      else if (bmi < 30) classification = 'Sobrepeso';
+      else if (bmi < 35) classification = 'Obesidade grau I';
+      else if (bmi < 40) classification = 'Obesidade grau II';
+      else classification = 'Obesidade grau III';
+      return { bmi, classification };
+    },
+
+    /**
+     * Equação de Mifflin-St Jeor para Metabolismo Basal (TMB)
+     */
+    estimateBMR({ sex, weight, height, age }) {
+      const w = Number(weight) || 70;
+      const h = Number(height) || 170;
+      const a = Number(age) || 30;
+      const base = (10 * w) + (6.25 * h) - (5 * a);
+      return Math.round(sex === 'female' ? base - 161 : base + 5);
+    },
+
+    /**
+     * Gasto adicional detalhado de musculação (líquido acima do repouso)
+     * Baseado em ~4,0 kcal líquidas/kg/hora de musculação moderada-intensa.
+     */
+    estimateStrengthSessionKcal(profile) {
+      const w = Number(profile.weight) || 70;
+      const mins = Math.max(0, Number(profile.strengthDurationMin) || 0);
+      if (mins <= 0) return 0;
+      return Math.round(4.0 * w * (mins / 60));
+    },
+
+    /**
+     * Gasto adicional detalhado de corrida/cardio (líquido acima do repouso)
+     * Usa distância (km), peso (kg) e fator de intensidade ajustado pelo pace (min/km).
+     */
+    estimateCardioSessionKcal(profile) {
+      const w = Number(profile.weight) || 70;
+      const km = Math.max(0, Number(profile.cardioDistanceKm) || 0);
+      if (km <= 0) return 0;
+
+      const paceMin = parsePaceToMinutes(profile.cardioPace);
+      // Custo energético líquido por kg por km conforme ritmo:
+      // Corrida forte (<5:30): ~1.04 | Moderada (5:30-7:30): ~0.98 | Trote/caminhada (>7:30): ~0.85
+      let kcalPerKgKm = 0.96;
+      if (paceMin !== null) {
+        if (paceMin < 5.5) kcalPerKgKm = 1.04;
+        else if (paceMin <= 7.5) kcalPerKgKm = 0.98;
+        else if (paceMin <= 9.5) kcalPerKgKm = 0.88;
+        else kcalPerKgKm = 0.78;
+      }
+      return Math.round(w * km * kcalPerKgKm);
+    },
+
+    /**
+     * Estima GET (Gasto Energético Total diário) somando:
+     *  - TMB × fator da rotina diária (NEAT)
+     *  - Média diária de musculação (frequência × duração × peso)
+     *  - Média diária de cardio (frequência × km × pace × peso)
+     */
+    estimateTDEE(profile) {
+      const bmr = this.estimateBMR(profile);
+      const baseMultipliers = {
+        sedentary: 1.20,      // trabalho sentado
+        light: 1.32,          // movimentação leve
+        moderate: 1.45,       // rotina moderadamente ativa
+        active: 1.58,         // rotina muito ativa
+        very_active: 1.72     // trabalho físico intenso
+      };
+      const mult = baseMultipliers[profile.activityLevel] || 1.20;
+
+      const strengthFreq = Math.max(0, Number(profile.strengthFrequency) || 0);
+      const cardioFreq = Math.max(0, Number(profile.cardioFrequency) || 0);
+
+      const strengthSessionKcal = strengthFreq > 0
+        ? (Number(profile.strengthDurationMin) > 0 ? this.estimateStrengthSessionKcal(profile) : Math.round((Number(profile.weight) || 70) * 3.8))
+        : 0;
+
+      const cardioSessionKcal = cardioFreq > 0
+        ? (Number(profile.cardioDistanceKm) > 0 ? this.estimateCardioSessionKcal(profile) : Math.round((Number(profile.weight) || 70) * 4.5))
+        : 0;
+
+      const dailyStrengthKcal = (strengthFreq * strengthSessionKcal) / 7;
+      const dailyCardioKcal = (cardioFreq * cardioSessionKcal) / 7;
+
+      return {
+        bmr,
+        baseDailyKcal: Math.round(bmr * mult),
+        strengthSessionKcal,
+        cardioSessionKcal,
+        dailyStrengthKcal: Math.round(dailyStrengthKcal),
+        dailyCardioKcal: Math.round(dailyCardioKcal),
+        tdee: Math.round((bmr * mult) + dailyStrengthKcal + dailyCardioKcal)
+      };
+    },
+
+    /**
+     * Propõe ingestão diária recomendada de água (Litros) baseada em:
+     *  - Peso corporal (35 ml/kg)
+     *  - Reposição média diária de suor da musculação (~450 ml/h)
+     *  - Reposição média diária de suor do cardio (~100 ml/km ou ajustado pelo tempo/pace)
+     *  - Pequeno acréscimo em rotinas fisicamente muito ativas
+     */
+    estimateWaterGoalLiters(profile) {
+      const w = Number(profile.weight) || 70;
+      const baseMl = w * 35;
+
+      const strengthFreq = Math.max(0, Number(profile.strengthFrequency) || 0);
+      const strengthMin = Math.max(0, Number(profile.strengthDurationMin) || 0);
+      const strengthWaterDailyMl = (strengthFreq * (strengthMin / 60) * 450) / 7;
+
+      const cardioFreq = Math.max(0, Number(profile.cardioFrequency) || 0);
+      const cardioKm = Math.max(0, Number(profile.cardioDistanceKm) || 0);
+      const paceMin = parsePaceToMinutes(profile.cardioPace) || 6.5;
+      const cardioHoursPerSession = (cardioKm * paceMin) / 60;
+      const cardioWaterDailyMl = (cardioFreq * Math.max(cardioKm * 90, cardioHoursPerSession * 650)) / 7;
+
+      const activityExtraMl = (profile.activityLevel === 'active' || profile.activityLevel === 'very_active') ? 300 : 0;
+
+      const totalLiters = (baseMl + strengthWaterDailyMl + cardioWaterDailyMl + activityExtraMl) / 1000;
+      return Number(Math.max(1.8, Math.min(5.5, totalLiters)).toFixed(1));
+    },
+
+    /**
+     * Sugere estimativas e metas completas a partir da anamnese
+     * (evita déficits extremos; nunca sugere meta automática abaixo da TMB).
+     */
+    suggestGoals(profile) {
+      const energy = this.estimateTDEE(profile);
+      const { bmr, tdee } = energy;
+      const weight = Number(profile.weight) || 70;
+
+      let caloriesGoal = tdee;
+      let proteinPerKg = 2.0;
+
+      switch (profile.goal) {
+        case 'cut_preserve':
+          caloriesGoal = Math.max(bmr, Math.round(tdee - 500));
+          proteinPerKg = 2.0;
+          break;
+        case 'cut':
+          caloriesGoal = Math.max(bmr, Math.round(tdee - 450));
+          proteinPerKg = 1.9;
+          break;
+        case 'maintenance':
+          caloriesGoal = tdee;
+          proteinPerKg = 1.8;
+          break;
+        case 'bulk':
+          caloriesGoal = Math.round(tdee + 300);
+          proteinPerKg = 1.9;
+          break;
+        default:
+          caloriesGoal = Math.max(bmr, Math.round(tdee - 500));
+          proteinPerKg = 2.0;
+      }
+
+      const proteinGoal = Math.round(weight * proteinPerKg);
+      const fatGoal = Math.max(45, Math.round((caloriesGoal * 0.27) / 9));
+      const remainingKcal = Math.max(160, caloriesGoal - (proteinGoal * 4) - (fatGoal * 9));
+      const carbsGoal = Math.round(remainingKcal / 4);
+      const fiberGoal = Math.max(25, Math.min(40, Math.round((caloriesGoal / 1000) * 14)));
+      const waterGoalLiters = this.estimateWaterGoalLiters(profile);
+
+      return {
+        ...energy,
+        caloriesGoal,
+        proteinGoal,
+        fatGoal,
+        carbsGoal,
+        fiberGoal,
+        waterGoalLiters
+      };
+    }
+  };
+
+  // =========================================================================
+  // CONSTANTES DE CATEGORIAS E METADADOS
+  // =========================================================================
+
+  const MEAL_CATEGORIES = [
+    { id: 'cafe_manha', label: 'Café da manhã', defaultTime: '08:00', icon: '☀️' },
+    { id: 'lanche_manha', label: 'Lanche da manhã', defaultTime: '10:30', icon: '🍎' },
+    { id: 'almoco', label: 'Almoço', defaultTime: '12:30', icon: '🍽️' },
+    { id: 'lanche_tarde', label: 'Lanche da tarde', defaultTime: '16:30', icon: '🥤' },
+    { id: 'jantar', label: 'Jantar', defaultTime: '19:45', icon: '🌙' },
+    { id: 'ceia', label: 'Ceia', defaultTime: '21:30', icon: '🥛' },
+    { id: 'outros', label: 'Outros', defaultTime: '15:00', icon: '📌' }
+  ];
+
+  const FOOD_CATEGORIES = [
+    'Proteínas e Carnes',
+    'Ovos e Laticínios',
+    'Suplementos',
+    'Grãos, Pães e Massas',
+    'Leguminosas',
+    'Frutas',
+    'Verduras e Legumes',
+    'Fibras e Sementes',
+    'Gorduras Boas',
+    'Bebidas',
+    'Lanches e Outros'
+  ];
+
+  const UNITS = ['g', 'ml', 'unidade', 'fatia', 'colher de sopa', 'colher de chá', 'concha', 'porção', 'copo', 'xícara'];
+
+  const SOURCE_LABELS = {
+    reference_taco: 'Referência TACO (aprox.)',
+    manual: 'Cadastro Manual',
+    api_openfoodfacts: 'API Open Food Facts',
+    api_usda: 'API USDA FoodData'
+  };
+
+  // =========================================================================
+  // BANCO UNIVERSAL DE ALIMENTOS BRASILEIROS (REFERÊNCIA TACO / PADRÃO)
+  // 100% transparente por fonte e editável pelo usuário.
+  // =========================================================================
+
+  const INITIAL_FOODS = [
+    {
+      id: 'food_frango_grelhado',
+      name: 'Peito de frango grelhado',
+      category: 'Proteínas e Carnes',
+      refQty: 100,
+      unit: 'g',
+      calories: 165,
+      protein: 31,
+      carbs: 0,
+      fat: 3.6,
+      fiber: 0,
+      sodium: 65,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO / referência padrão (sem pele, grelhado)'
+    },
+    {
+      id: 'food_frango_desfiado',
+      name: 'Peito de frango cozido desfiado',
+      category: 'Proteínas e Carnes',
+      refQty: 100,
+      unit: 'g',
+      calories: 163,
+      protein: 31.5,
+      carbs: 0,
+      fat: 3.2,
+      fiber: 0,
+      sodium: 60,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (peito de frango sem pele cozido)'
+    },
+    {
+      id: 'food_tilapia_grelhada',
+      name: 'Filé de tilápia grelhado',
+      category: 'Proteínas e Carnes',
+      refQty: 100,
+      unit: 'g',
+      calories: 128,
+      protein: 26,
+      carbs: 0,
+      fat: 2.7,
+      fiber: 0,
+      sodium: 56,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Referência padrão (filé de tilápia grelhado sem óleo excessivo)'
+    },
+    {
+      id: 'food_carne_moida',
+      name: 'Carne moída (patinho cozido/refogado)',
+      category: 'Proteínas e Carnes',
+      refQty: 100,
+      unit: 'g',
+      calories: 219,
+      protein: 26,
+      carbs: 0,
+      fat: 12,
+      fiber: 0,
+      sodium: 68,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (patinho bovino sem gordura, cozido/refogado)'
+    },
+    {
+      id: 'food_frango_creme_milho',
+      name: 'Frango com creme de milho',
+      category: 'Proteínas e Carnes',
+      refQty: 100,
+      unit: 'g',
+      calories: 175,
+      protein: 17,
+      carbs: 11,
+      fat: 6.8,
+      fiber: 1.2,
+      sodium: 290,
+      sourceType: 'manual',
+      sourceDetail: 'Estimativa caseira aproximada — ajuste conforme sua receita'
+    },
+    {
+      id: 'food_ovo_mexido',
+      name: 'Ovo de galinha inteiro (mexido/cozido)',
+      category: 'Ovos e Laticínios',
+      refQty: 1,
+      unit: 'unidade',
+      calories: 78,
+      protein: 6.3,
+      carbs: 0.6,
+      fat: 5.3,
+      fiber: 0,
+      sodium: 70,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Referência padrão (1 ovo médio ~50 g)'
+    },
+    {
+      id: 'food_clara_ovo',
+      name: 'Clara de ovo cozida/pasteurizada',
+      category: 'Ovos e Laticínios',
+      refQty: 100,
+      unit: 'g',
+      calories: 52,
+      protein: 11,
+      carbs: 0.7,
+      fat: 0.2,
+      fiber: 0,
+      sodium: 166,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO / referência padrão'
+    },
+    {
+      id: 'food_iogurte_natural',
+      name: 'Iogurte natural integral',
+      category: 'Ovos e Laticínios',
+      refQty: 100,
+      unit: 'g',
+      calories: 61,
+      protein: 3.5,
+      carbs: 4.7,
+      fat: 3.3,
+      fiber: 0,
+      sodium: 46,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (iogurte natural integral sem açúcar)'
+    },
+    {
+      id: 'food_queijo_minas',
+      name: 'Queijo minas frescal',
+      category: 'Ovos e Laticínios',
+      refQty: 100,
+      unit: 'g',
+      calories: 264,
+      protein: 17.4,
+      carbs: 3.2,
+      fat: 20.2,
+      fiber: 0,
+      sodium: 31,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO'
+    },
+    {
+      id: 'food_requeijao_light',
+      name: 'Requeijão cremoso light',
+      category: 'Ovos e Laticínios',
+      refQty: 30,
+      unit: 'g',
+      calories: 54,
+      protein: 3.2,
+      carbs: 1.5,
+      fat: 3.9,
+      fiber: 0,
+      sodium: 145,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Referência média (1 colher de sopa ≈ 30 g)'
+    },
+    {
+      id: 'food_whey_concentrado',
+      name: 'Whey Protein concentrado (padrão — ajuste pelo rótulo)',
+      category: 'Suplementos',
+      refQty: 30,
+      unit: 'g',
+      calories: 120,
+      protein: 24,
+      carbs: 3.5,
+      fat: 1.8,
+      fiber: 0,
+      sodium: 65,
+      sourceType: 'manual',
+      sourceDetail: 'Média comercial (30 g = 24 g proteína) — edite conforme o rótulo do seu whey'
+    },
+    {
+      id: 'food_pao_frances',
+      name: 'Pão francês',
+      category: 'Grãos, Pães e Massas',
+      refQty: 1,
+      unit: 'unidade',
+      calories: 150,
+      protein: 4.5,
+      carbs: 29,
+      fat: 1.5,
+      fiber: 1.2,
+      sodium: 320,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (1 unidade padrão ~50 g)'
+    },
+    {
+      id: 'food_pao_queijo',
+      name: 'Pão de queijo médio',
+      category: 'Lanches e Outros',
+      refQty: 1,
+      unit: 'unidade',
+      calories: 145,
+      protein: 3.2,
+      carbs: 15,
+      fat: 8,
+      fiber: 0.3,
+      sodium: 210,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Referência padrão (1 unidade média ~40 g assada)'
+    },
+    {
+      id: 'food_arroz_branco',
+      name: 'Arroz branco cozido',
+      category: 'Grãos, Pães e Massas',
+      refQty: 100,
+      unit: 'g',
+      calories: 128,
+      protein: 2.5,
+      carbs: 28.1,
+      fat: 0.2,
+      fiber: 1.6,
+      sodium: 1,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (arroz tipo 1 cozido)'
+    },
+    {
+      id: 'food_feijao_carioca',
+      name: 'Feijão carioca cozido',
+      category: 'Leguminosas',
+      refQty: 100,
+      unit: 'g',
+      calories: 76,
+      protein: 4.8,
+      carbs: 13.6,
+      fat: 0.5,
+      fiber: 8.5,
+      sodium: 2,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (feijão carioca cozido com caldo)'
+    },
+    {
+      id: 'food_batata_doce',
+      name: 'Batata-doce cozida',
+      category: 'Grãos, Pães e Massas',
+      refQty: 100,
+      unit: 'g',
+      calories: 77,
+      protein: 0.6,
+      carbs: 18.4,
+      fat: 0.1,
+      fiber: 2.2,
+      sodium: 3,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO'
+    },
+    {
+      id: 'food_batata_inglesa',
+      name: 'Batata inglesa cozida',
+      category: 'Grãos, Pães e Massas',
+      refQty: 100,
+      unit: 'g',
+      calories: 52,
+      protein: 1.2,
+      carbs: 11.9,
+      fat: 0.0,
+      fiber: 1.3,
+      sodium: 2,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO'
+    },
+    {
+      id: 'food_tapioca',
+      name: 'Goma de tapioca hidratada',
+      category: 'Grãos, Pães e Massas',
+      refQty: 100,
+      unit: 'g',
+      calories: 240,
+      protein: 0.0,
+      carbs: 60.0,
+      fat: 0.0,
+      fiber: 0.0,
+      sodium: 0,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Referência padrão (goma de tapioca pronta)'
+    },
+    {
+      id: 'food_aveia_flocos',
+      name: 'Aveia em flocos',
+      category: 'Fibras e Sementes',
+      refQty: 100,
+      unit: 'g',
+      calories: 394,
+      protein: 13.9,
+      carbs: 66.6,
+      fat: 8.5,
+      fiber: 9.1,
+      sodium: 5,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO'
+    },
+    {
+      id: 'food_psyllium',
+      name: 'Psyllium em flocos/pó',
+      category: 'Fibras e Sementes',
+      refQty: 10,
+      unit: 'g',
+      calories: 20,
+      protein: 0.2,
+      carbs: 8.5,
+      fat: 0,
+      fiber: 8.0,
+      sodium: 5,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Referência nutricional padrão (casca de psyllium — 1 colher de sopa ≈ 10 g)'
+    },
+    {
+      id: 'food_chia',
+      name: 'Semente de chia',
+      category: 'Fibras e Sementes',
+      refQty: 15,
+      unit: 'g',
+      calories: 73,
+      protein: 2.5,
+      carbs: 6.3,
+      fat: 4.6,
+      fiber: 5.1,
+      sodium: 2,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Referência padrão (1 colher de sopa ≈ 15 g)'
+    },
+    {
+      id: 'food_banana_prata',
+      name: 'Banana prata',
+      category: 'Frutas',
+      refQty: 1,
+      unit: 'unidade',
+      calories: 89,
+      protein: 1.1,
+      carbs: 23,
+      fat: 0.3,
+      fiber: 2.0,
+      sodium: 1,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (1 unidade média ~90 g)'
+    },
+    {
+      id: 'food_kiwi',
+      name: 'Kiwi cru',
+      category: 'Frutas',
+      refQty: 1,
+      unit: 'unidade',
+      calories: 46,
+      protein: 0.9,
+      carbs: 11,
+      fat: 0.4,
+      fiber: 2.3,
+      sodium: 2,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (1 unidade média ~75 g)'
+    },
+    {
+      id: 'food_mamao_papaia',
+      name: 'Mamão papaia',
+      category: 'Frutas',
+      refQty: 100,
+      unit: 'g',
+      calories: 40,
+      protein: 0.5,
+      carbs: 10.4,
+      fat: 0.1,
+      fiber: 1.0,
+      sodium: 2,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO'
+    },
+    {
+      id: 'food_manga_tommy',
+      name: 'Manga Tommy',
+      category: 'Frutas',
+      refQty: 100,
+      unit: 'g',
+      calories: 51,
+      protein: 0.9,
+      carbs: 12.8,
+      fat: 0.2,
+      fiber: 2.1,
+      sodium: 1,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (manga Tommy Atkins crua)'
+    },
+    {
+      id: 'food_maca_fuji',
+      name: 'Maçã crua',
+      category: 'Frutas',
+      refQty: 100,
+      unit: 'g',
+      calories: 56,
+      protein: 0.3,
+      carbs: 15.2,
+      fat: 0.0,
+      fiber: 1.3,
+      sodium: 0,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (maçã Fuji com casca crua)'
+    },
+    {
+      id: 'food_morango',
+      name: 'Morango cru',
+      category: 'Frutas',
+      refQty: 100,
+      unit: 'g',
+      calories: 30,
+      protein: 0.9,
+      carbs: 6.8,
+      fat: 0.3,
+      fiber: 1.7,
+      sodium: 1,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO'
+    },
+    {
+      id: 'food_melancia',
+      name: 'Melancia crua',
+      category: 'Frutas',
+      refQty: 100,
+      unit: 'g',
+      calories: 33,
+      protein: 0.9,
+      carbs: 8.1,
+      fat: 0.0,
+      fiber: 0.1,
+      sodium: 1,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO'
+    },
+    {
+      id: 'food_laranja',
+      name: 'Laranja pera',
+      category: 'Frutas',
+      refQty: 100,
+      unit: 'g',
+      calories: 37,
+      protein: 1.0,
+      carbs: 8.9,
+      fat: 0.1,
+      fiber: 0.8,
+      sodium: 0,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO'
+    },
+    {
+      id: 'food_ameixa_seca',
+      name: 'Ameixa seca',
+      category: 'Frutas',
+      refQty: 100,
+      unit: 'g',
+      calories: 240,
+      protein: 2.2,
+      carbs: 63.9,
+      fat: 0.4,
+      fiber: 7.1,
+      sodium: 2,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Referência nutricional padrão (ameixa seca sem caroço)'
+    },
+    {
+      id: 'food_abacate',
+      name: 'Abacate',
+      category: 'Gorduras Boas',
+      refQty: 100,
+      unit: 'g',
+      calories: 96,
+      protein: 1.2,
+      carbs: 6.0,
+      fat: 8.4,
+      fiber: 6.3,
+      sodium: 2,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (abacate cru)'
+    },
+    {
+      id: 'food_acai_polpa',
+      name: 'Açaí (tigela/creme pronto)',
+      category: 'Frutas',
+      refQty: 100,
+      unit: 'ml',
+      calories: 110,
+      protein: 1.2,
+      carbs: 18,
+      fat: 3.5,
+      fiber: 2.0,
+      sodium: 15,
+      sourceType: 'manual',
+      sourceDetail: 'Estimativa média para açaí comercial com xarope — ajuste conforme o rótulo'
+    },
+    {
+      id: 'food_abobora_cozida',
+      name: 'Abóbora cabotiá cozida',
+      category: 'Verduras e Legumes',
+      refQty: 100,
+      unit: 'g',
+      calories: 48,
+      protein: 1.4,
+      carbs: 10.8,
+      fat: 0.7,
+      fiber: 2.5,
+      sodium: 1,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO'
+    },
+    {
+      id: 'food_tomate_pepino',
+      name: 'Salada de tomate com pepino',
+      category: 'Verduras e Legumes',
+      refQty: 100,
+      unit: 'g',
+      calories: 15,
+      protein: 0.8,
+      carbs: 3.0,
+      fat: 0.1,
+      fiber: 1.1,
+      sodium: 3,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (média 50% tomate + 50% pepino cru)'
+    },
+    {
+      id: 'food_cenoura_pepino',
+      name: 'Salada de cenoura com pepino',
+      category: 'Verduras e Legumes',
+      refQty: 100,
+      unit: 'g',
+      calories: 22,
+      protein: 0.9,
+      carbs: 4.8,
+      fat: 0.1,
+      fiber: 2.1,
+      sodium: 18,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (média 50% cenoura + 50% pepino cru)'
+    },
+    {
+      id: 'food_brocolis_cozido',
+      name: 'Brócolis cozido',
+      category: 'Verduras e Legumes',
+      refQty: 100,
+      unit: 'g',
+      calories: 25,
+      protein: 2.1,
+      carbs: 4.4,
+      fat: 0.5,
+      fiber: 3.4,
+      sodium: 11,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO'
+    },
+    {
+      id: 'food_azeite',
+      name: 'Azeite de oliva extra virgem',
+      category: 'Gorduras Boas',
+      refQty: 10,
+      unit: 'ml',
+      calories: 88,
+      protein: 0,
+      carbs: 0,
+      fat: 10,
+      fiber: 0,
+      sodium: 0,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (~1 colher de sopa rasa = 10 ml)'
+    },
+    {
+      id: 'food_pipoca',
+      name: 'Pipoca estourada (com pouco óleo)',
+      category: 'Lanches e Outros',
+      refQty: 50,
+      unit: 'g',
+      calories: 220,
+      protein: 5.5,
+      carbs: 34,
+      fat: 7.0,
+      fiber: 6.5,
+      sodium: 250,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Estimativa aproximada (~1 tigela média = 50 g estourada)'
+    },
+    {
+      id: 'food_cafe_sem_acucar',
+      name: 'Café preto sem açúcar',
+      category: 'Bebidas',
+      refQty: 100,
+      unit: 'ml',
+      calories: 2,
+      protein: 0.1,
+      carbs: 0.3,
+      fat: 0,
+      fiber: 0,
+      sodium: 2,
+      sourceType: 'reference_taco',
+      sourceDetail: 'Tabela TACO (infusão de café sem açúcar)'
+    },
+    {
+      id: 'food_coca_zero',
+      name: 'Coca-Cola Zero',
+      category: 'Bebidas',
+      refQty: 200,
+      unit: 'ml',
+      calories: 0,
+      protein: 0,
+      carbs: 0,
+      fat: 0,
+      fiber: 0,
+      sodium: 28,
+      sourceType: 'manual',
+      sourceDetail: 'Rótulo padrão do fabricante (0 kcal)'
+    }
+  ];
+
+  // =========================================================================
+  // PERFIL EM BRANCO PARA NOVO USUÁRIO / NOVO DISPOSITIVO
+  // =========================================================================
+
+  function createBlankProfile() {
+    return {
+      name: '',
+      sex: '',
+      age: null,
+      weight: null,
+      height: null,
+      goal: '',
+      activityLevel: '',
+      strengthFrequency: 0,
+      strengthDurationMin: 0,
+      strengthFasted: false,
+      cardioFrequency: 0,
+      cardioDistanceKm: 0,
+      cardioPace: '',
+      cardioFasted: false,
+      currentWaterIntakeLiters: null,
+      bmr: 0,
+      tdee: 0,
+      caloriesGoal: 2000,
+      proteinGoal: 140,
+      fatGoal: 60,
+      carbsGoal: 220,
+      fiberGoal: 28,
+      waterGoalLiters: 2.5
+    };
+  }
+
+  function createInitialState() {
+    const foods = INITIAL_FOODS.map((f) => ({ ...f, createdAt: new Date().toISOString() }));
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      appName: 'NutriTrack Pro',
+      onboardingCompleted: false,
+      updatedAt: new Date().toISOString(),
+      profile: createBlankProfile(),
+      foods,
+      meals: [],
+      hydration: {},
+      weights: [],
+      assessments: [],
+      settings: {
+        theme: 'dark',
+        usdaApiKey: '',
+        enableOpenFoodFacts: true
+      }
+    };
+  }
+
+  // =========================================================================
+  // ADAPTADOR DE PERSISTÊNCIA (LOCALSTORAGE — PRONTO PARA MIGRAÇÃO FUTURA)
+  // =========================================================================
+
+  const Store = {
+    state: null,
+    listeners: new Set(),
+
+    init() {
+      this.state = this.load();
+      return this.state;
+    },
+
+    load() {
+      try {
+        const raw = global.localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          const initial = createInitialState();
+          this._write(initial);
+          return initial;
+        }
+        const parsed = JSON.parse(raw);
+        return this.migrateIfNeeded(parsed);
+      } catch (err) {
+        console.error('Erro ao carregar dados do localStorage:', err);
+        return createInitialState();
+      }
+    },
+
+    migrateIfNeeded(data) {
+      if (!data || typeof data !== 'object') {
+        return createInitialState();
+      }
+      const defaults = createInitialState();
+      let foods = Array.isArray(data.foods) && data.foods.length > 0 ? [...data.foods] : [...defaults.foods];
+
+      if (Array.isArray(data.foods) && data.foods.length > 0) {
+        const existingIds = new Set(foods.map((f) => f.id));
+        const existingNames = new Set(foods.map((f) => normalizeText(f.name)));
+        for (const defFood of defaults.foods) {
+          if (!existingIds.has(defFood.id) && !existingNames.has(normalizeText(defFood.name))) {
+            foods.push(defFood);
+          }
+        }
+      }
+
+      const mergedProfile = { ...defaults.profile, ...(data.profile || {}) };
+      const hasValidCompleted = typeof data.onboardingCompleted === 'boolean'
+        ? data.onboardingCompleted
+        : Boolean(mergedProfile.age && mergedProfile.weight && mergedProfile.height);
+
+      return {
+        schemaVersion: SCHEMA_VERSION,
+        appName: 'NutriTrack Pro',
+        onboardingCompleted: hasValidCompleted,
+        updatedAt: data.updatedAt || new Date().toISOString(),
+        profile: mergedProfile,
+        foods,
+        meals: Array.isArray(data.meals) ? data.meals : [],
+        hydration: data.hydration && typeof data.hydration === 'object' ? data.hydration : {},
+        weights: Array.isArray(data.weights) ? data.weights : [],
+        assessments: Array.isArray(data.assessments) ? data.assessments : [],
+        settings: { ...defaults.settings, ...(data.settings || {}) }
+      };
+    },
+
+    _write(data) {
+      data.updatedAt = new Date().toISOString();
+      global.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    },
+
+    save() {
+      try {
+        this._write(this.state);
+        this.notify();
+      } catch (err) {
+        console.error('Erro ao salvar no localStorage:', err);
+        throw err;
+      }
+    },
+
+    subscribe(fn) {
+      this.listeners.add(fn);
+      return () => this.listeners.delete(fn);
+    },
+
+    notify() {
+      this.listeners.forEach((fn) => {
+        try { fn(this.state); } catch (e) { console.error(e); }
+      });
+    },
+
+    // --- ANAMNESE, PERFIL & CONFIGURAÇÕES ---
+    completeOnboarding(profileData) {
+      this.state.profile = { ...this.state.profile, ...profileData };
+      this.state.onboardingCompleted = true;
+
+      // Registra automaticamente o peso inicial informado na anamnese se ainda não houver pesagens
+      if (this.state.weights.length === 0 && Number(profileData.weight) > 20) {
+        this.state.weights.push({
+          id: generateId('wgt'),
+          date: getTodayISO(),
+          weight: Number(Number(profileData.weight).toFixed(2)),
+          bodyFat: null,
+          notes: 'Peso inicial registrado na anamnese'
+        });
+      }
+      this.save();
+    },
+
+    updateProfile(partial) {
+      this.state.profile = { ...this.state.profile, ...partial };
+      this.save();
+    },
+
+    updateSettings(partial) {
+      this.state.settings = { ...this.state.settings, ...partial };
+      this.save();
+    },
+
+    // --- ALIMENTOS ---
+    findDuplicateFood(name, excludeId = null) {
+      const norm = normalizeText(name);
+      return this.state.foods.find((f) => normalizeText(f.name) === norm && f.id !== excludeId) || null;
+    },
+
+    addFood(foodData) {
+      if (this.findDuplicateFood(foodData.name)) {
+        throw new Error(`Já existe um alimento cadastrado com o nome "${foodData.name}".`);
+      }
+      const food = {
+        id: generateId('food'),
+        name: String(foodData.name).trim(),
+        category: foodData.category || 'Lanches e Outros',
+        refQty: Number(foodData.refQty) || 100,
+        unit: foodData.unit || 'g',
+        calories: Number(foodData.calories) || 0,
+        protein: Number(foodData.protein) || 0,
+        carbs: Number(foodData.carbs) || 0,
+        fat: Number(foodData.fat) || 0,
+        fiber: foodData.fiber === '' || foodData.fiber === null || foodData.fiber === undefined ? 0 : Number(foodData.fiber),
+        sodium: foodData.sodium === '' || foodData.sodium === null || foodData.sodium === undefined ? null : Number(foodData.sodium),
+        sourceType: foodData.sourceType || 'manual',
+        sourceDetail: foodData.sourceDetail || 'Informado manualmente pelo usuário',
+        barcode: foodData.barcode || null,
+        createdAt: new Date().toISOString()
+      };
+      this.state.foods.unshift(food);
+      this.save();
+      return food;
+    },
+
+    updateFood(id, foodData) {
+      if (this.findDuplicateFood(foodData.name, id)) {
+        throw new Error(`Já existe outro alimento com o nome "${foodData.name}".`);
+      }
+      const idx = this.state.foods.findIndex((f) => f.id === id);
+      if (idx === -1) throw new Error('Alimento não encontrado.');
+      const prev = this.state.foods[idx];
+      this.state.foods[idx] = {
+        ...prev,
+        name: String(foodData.name).trim(),
+        category: foodData.category || prev.category,
+        refQty: Number(foodData.refQty) || 100,
+        unit: foodData.unit || prev.unit,
+        calories: Number(foodData.calories) || 0,
+        protein: Number(foodData.protein) || 0,
+        carbs: Number(foodData.carbs) || 0,
+        fat: Number(foodData.fat) || 0,
+        fiber: foodData.fiber === '' || foodData.fiber === null || foodData.fiber === undefined ? 0 : Number(foodData.fiber),
+        sodium: foodData.sodium === '' || foodData.sodium === null || foodData.sodium === undefined ? null : Number(foodData.sodium),
+        sourceType: foodData.sourceType || prev.sourceType,
+        sourceDetail: foodData.sourceDetail !== undefined ? foodData.sourceDetail : prev.sourceDetail,
+        updatedAt: new Date().toISOString()
+      };
+      this.save();
+      return this.state.foods[idx];
+    },
+
+    deleteFood(id) {
+      this.state.foods = this.state.foods.filter((f) => f.id !== id);
+      this.save();
+    },
+
+    // --- REFEIÇÕES ---
+    getMealsByDate(isoDate) {
+      return this.state.meals
+        .filter((m) => m.date === isoDate)
+        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+    },
+
+    getDayTotals(isoDate) {
+      const meals = this.getMealsByDate(isoDate);
+      const totals = Calc.sumNutrients(meals.map((m) => m.totals));
+      return {
+        ...totals,
+        mealCount: meals.length,
+        itemCount: meals.reduce((acc, m) => acc + (m.items ? m.items.length : 0), 0)
+      };
+    },
+
+    addMeal({ date, category, time, notes, items }) {
+      if (!date) throw new Error('Selecione uma data.');
+      if (!items || items.length === 0) throw new Error('Adicione ao menos um alimento à refeição.');
+      const meal = {
+        id: generateId('meal'),
+        date,
+        category: category || 'outros',
+        time: time || '12:00',
+        notes: (notes || '').trim(),
+        items: items.map((it) => ({ ...it })),
+        totals: Calc.sumNutrients(items),
+        createdAt: new Date().toISOString()
+      };
+      this.state.meals.push(meal);
+      this.save();
+      return meal;
+    },
+
+    updateMeal(id, { date, category, time, notes, items }) {
+      const idx = this.state.meals.findIndex((m) => m.id === id);
+      if (idx === -1) throw new Error('Refeição não encontrada.');
+      if (!items || items.length === 0) throw new Error('A refeição deve conter ao menos um alimento.');
+      this.state.meals[idx] = {
+        ...this.state.meals[idx],
+        date,
+        category,
+        time,
+        notes: (notes || '').trim(),
+        items: items.map((it) => ({ ...it })),
+        totals: Calc.sumNutrients(items),
+        updatedAt: new Date().toISOString()
+      };
+      this.save();
+      return this.state.meals[idx];
+    },
+
+    deleteMeal(id) {
+      this.state.meals = this.state.meals.filter((m) => m.id !== id);
+      this.save();
+    },
+
+    // --- HIDRATAÇÃO ---
+    getHydrationEntries(isoDate) {
+      return Array.isArray(this.state.hydration[isoDate]) ? this.state.hydration[isoDate] : [];
+    },
+
+    getHydrationTotalMl(isoDate) {
+      return this.getHydrationEntries(isoDate).reduce((sum, e) => sum + (Number(e.ml) || 0), 0);
+    },
+
+    addHydration(isoDate, ml, time = null) {
+      const amount = Math.round(Number(ml) || 0);
+      if (amount <= 0) return;
+      if (!Array.isArray(this.state.hydration[isoDate])) {
+        this.state.hydration[isoDate] = [];
+      }
+      const now = new Date();
+      const t = time || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      this.state.hydration[isoDate].push({
+        id: generateId('wat'),
+        ml: amount,
+        time: t
+      });
+      this.save();
+    },
+
+    deleteHydrationEntry(isoDate, entryId) {
+      if (!Array.isArray(this.state.hydration[isoDate])) return;
+      this.state.hydration[isoDate] = this.state.hydration[isoDate].filter((e) => e.id !== entryId);
+      if (this.state.hydration[isoDate].length === 0) {
+        delete this.state.hydration[isoDate];
+      }
+      this.save();
+    },
+
+    // --- PESO CORPORAL ---
+    getWeightsSorted() {
+      return [...this.state.weights].sort((a, b) => a.date.localeCompare(b.date));
+    },
+
+    getLatestWeight() {
+      const sorted = this.getWeightsSorted();
+      if (sorted.length > 0) return sorted[sorted.length - 1];
+      return { date: null, weight: this.state.profile.weight || 0, bodyFat: null, notes: 'Peso do perfil' };
+    },
+
+    saveWeight({ id, date, weight, bodyFat, notes }) {
+      const w = Number(weight);
+      if (!date || Number.isNaN(w) || w <= 20 || w > 400) {
+        throw new Error('Informe uma data válida e um peso realista em kg.');
+      }
+      const bf = bodyFat === '' || bodyFat === null || bodyFat === undefined ? null : Number(bodyFat);
+
+      if (id) {
+        const idx = this.state.weights.findIndex((item) => item.id === id);
+        if (idx !== -1) {
+          this.state.weights[idx] = {
+            ...this.state.weights[idx],
+            date,
+            weight: Number(w.toFixed(2)),
+            bodyFat: bf !== null && !Number.isNaN(bf) ? Number(bf.toFixed(1)) : null,
+            notes: (notes || '').trim()
+          };
+        }
+      } else {
+        const existingIdx = this.state.weights.findIndex((item) => item.date === date);
+        const entry = {
+          id: existingIdx !== -1 ? this.state.weights[existingIdx].id : generateId('wgt'),
+          date,
+          weight: Number(w.toFixed(2)),
+          bodyFat: bf !== null && !Number.isNaN(bf) ? Number(bf.toFixed(1)) : null,
+          notes: (notes || '').trim()
+        };
+        if (existingIdx !== -1) {
+          this.state.weights[existingIdx] = entry;
+        } else {
+          this.state.weights.push(entry);
+        }
+      }
+
+      const latest = this.getLatestWeight();
+      if (latest && latest.weight) {
+        this.state.profile.weight = latest.weight;
+      }
+      this.save();
+    },
+
+    deleteWeight(id) {
+      this.state.weights = this.state.weights.filter((w) => w.id !== id);
+      const sorted = this.getWeightsSorted();
+      if (sorted.length > 0) {
+        this.state.profile.weight = sorted[sorted.length - 1].weight;
+      }
+      this.save();
+    },
+
+    // --- AVALIAÇÕES FÍSICAS ---
+    getAssessmentsSorted() {
+      const list = Array.isArray(this.state.assessments) ? this.state.assessments : [];
+      return [...list].sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+    },
+
+    saveAssessment(assessmentData, syncWithProfile = true) {
+      if (!Array.isArray(this.state.assessments)) {
+        this.state.assessments = [];
+      }
+      const date = assessmentData.date || getTodayISO();
+
+      // Calcula IMC / classificação automaticamente se faltarem mas peso e altura existirem
+      const weight = assessmentData.weight !== '' && assessmentData.weight !== null && assessmentData.weight !== undefined ? Number(assessmentData.weight) : null;
+      const height = assessmentData.height !== '' && assessmentData.height !== null && assessmentData.height !== undefined ? Number(assessmentData.height) : null;
+      let bmi = assessmentData.bmi !== '' && assessmentData.bmi !== null && assessmentData.bmi !== undefined ? Number(assessmentData.bmi) : null;
+      let bmiClassification = (assessmentData.bmiClassification || '').trim();
+      if ((bmi === null || !bmiClassification) && weight && height) {
+        const calcBmi = Calc.calculateBMI(weight, height);
+        if (bmi === null) bmi = calcBmi.bmi;
+        if (!bmiClassification) bmiClassification = calcBmi.classification;
+      }
+
+      // Soma automática das dobras cutâneas
+      const skinfolds = assessmentData.skinfolds || {};
+      const skinfoldVals = Object.values(skinfolds).filter((v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))).map(Number);
+      const skinfoldsSum = skinfoldVals.length > 0
+        ? Number(skinfoldVals.reduce((a, b) => a + b, 0).toFixed(1))
+        : (assessmentData.skinfoldsSum || null);
+
+      // RCQ automática se cintura e quadril existirem
+      const circ = assessmentData.circumferences || {};
+      let rcq = assessmentData.rcq !== '' && assessmentData.rcq !== null && assessmentData.rcq !== undefined ? Number(assessmentData.rcq) : null;
+      if (rcq === null && Number(circ.cintura) > 0 && Number(circ.quadril) > 0) {
+        rcq = Number((Number(circ.cintura) / Number(circ.quadril)).toFixed(2));
+      }
+
+      // Completa massa gorda / massa magra se houver peso + % gordura
+      let bodyFatPct = assessmentData.bodyFatPct !== '' && assessmentData.bodyFatPct !== null && assessmentData.bodyFatPct !== undefined ? Number(assessmentData.bodyFatPct) : null;
+      let fatMassKg = assessmentData.fatMassKg !== '' && assessmentData.fatMassKg !== null && assessmentData.fatMassKg !== undefined ? Number(assessmentData.fatMassKg) : null;
+      let leanMassKg = assessmentData.leanMassKg !== '' && assessmentData.leanMassKg !== null && assessmentData.leanMassKg !== undefined ? Number(assessmentData.leanMassKg) : null;
+
+      if (weight && bodyFatPct !== null) {
+        if (fatMassKg === null) fatMassKg = Number(((weight * bodyFatPct) / 100).toFixed(2));
+        if (leanMassKg === null) leanMassKg = Number((weight - fatMassKg).toFixed(2));
+      } else if (weight && fatMassKg !== null) {
+        if (bodyFatPct === null) bodyFatPct = Number(((fatMassKg / weight) * 100).toFixed(1));
+        if (leanMassKg === null) leanMassKg = Number((weight - fatMassKg).toFixed(2));
+      } else if (weight && leanMassKg !== null) {
+        if (fatMassKg === null) fatMassKg = Number((weight - leanMassKg).toFixed(2));
+        if (bodyFatPct === null) bodyFatPct = Number(((fatMassKg / weight) * 100).toFixed(1));
+      }
+
+      const record = {
+        id: assessmentData.id || generateId('eval'),
+        date,
+        evaluator: (assessmentData.evaluator || '').trim(),
+        protocol: (assessmentData.protocol || '').trim(),
+        fileName: assessmentData.fileName || '',
+        sourceType: assessmentData.sourceType || 'manual',
+        notes: (assessmentData.notes || '').trim(),
+        weight,
+        height,
+        bmi,
+        bmiClassification,
+        bodyFatPct,
+        bodyFatClassification: (assessmentData.bodyFatClassification || '').trim(),
+        fatMassKg,
+        leanMassKg,
+        muscleMassKg: assessmentData.muscleMassKg !== '' && assessmentData.muscleMassKg !== null && assessmentData.muscleMassKg !== undefined ? Number(assessmentData.muscleMassKg) : null,
+        boneMassKg: assessmentData.boneMassKg !== '' && assessmentData.boneMassKg !== null && assessmentData.boneMassKg !== undefined ? Number(assessmentData.boneMassKg) : null,
+        residualMassKg: assessmentData.residualMassKg !== '' && assessmentData.residualMassKg !== null && assessmentData.residualMassKg !== undefined ? Number(assessmentData.residualMassKg) : null,
+        visceralFat: assessmentData.visceralFat !== '' && assessmentData.visceralFat !== null && assessmentData.visceralFat !== undefined ? Number(assessmentData.visceralFat) : null,
+        bodyDensity: assessmentData.bodyDensity !== '' && assessmentData.bodyDensity !== null && assessmentData.bodyDensity !== undefined ? Number(assessmentData.bodyDensity) : null,
+        cmbCm: assessmentData.cmbCm !== '' && assessmentData.cmbCm !== null && assessmentData.cmbCm !== undefined ? Number(assessmentData.cmbCm) : null,
+        cmbClassification: (assessmentData.cmbClassification || '').trim(),
+        idealWeightKg: assessmentData.idealWeightKg !== '' && assessmentData.idealWeightKg !== null && assessmentData.idealWeightKg !== undefined ? Number(assessmentData.idealWeightKg) : null,
+        rcq,
+        circumferences: circ,
+        skinfolds,
+        diameters: assessmentData.diameters || {},
+        skinfoldsSum,
+        extractedTables: Array.isArray(assessmentData.extractedTables) ? assessmentData.extractedTables : [],
+        createdAt: assessmentData.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      const existingIdx = this.state.assessments.findIndex((a) => a.id === record.id);
+      if (existingIdx !== -1) {
+        this.state.assessments[existingIdx] = record;
+      } else {
+        this.state.assessments.push(record);
+      }
+
+      // Sincroniza opcionalmente peso, altura e % de gordura com Perfil Corporal e Evolução
+      if (syncWithProfile) {
+        if (weight && weight > 20) {
+          this.saveWeight({
+            date,
+            weight,
+            bodyFat: bodyFatPct,
+            notes: `Avaliação Física${record.fileName ? ` (${record.fileName})` : ''}`
+          });
+        }
+        if (height && height >= 100 && height <= 240) {
+          this.state.profile.height = height;
+        }
+      }
+
+      this.save();
+      return record;
+    },
+
+    deleteAssessment(id) {
+      if (!Array.isArray(this.state.assessments)) return;
+      this.state.assessments = this.state.assessments.filter((a) => a.id !== id);
+      this.save();
+    },
+
+    // --- BACKUP, IMPORTAÇÃO E EXPORTAÇÃO ---
+    exportJSON() {
+      return JSON.stringify(
+        {
+          ...this.state,
+          exportedAt: new Date().toISOString()
+        },
+        null,
+        2
+      );
+    },
+
+    importJSON(rawJson) {
+      let parsed;
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch (e) {
+        throw new Error('Arquivo JSON inválido. Verifique o arquivo selecionado.');
+      }
+      if (!parsed || typeof parsed !== 'object' || (!parsed.profile && !Array.isArray(parsed.foods))) {
+        throw new Error('Estrutura de backup não reconhecida.');
+      }
+      this.state = this.migrateIfNeeded(parsed);
+      this.state.onboardingCompleted = true;
+      this.save();
+      return this.state;
+    },
+
+    exportCSV() {
+      const sep = ';';
+      const esc = (v) => `"${String(v === null || v === undefined ? '' : v).replace(/"/g, '""')}"`;
+      const lines = [];
+
+      lines.push(['DATA', 'CALORIAS_KCAL', 'PROTEINAS_G', 'CARBOIDRATOS_G', 'GORDURAS_G', 'FIBRAS_G', 'AGUA_ML', 'REFEICOES', 'META_KCAL', 'META_PROT_G'].join(sep));
+      const allDates = new Set([
+        ...this.state.meals.map((m) => m.date),
+        ...Object.keys(this.state.hydration)
+      ]);
+      const sortedDates = Array.from(allDates).sort();
+      const p = this.state.profile;
+
+      for (const d of sortedDates) {
+        const t = this.getDayTotals(d);
+        const w = this.getHydrationTotalMl(d);
+        lines.push([
+          d,
+          t.calories.toFixed(1).replace('.', ','),
+          t.protein.toFixed(1).replace('.', ','),
+          t.carbs.toFixed(1).replace('.', ','),
+          t.fat.toFixed(1).replace('.', ','),
+          t.fiber.toFixed(1).replace('.', ','),
+          w,
+          t.mealCount,
+          p.caloriesGoal,
+          p.proteinGoal
+        ].map(esc).join(sep));
+      }
+
+      lines.push('');
+      lines.push(['DATA', 'HORARIO', 'REFEICAO', 'ALIMENTO', 'QUANTIDADE', 'UNIDADE', 'CALORIAS_KCAL', 'PROTEINAS_G', 'CARBOIDRATOS_G', 'GORDURAS_G', 'FIBRAS_G', 'FONTE'].join(sep));
+      const sortedMeals = [...this.state.meals].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+      for (const m of sortedMeals) {
+        const catObj = MEAL_CATEGORIES.find((c) => c.id === m.category);
+        const catLabel = catObj ? catObj.label : m.category;
+        for (const it of m.items) {
+          lines.push([
+            m.date,
+            m.time || '',
+            catLabel,
+            it.name,
+            String(it.quantity).replace('.', ','),
+            it.unit,
+            (it.nutrients.calories || 0).toFixed(1).replace('.', ','),
+            (it.nutrients.protein || 0).toFixed(1).replace('.', ','),
+            (it.nutrients.carbs || 0).toFixed(1).replace('.', ','),
+            (it.nutrients.fat || 0).toFixed(1).replace('.', ','),
+            (it.nutrients.fiber || 0).toFixed(1).replace('.', ','),
+            SOURCE_LABELS[it.sourceType] || it.sourceType || ''
+          ].map(esc).join(sep));
+        }
+      }
+
+      return '\uFEFF' + lines.join('\r\n');
+    },
+
+    clearLogsOnly() {
+      this.state.meals = [];
+      this.state.hydration = {};
+      this.state.weights = [];
+      this.state.assessments = [];
+      this.save();
+    },
+
+    resetAllToFreshStart() {
+      const prevTheme = this.state?.settings?.theme || 'dark';
+      const prevUsdaKey = this.state?.settings?.usdaApiKey || '';
+      this.state = createInitialState();
+      this.state.settings.theme = prevTheme;
+      this.state.settings.usdaApiKey = prevUsdaKey;
+      this.save();
+    }
+  };
+
+  const FutureIntegrations = {
+    barcodeScanner: { supported: false, note: 'Estrutura preparada: campo `barcode` já existe no schema de alimentos.' },
+    photoFoodAI: { supported: false, note: 'Estrutura preparada para estimativa multimodal por imagem.' },
+    healthSync: { supported: false, providers: ['Apple Health', 'Google Fit'] },
+    cloudSync: { supported: false, note: 'Substituir métodos do objeto Store por adaptador REST/Supabase/Firebase mantendo o mesmo contrato.' }
+  };
+
+  global.NutriData = {
+    STORAGE_KEY,
+    SCHEMA_VERSION,
+    MEAL_CATEGORIES,
+    FOOD_CATEGORIES,
+    UNITS,
+    SOURCE_LABELS,
+    Calc,
+    Store,
+    FutureIntegrations,
+    toISODate,
+    getTodayISO,
+    shiftISODate,
+    parseISODate,
+    formatDateBR,
+    formatNumber,
+    formatInt,
+    normalizeText,
+    generateId,
+    parsePaceToMinutes,
+    formatPaceDisplay
+  };
+})(window);
