@@ -199,20 +199,29 @@
       unit = mapUnitToken(mNum[2]);
       name = mNum[3].trim();
     } else {
-      // 2. Tenta numeral por extenso no início (ex.: "Um pão francês", "Duas bananas")
-      const wordMatch = text.match(/^([a-zA-ZÀ-ÿ]+)\s+(.*)$/);
-      if (wordMatch) {
-        const wNorm = normalizeText(wordMatch[1]);
-        if (NUMBER_WORDS[wNorm] !== undefined) {
-          qty = NUMBER_WORDS[wNorm];
-          const rest = wordMatch[2].trim();
-          const unitRest = rest.match(/^(colheres?\s+de\s+(?:sopa|ch[aá])|gramas?|grs?|g|ml|unidades?|fatias?|conchas?|copos?|x[ií]caras?|por[cç][aã]o)\b\s*(?:de\s+)?(.+)$/i);
-          if (unitRest) {
-            unit = mapUnitToken(unitRest[1]);
-            name = unitRest[2].trim();
-          } else {
-            unit = 'unidade';
-            name = rest;
+      // 1b. Tenta número + unidade no FINAL da linha (ex.: "Hambúrguer de patinho 280g")
+      const trailRegex = /^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(gramas?|grs?|g|kg|quilos?|mls?|ml|litros?|lts?|l|unidades?|unids?|und|un|fatias?|conchas?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o)$/i;
+      const mTrail = text.match(trailRegex);
+      if (mTrail) {
+        name = mTrail[1].trim();
+        qty = Number(mTrail[2].replace(',', '.'));
+        unit = mapUnitToken(mTrail[3]);
+      } else {
+        // 2. Tenta numeral por extenso no início (ex.: "Um pão francês", "Duas bananas")
+        const wordMatch = text.match(/^([a-zA-ZÀ-ÿ]+)\s+(.*)$/);
+        if (wordMatch) {
+          const wNorm = normalizeText(wordMatch[1]);
+          if (NUMBER_WORDS[wNorm] !== undefined) {
+            qty = NUMBER_WORDS[wNorm];
+            const rest = wordMatch[2].trim();
+            const unitRest = rest.match(/^(colheres?\s+de\s+(?:sopa|ch[aá])|gramas?|grs?|g|ml|unidades?|fatias?|conchas?|copos?|x[ií]caras?|por[cç][aã]o)\b\s*(?:de\s+)?(.+)$/i);
+            if (unitRest) {
+              unit = mapUnitToken(unitRest[1]);
+              name = unitRest[2].trim();
+            } else {
+              unit = 'unidade';
+              name = rest;
+            }
           }
         }
       }
