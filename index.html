@@ -406,7 +406,7 @@
                   </div>
 
                   <div class="search-input-wrap">
-                    <input type="text" id="mealFoodSearch" class="input" placeholder="Digite alimento, preparo ou código de barras (ex.: frango grelhado, arroz integral cozido, 789...)" autocomplete="off" />
+                    <input type="text" id="mealFoodSearch" class="input" placeholder="Ex.: uma colher de requeijão, 150g frango grelhado, arroz integral cozido, ou EAN 789..." autocomplete="off" />
                     <div id="mealFoodSuggestions" class="suggestions-dropdown hidden"></div>
                   </div>
 
@@ -424,12 +424,17 @@
                     <p class="muted small" id="selFoodRefInfo">Referência: 100 g</p>
 
                     <div class="qty-add-row">
-                      <div class="form-group compact-group">
-                        <label for="selFoodQty">Quantidade consumida (<span id="selFoodUnit">g</span>)</label>
+                      <div class="form-group compact-group" style="max-width:120px;min-width:95px;">
+                        <label for="selFoodQty">Quantidade</label>
                         <input type="number" id="selFoodQty" class="input" step="any" min="0.1" value="100" />
+                      </div>
+                      <div class="form-group compact-group">
+                        <label for="selFoodMeasure">Medida (<span id="selFoodUnit">g</span>)</label>
+                        <select id="selFoodMeasure" class="input"></select>
                       </div>
                       <button type="button" class="btn btn-primary" id="addItemToMealBtn">+ Adicionar à refeição</button>
                     </div>
+                    <p class="small muted mb-8 hidden" id="selFoodMeasureHint"></p>
 
                     <div class="live-calc-grid live-calc-7" id="liveCalcPreview">
                       <div class="calc-chip"><span>Calorias</span><strong id="prevKcal">0 kcal</strong></div>

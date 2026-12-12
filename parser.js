@@ -174,12 +174,182 @@
     if (['un', 'und', 'unid', 'unidade', 'unidades'].includes(u)) return 'unidade';
     if (['fatia', 'fatias'].includes(u)) return 'fatia';
     if (['colher', 'colheres', 'cs', 'colher de sopa', 'colheres de sopa'].includes(u)) return 'colher de sopa';
+    if (['colher de sobremesa', 'colheres de sobremesa'].includes(u)) return 'colher de sobremesa';
     if (['colher de cha', 'colheres de cha', 'cc'].includes(u)) return 'colher de chá';
-    if (['concha', 'conchas'].includes(u)) return 'concha';
+    if (['concha', 'conchas', 'concha media', 'conchas medias'].includes(u)) return 'concha';
     if (['copo', 'copos'].includes(u)) return 'copo';
     if (['xicara', 'xicaras'].includes(u)) return 'xícara';
     if (['porcao', 'porcoes', 'scoop', 'scoops'].includes(u)) return 'porção';
+    if (['file', 'files'].includes(u)) return 'filé';
     return null;
+  }
+
+  // =========================================================================
+  // CONVERSOR DE MEDIDAS CASEIRAS BRASILEIRAS -> GRAMAS / ML POR ALIMENTO
+  // =========================================================================
+
+  /**
+   * Retorna lista de medidas caseiras apropriadas para o alimento selecionado
+   * (sempre começando pela unidade base do alimento, ex.: g, ml ou unidade).
+   */
+  function getHouseholdMeasuresForFood(food) {
+    if (!food) return [];
+    const baseUnit = food.unit || 'g';
+    const measures = [{ id: baseUnit, label: baseUnit, unitType: baseUnit, factorToBase: 1 }];
+
+    if (baseUnit !== 'g' && baseUnit !== 'ml') {
+      // Alimentos já cadastrados em unidade/porção: oferece também opção de gramas se útil? Mantém base clara
+      return measures;
+    }
+
+    const name = normalizeText(`${food.name} ${food.category || ''}`);
+    const isLiquid = baseUnit === 'ml';
+
+    const add = (unitType, label, gramsOrMl) => {
+      if (!measures.some((m) => m.unitType === unitType)) {
+        measures.push({ id: unitType, label: `${label} (${gramsOrMl} ${baseUnit})`, unitType, factorToBase: gramsOrMl });
+      }
+    };
+
+    if (isLiquid) {
+      if (/azeite|oleo/.test(name)) {
+        add('colher de sopa', 'Colher de sopa', 10);
+        add('colher de chá', 'Colher de chá', 4);
+      } else {
+        add('copo', 'Copo americano', 200);
+        add('xícara', 'Xícara', 200);
+        add('colher de sopa', 'Colher de sopa', 15);
+      }
+      return measures;
+    }
+
+    // Azeite e óleos (mesmo quando cadastrados em g na TACO)
+    if (/azeite|oleo/.test(name)) {
+      add('colher de sopa', 'Colher de sopa', 10);
+      add('colher de chá', 'Colher de chá', 4);
+      return measures;
+    }
+
+    // Requeijão, cream cheese, manteiga, pasta de amendoim, maionese, geleia, mel
+    if (/requeijao|cream cheese|creme de ricota|ricota|cottage/.test(name)) {
+      add('colher de sopa', 'Colher de sopa', 30);
+      add('colher de sobremesa', 'Colher de sobremesa', 18);
+      add('colher de chá', 'Colher de chá', 10);
+    } else if (/maionese|manteiga|margarina|pasta de amendoim|mel|geleia|doce de leite|leite condensado|achocolatado|nescau|toddy/.test(name)) {
+      add('colher de sopa', 'Colher de sopa', 15);
+      add('colher de chá', 'Colher de chá', 5);
+    } else if (/arroz/.test(name)) {
+      add('colher de sopa', 'Colher de sopa', 25);
+      add('concha', 'Concha média', 85);
+      add('xícara', 'Xícara', 160);
+    } else if (/feijao|lentilha|grao de bico|ervilha/.test(name)) {
+      add('concha', 'Concha média', 80);
+      add('colher de sopa', 'Colher de sopa', 20);
+    } else if (/pure|abobora|batata|mandioca|inhame|cuscuz|polenta/.test(name)) {
+      add('colher de sopa', 'Colher de sopa', 35);
+      add('concha', 'Concha média', 100);
+      add('unidade', 'Unidade média', 120);
+    } else if (/aveia|chia|linhaca|granola|farinha|tapioca/.test(name)) {
+      add('colher de sopa', 'Colher de sopa', 15);
+      add('colher de chá', 'Colher de chá', 5);
+      add('xícara', 'Xícara', 90);
+    } else if (/psyllium/.test(name)) {
+      add('colher de sopa', 'Colher de sopa', 10);
+      add('colher de chá', 'Colher de chá', 5);
+    } else if (/whey|proteina|creatina|colageno|suplemento/.test(name)) {
+      add('porção', 'Scoop / Porção', food.refQty || 30);
+      add('colher de sopa', 'Colher de sopa', 15);
+    } else if (/iogurte/.test(name)) {
+      add('copo', 'Pote / Copo', 170);
+      add('colher de sopa', 'Colher de sopa', 25);
+    } else if (/frango|peixe|tilapia|salmao|carne|patinho|bife|alcatra|file|lombo|bacon/.test(name)) {
+      add('filé', 'Filé / Bife médio', 120);
+      add('colher de sopa', 'Colher de sopa (desfiado/moído)', 25);
+      add('fatia', 'Fatia', 20);
+    } else if (/queijo|cheddar|mussarela|minas|prato|parmesao/.test(name)) {
+      add('fatia', 'Fatia média', 25);
+      add('colher de sopa', 'Colher de sopa', 20);
+    } else if (/pao|torrada|bolo/.test(name)) {
+      add('fatia', 'Fatia', 25);
+      add('unidade', 'Unidade', 50);
+    } else if (/ovo/.test(name)) {
+      add('unidade', 'Unidade média', 50);
+    } else if (/banana/.test(name)) {
+      add('unidade', 'Unidade média', 90);
+    } else if (/maca/.test(name)) {
+      add('unidade', 'Unidade média', 130);
+    } else if (/laranja|pera/.test(name)) {
+      add('unidade', 'Unidade média', 140);
+    } else if (/kiwi/.test(name)) {
+      add('unidade', 'Unidade média', 75);
+    } else if (/manga/.test(name)) {
+      add('unidade', 'Unidade média', 200);
+      add('colher de sopa', 'Colher de sopa (picada)', 25);
+    } else if (/mamao|melancia|melao|abacaxi/.test(name)) {
+      add('fatia', 'Fatia média', 120);
+    } else if (/abacate/.test(name)) {
+      add('colher de sopa', 'Colher de sopa', 30);
+      add('unidade', 'Meio abacate', 100);
+    } else if (/tomate|pepino|cenoura|alface|brocolis|couve|salada/.test(name)) {
+      add('colher de sopa', 'Colher de sopa', 20);
+      add('unidade', 'Unidade média', 80);
+    } else {
+      // Padrão genérico para qualquer alimento sólido em g
+      add('colher de sopa', 'Colher de sopa', 25);
+      add('colher de chá', 'Colher de chá', 8);
+      add('concha', 'Concha média', 80);
+      add('xícara', 'Xícara', 120);
+      add('fatia', 'Fatia', 30);
+      add('unidade', 'Unidade', 50);
+    }
+
+    return measures;
+  }
+
+  /**
+   * Converte uma quantidade + medida caseira para a unidade do alimento (g ou ml).
+   * Retorna { convertedQty, converted, measureLabel } se houve conversão válida.
+   */
+  function convertMeasureToFoodUnit(food, qty, parsedUnit) {
+    if (!food || !parsedUnit || parsedUnit === food.unit) {
+      return { convertedQty: qty, converted: false, measureLabel: null };
+    }
+    const measures = getHouseholdMeasuresForFood(food);
+    let found = measures.find((m) => m.unitType === parsedUnit);
+
+    // Fallback padrão universal caso a medida informada não esteja nos atalhos específicos daquele alimento
+    if (!found && (food.unit === 'g' || food.unit === 'ml')) {
+      const genericFactors = {
+        'colher de sopa': food.unit === 'ml' ? 15 : 25,
+        'colher de sobremesa': food.unit === 'ml' ? 10 : 15,
+        'colher de chá': food.unit === 'ml' ? 5 : 8,
+        'concha': 80,
+        'copo': 200,
+        'xícara': food.unit === 'ml' ? 200 : 120,
+        'fatia': 30,
+        'filé': 120,
+        'porção': food.refQty || 100
+      };
+      if (genericFactors[parsedUnit]) {
+        found = {
+          unitType: parsedUnit,
+          label: `${parsedUnit} (${genericFactors[parsedUnit]} ${food.unit})`,
+          factorToBase: genericFactors[parsedUnit]
+        };
+      }
+    }
+
+    if (found && found.factorToBase) {
+      const convertedQty = Number((qty * found.factorToBase).toFixed(1));
+      return {
+        convertedQty,
+        converted: true,
+        measureLabel: `${qty} ${parsedUnit} ≈ ${convertedQty} ${food.unit}`,
+        matchedMeasure: found
+      };
+    }
+
+    return { convertedQty: qty, converted: false, measureLabel: null };
   }
 
   function parseFoodSegment(segment) {
@@ -190,8 +360,8 @@
     let unit = null;
     let name = text;
 
-    // 1. Tenta número inicial (ex.: "150g de frango", "80 g frango", "1 pao frances", "2 colheres de sopa de aveia")
-    const numRegex = /^(\d+(?:[.,]\d+)?)\s*(?:(colheres?\s+de\s+(?:sopa|ch[aá])|gramas?|grs?|g|kg|quilos?|mls?|ml|litros?|lts?|l|unidades?|unids?|und|un|fatias?|conchas?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?)\b)?\s*(?:de\s+|da\s+|do\s+)?(.+)$/i;
+    // 1. Tenta número inicial (ex.: "150g de frango", "1 colher de requeijão", "2 colheres de sopa de arroz")
+    const numRegex = /^(\d+(?:[.,]\d+)?)\s*(?:(colher(?:es)?\s+de\s+(?:sopa|sobremesa|ch[aá])|colher(?:es)?|gramas?|grs?|g|kg|quilos?|mls?|ml|litros?|lts?|l|unidades?|unids?|und|un|fatias?|conchas?(?:\s+m[eé]dias?)?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?|fil[eé]s?)\b)?\s*(?:de\s+|da\s+|do\s+)?(.+)$/i;
     const mNum = text.match(numRegex);
 
     if (mNum) {
@@ -207,14 +377,14 @@
         qty = Number(mTrail[2].replace(',', '.'));
         unit = mapUnitToken(mTrail[3]);
       } else {
-        // 2. Tenta numeral por extenso no início (ex.: "Um pão francês", "Duas bananas")
+        // 2. Tenta numeral por extenso no início (ex.: "uma colher de requeijao", "duas colheres de arroz", "um pão francês")
         const wordMatch = text.match(/^([a-zA-ZÀ-ÿ]+)\s+(.*)$/);
         if (wordMatch) {
           const wNorm = normalizeText(wordMatch[1]);
           if (NUMBER_WORDS[wNorm] !== undefined) {
             qty = NUMBER_WORDS[wNorm];
             const rest = wordMatch[2].trim();
-            const unitRest = rest.match(/^(colheres?\s+de\s+(?:sopa|ch[aá])|gramas?|grs?|g|ml|unidades?|fatias?|conchas?|copos?|x[ií]caras?|por[cç][aã]o)\b\s*(?:de\s+)?(.+)$/i);
+            const unitRest = rest.match(/^(colher(?:es)?\s+de\s+(?:sopa|sobremesa|ch[aá])|colher(?:es)?|gramas?|grs?|g|ml|unidades?|fatias?|conchas?(?:\s+m[eé]dias?)?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?|fil[eé]s?)\b\s*(?:de\s+|da\s+|do\s+)?(.+)$/i);
             if (unitRest) {
               unit = mapUnitToken(unitRest[1]);
               name = unitRest[2].trim();
@@ -256,6 +426,39 @@
       quantity: qty,
       parsedUnit: unit,
       queryName: name
+    };
+  }
+
+  /**
+   * Extrai quantidade + medida opcional de uma consulta de pesquisa livre
+   * Ex.: "uma colher de requeijao" -> { hasExplicitQty: true, quantity: 1, parsedUnit: 'colher de sopa', queryName: 'requeijao' }
+   * Ex.: "requeijao" -> { hasExplicitQty: false, quantity: null, parsedUnit: null, queryName: 'requeijao' }
+   */
+  function extractQueryQuantity(rawInput) {
+    const trimmed = String(rawInput || '').trim();
+    if (!trimmed) return { hasExplicitQty: false, quantity: null, parsedUnit: null, queryName: '' };
+    // Ignora códigos de barras puros (8-14 dígitos)
+    if (/^\d{8,14}$/.test(trimmed.replace(/\s+/g, ''))) {
+      return { hasExplicitQty: false, quantity: null, parsedUnit: null, queryName: trimmed };
+    }
+
+    const startsWithQty = /^(?:\d+(?:[.,]\d+)?\s*(?:colher|g|gr|kg|ml|l|un|fatia|concha|copo|x[ií]cara|por[cç]|scoop|fil[eé]|\s)|(?:um|uma|dois|duas|tr[eê]s|tres|quatro|cinco|meio|meia)\s+)/i.test(trimmed);
+    const endsWithQty = /\s+\d+(?:[.,]\d+)?\s*(?:gramas?|grs?|g|kg|mls?|ml|l|unidades?|un|fatias?)$/i.test(trimmed);
+
+    if (!startsWithQty && !endsWithQty) {
+      return { hasExplicitQty: false, quantity: null, parsedUnit: null, queryName: trimmed };
+    }
+
+    const parsed = parseFoodSegment(trimmed);
+    if (!parsed || !parsed.queryName) {
+      return { hasExplicitQty: false, quantity: null, parsedUnit: null, queryName: trimmed };
+    }
+
+    return {
+      hasExplicitQty: true,
+      quantity: parsed.quantity,
+      parsedUnit: parsed.parsedUnit,
+      queryName: parsed.queryName
     };
   }
 
@@ -574,21 +777,37 @@
         const food = match.food;
 
         // Se a quantidade não veio explícita e casou com um alimento, usa a porção de referência dele
-        const finalQty = parsed.parsedUnit === null && food ? food.refQty : parsed.quantity;
+        let finalQty = parsed.parsedUnit === null && food ? food.refQty : parsed.quantity;
+        let finalUnit = parsed.parsedUnit || (food ? food.unit : 'g');
+        let unitWarning = match.unitWarning;
+        let conversionNote = null;
+
+        // Converte automaticamente medidas caseiras (ex.: "1 colher de requeijao" -> 30 g)
+        if (food && parsed.parsedUnit && parsed.parsedUnit !== food.unit) {
+          const conv = convertMeasureToFoodUnit(food, parsed.quantity, parsed.parsedUnit);
+          if (conv.converted) {
+            finalQty = conv.convertedQty;
+            finalUnit = food.unit;
+            unitWarning = false;
+            conversionNote = conv.measureLabel;
+          }
+        }
+
         const nutrients = food
           ? Calc.calculateItemNutrients(food, finalQty)
-          : { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sodium: null };
+          : { calories: 0, protein: 0, carbs: 0, fat: 0, saturatedFat: null, fiber: null, sodium: null };
 
         currentMeal.items.push({
           tempId: generateId('pitem'),
           rawText: parsed.rawText,
           queryName: parsed.queryName,
           quantity: finalQty,
-          parsedUnit: parsed.parsedUnit || (food ? food.unit : 'g'),
+          parsedUnit: finalUnit,
+          conversionNote,
           foodId: food ? food.id : null,
           matchedFood: food || null,
           matchScore: match.score,
-          unitWarning: match.unitWarning,
+          unitWarning,
           nutrients
         });
       }
@@ -618,6 +837,9 @@
     classifyCategoryByTime,
     parseMealText,
     matchFoodInBank,
-    searchFoodCatalog
+    searchFoodCatalog,
+    getHouseholdMeasuresForFood,
+    convertMeasureToFoodUnit,
+    extractQueryQuantity
   };
 })(window);

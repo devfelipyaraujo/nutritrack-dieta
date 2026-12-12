@@ -47,6 +47,8 @@
     activeMealMode: 'manual', // manual (pesquisa inteligente) | text (colar texto)
     mealSearchFilter: 'all', // all | prepared | raw | packaged | manual
     inlineApiResults: [],
+    lastParsedQueryQty: null,
+    selectedFoodMeasures: [],
     editingMealId: null,
     selectedFood: null,
     draftItems: [],
@@ -592,6 +594,7 @@
             <div class="parse-item-top">
               <div>
                 <span class="small muted">Texto: "${escapeHtml(it.rawText)}"</span>
+                ${it.conversionNote ? `<span class="badge badge-taco">📏 ${escapeHtml(it.conversionNote)}</span>` : ''}
                 ${!isMatched ? `<span class="badge badge-warn">Não encontrado</span>` : ''}
                 ${isMatched && it.unitWarning ? `<span class="badge badge-warn">Texto: ${escapeHtml(it.parsedUnit)} → Banco: ${escapeHtml(it.matchedFood.unit)}</span>` : ''}
               </div>
@@ -767,15 +770,24 @@
 
   function renderFoodSuggestions(query, extraOnlineHtml = '') {
     const box = $('mealFoodSuggestions');
-    const rawQ = String(query || '').trim();
+    const rawInput = String(query || '').trim();
+    const extracted = Parser.extractQueryQuantity(rawInput);
+    UI.lastParsedQueryQty = extracted.hasExplicitQty ? extracted : null;
+
+    const searchTerm = extracted.hasExplicitQty ? extracted.queryName : rawInput;
     const all = Store.getAllFoods();
-    const filtered = Parser.searchFoodCatalog(rawQ, all, {
+    const filtered = Parser.searchFoodCatalog(searchTerm, all, {
       filter: UI.mealSearchFilter,
       limit: 22
     });
 
-    const isBarcodeQuery = /^\d{8,14}$/.test(rawQ.replace(/\s+/g, ''));
+    const isBarcodeQuery = /^\d{8,14}$/.test(rawInput.replace(/\s+/g, ''));
     let html = '';
+
+    if (extracted.hasExplicitQty) {
+      const unitTxt = extracted.parsedUnit || 'porção';
+      html += `<div class="suggestion-section-label">⚡ Quantidade detectada: ${formatNumber(extracted.quantity, 1)} ${escapeHtml(unitTxt)} de "${escapeHtml(searchTerm)}" — selecione o alimento abaixo</div>`;
+    }
 
     if (filtered.length > 0) {
       html += `<div class="suggestion-section-label">Base local offline (${filtered.length}${filtered.length >= 22 ? '+' : ''} resultados)</div>`;
@@ -799,26 +811,26 @@
         </button>
       `).join('');
     } else if (!extraOnlineHtml) {
-      html += `<div class="suggestion-item"><span class="muted">Nenhum alimento encontrado na base local para "<strong>${escapeHtml(rawQ)}</strong>". Use a busca online ou cadastre manualmente abaixo.</span></div>`;
+      html += `<div class="suggestion-item"><span class="muted">Nenhum alimento encontrado na base local para "<strong>${escapeHtml(searchTerm)}</strong>". Use a busca online ou cadastre manualmente abaixo.</span></div>`;
     }
 
     if (extraOnlineHtml) {
       html += extraOnlineHtml;
     }
 
-    if (rawQ.length >= 2) {
+    if (searchTerm.length >= 2) {
       const hasUsda = Boolean(Store.state.settings?.usdaApiKey);
       html += `
         <div class="suggestion-footer-actions">
           ${isBarcodeQuery
-            ? `<button type="button" class="btn btn-secondary btn-sm btn-full" data-inline-barcode="${escapeHtml(rawQ.replace(/\D/g, ''))}">🏷️ Consultar código de barras ${escapeHtml(rawQ)} (Open Food Facts)</button>`
-            : `<button type="button" class="btn btn-secondary btn-sm btn-full" data-inline-off="${escapeHtml(rawQ)}">🌐 Buscar "${escapeHtml(rawQ)}" em industrializados (Open Food Facts)</button>`
+            ? `<button type="button" class="btn btn-secondary btn-sm btn-full" data-inline-barcode="${escapeHtml(rawInput.replace(/\D/g, ''))}">🏷️ Consultar código de barras ${escapeHtml(rawInput)} (Open Food Facts)</button>`
+            : `<button type="button" class="btn btn-secondary btn-sm btn-full" data-inline-off="${escapeHtml(searchTerm)}">🌐 Buscar "${escapeHtml(searchTerm)}" em industrializados (Open Food Facts)</button>`
           }
           ${!isBarcodeQuery && hasUsda
-            ? `<button type="button" class="btn btn-ghost btn-sm btn-full" data-inline-usda="${escapeHtml(rawQ)}">🇺🇸 Buscar "${escapeHtml(rawQ)}" na USDA FoodData Central</button>`
+            ? `<button type="button" class="btn btn-ghost btn-sm btn-full" data-inline-usda="${escapeHtml(searchTerm)}">🇺🇸 Buscar "${escapeHtml(searchTerm)}" na USDA FoodData Central</button>`
             : ''
           }
-          <button type="button" class="btn btn-ghost btn-sm btn-full" data-inline-manual="${escapeHtml(rawQ)}">➕ Cadastrar "${escapeHtml(rawQ)}" manualmente</button>
+          <button type="button" class="btn btn-ghost btn-sm btn-full" data-inline-manual="${escapeHtml(searchTerm)}">➕ Cadastrar "${escapeHtml(searchTerm)}" manualmente</button>
         </div>
       `;
     }
@@ -883,8 +895,20 @@
     }
   }
 
-  function selectFoodForMeal(food) {
+  function getSelectedFoodBaseQuantity() {
+    if (!UI.selectedFood) return 0;
+    const rawQty = Number($('selFoodQty').value) || 0;
+    const selMeasureId = $('selFoodMeasure') ? $('selFoodMeasure').value : UI.selectedFood.unit;
+    const measureObj = (UI.selectedFoodMeasures || []).find((m) => m.id === selMeasureId);
+    const factor = measureObj ? Number(measureObj.factorToBase) : 1;
+    return Number((rawQty * factor).toFixed(2));
+  }
+
+  function selectFoodForMeal(food, parsedHint = null) {
     UI.selectedFood = food;
+    const hint = parsedHint || UI.lastParsedQueryQty;
+    UI.lastParsedQueryQty = null;
+
     $('mealFoodSuggestions').classList.add('hidden');
     $('mealFoodSearch').value = food.name;
     $('selectedFoodPanel').classList.remove('hidden');
@@ -915,7 +939,38 @@
     ];
     $('selFoodRefInfo').textContent = refParts.join(' | ');
     $('selFoodUnit').textContent = food.unit;
-    $('selFoodQty').value = food.refQty;
+
+    // Popula seletor de medidas caseiras compatíveis com este alimento
+    const measures = Parser.getHouseholdMeasuresForFood(food);
+    UI.selectedFoodMeasures = measures;
+    const measureSel = $('selFoodMeasure');
+    if (measureSel) {
+      measureSel.innerHTML = measures.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`).join('');
+      measureSel.value = food.unit;
+    }
+
+    // Se o usuário digitou "uma colher de requeijao" ou "150g de frango" na busca, já preenche medida e quantidade!
+    if (hint && hint.hasExplicitQty && hint.quantity > 0) {
+      if (hint.parsedUnit === food.unit) {
+        if (measureSel) measureSel.value = food.unit;
+        $('selFoodQty').value = hint.quantity;
+      } else if (hint.parsedUnit) {
+        const matchedMeasure = measures.find((m) => m.unitType === hint.parsedUnit);
+        if (matchedMeasure && measureSel) {
+          measureSel.value = matchedMeasure.id;
+          $('selFoodQty').value = hint.quantity;
+        } else {
+          const conv = Parser.convertMeasureToFoodUnit(food, hint.quantity, hint.parsedUnit);
+          if (measureSel) measureSel.value = food.unit;
+          $('selFoodQty').value = conv.converted ? conv.convertedQty : food.refQty;
+        }
+      } else {
+        $('selFoodQty').value = food.refQty;
+      }
+    } else {
+      $('selFoodQty').value = food.refQty;
+    }
+
     updateSelectedFoodLivePreview();
     $('selFoodQty').focus();
     $('selFoodQty').select();
@@ -923,14 +978,28 @@
 
   function clearSelectedFood() {
     UI.selectedFood = null;
+    UI.lastParsedQueryQty = null;
+    UI.selectedFoodMeasures = [];
     $('selectedFoodPanel').classList.add('hidden');
     $('mealFoodSearch').value = '';
   }
 
   function updateSelectedFoodLivePreview() {
     if (!UI.selectedFood) return;
-    const qty = Number($('selFoodQty').value) || 0;
-    const n = Calc.calculateItemNutrients(UI.selectedFood, qty);
+    const rawQty = Number($('selFoodQty').value) || 0;
+    const baseQty = getSelectedFoodBaseQuantity();
+    const selMeasureId = $('selFoodMeasure') ? $('selFoodMeasure').value : UI.selectedFood.unit;
+    const hintEl = $('selFoodMeasureHint');
+    if (hintEl) {
+      if (selMeasureId !== UI.selectedFood.unit && rawQty > 0) {
+        hintEl.textContent = `📏 ${formatNumber(rawQty, 1)} ${selMeasureId} equivale a ${formatNumber(baseQty, 1)} ${UI.selectedFood.unit} (base de cálculo nutricional)`;
+        hintEl.classList.remove('hidden');
+      } else {
+        hintEl.classList.add('hidden');
+      }
+    }
+
+    const n = Calc.calculateItemNutrients(UI.selectedFood, baseQty);
     $('prevKcal').textContent = `${formatNumber(n.calories, 1)} kcal`;
     $('prevProt').textContent = `${formatNumber(n.protein, 1)} g`;
     $('prevCarbs').textContent = `${formatNumber(n.carbs, 1)} g`;
@@ -945,13 +1014,13 @@
       showToast('Selecione um alimento primeiro.', 'warn');
       return;
     }
-    const qty = Number($('selFoodQty').value);
-    if (!qty || qty <= 0) {
+    const baseQty = getSelectedFoodBaseQuantity();
+    if (!baseQty || baseQty <= 0) {
       showToast('Informe uma quantidade maior que zero.', 'warn');
       return;
     }
     const f = UI.selectedFood;
-    const nutrients = Calc.calculateItemNutrients(f, qty);
+    const nutrients = Calc.calculateItemNutrients(f, baseQty);
     UI.draftItems.push({
       id: generateId('item'),
       foodId: f.id,
@@ -968,7 +1037,7 @@
         sodium: f.sodium ?? null
       },
       sourceType: f.sourceType,
-      quantity: qty,
+      quantity: baseQty,
       nutrients
     });
 
@@ -2794,6 +2863,17 @@
 
     $('clearSelectedFoodBtn').addEventListener('click', clearSelectedFood);
     $('selFoodQty').addEventListener('input', updateSelectedFoodLivePreview);
+    if ($('selFoodMeasure')) {
+      $('selFoodMeasure').addEventListener('change', () => {
+        // Quando o usuário troca de gramas (ex.: 100 g) para "Colher de sopa", ajusta quantidade padrão para 1
+        if ($('selFoodMeasure').value !== UI.selectedFood?.unit && Number($('selFoodQty').value) === Number(UI.selectedFood?.refQty)) {
+          $('selFoodQty').value = 1;
+        } else if ($('selFoodMeasure').value === UI.selectedFood?.unit && Number($('selFoodQty').value) <= 3) {
+          $('selFoodQty').value = UI.selectedFood?.refQty || 100;
+        }
+        updateSelectedFoodLivePreview();
+      });
+    }
     $('selFoodQty').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
