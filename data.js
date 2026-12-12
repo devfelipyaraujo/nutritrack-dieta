@@ -48,7 +48,9 @@
 
   function formatNumber(val, decimals = 1) {
     if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
-    const num = Number(val);
+    let num = Number(val);
+    if (Math.abs(num) < 0.05 && decimals <= 1) num = 0;
+    if (Object.is(num, -0)) num = 0;
     return num.toLocaleString('pt-BR', {
       minimumFractionDigits: decimals === 0 ? 0 : (Number.isInteger(num) ? 0 : Math.min(decimals, 1)),
       maximumFractionDigits: decimals
@@ -119,19 +121,23 @@
       const qty = Number(quantity) || 0;
       const refQty = Number(food.refQty) || 100;
       if (qty <= 0 || refQty <= 0) {
-        return { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sodium: null };
+        return { calories: 0, protein: 0, carbs: 0, fat: 0, saturatedFat: null, fiber: null, sodium: null };
       }
       const ratio = qty / refQty;
-      const calcField = (v, nullable = false) => {
+      // Preserva rigorosamente `null` para dados ausentes, distinguindo-os de `0` real
+      const calcField = (v, nullable = true) => {
         if (v === null || v === undefined || v === '') return nullable ? null : 0;
-        return this.roundPrecision(Number(v) * ratio, 4);
+        const n = Number(v);
+        if (!Number.isFinite(n)) return nullable ? null : 0;
+        return this.roundPrecision(n * ratio, 4);
       };
       return {
         calories: calcField(food.calories, false),
         protein: calcField(food.protein, false),
         carbs: calcField(food.carbs, false),
         fat: calcField(food.fat, false),
-        fiber: calcField(food.fiber, false),
+        saturatedFat: calcField(food.saturatedFat, true),
+        fiber: calcField(food.fiber, true),
         sodium: calcField(food.sodium, true)
       };
     },
@@ -141,7 +147,10 @@
       let protein = 0;
       let carbs = 0;
       let fat = 0;
+      let saturatedFat = 0;
+      let hasSaturatedFat = false;
       let fiber = 0;
+      let hasFiber = false;
       let sodium = 0;
       let hasSodium = false;
 
@@ -151,7 +160,14 @@
         protein += Number(n.protein) || 0;
         carbs += Number(n.carbs) || 0;
         fat += Number(n.fat) || 0;
-        fiber += Number(n.fiber) || 0;
+        if (n.saturatedFat !== null && n.saturatedFat !== undefined && !Number.isNaN(Number(n.saturatedFat))) {
+          saturatedFat += Number(n.saturatedFat);
+          hasSaturatedFat = true;
+        }
+        if (n.fiber !== null && n.fiber !== undefined && !Number.isNaN(Number(n.fiber))) {
+          fiber += Number(n.fiber);
+          hasFiber = true;
+        }
         if (n.sodium !== null && n.sodium !== undefined && !Number.isNaN(Number(n.sodium))) {
           sodium += Number(n.sodium);
           hasSodium = true;
@@ -163,7 +179,8 @@
         protein: this.roundPrecision(protein, 2),
         carbs: this.roundPrecision(carbs, 2),
         fat: this.roundPrecision(fat, 2),
-        fiber: this.roundPrecision(fiber, 2),
+        saturatedFat: hasSaturatedFat ? this.roundPrecision(saturatedFat, 2) : null,
+        fiber: hasFiber ? this.roundPrecision(fiber, 2) : 0,
         sodium: hasSodium ? this.roundPrecision(sodium, 1) : null
       };
     },
@@ -384,10 +401,21 @@
   const UNITS = ['g', 'ml', 'unidade', 'fatia', 'colher de sopa', 'colher de chá', 'concha', 'porção', 'copo', 'xícara'];
 
   const SOURCE_LABELS = {
-    reference_taco: 'Referência TACO (aprox.)',
+    taco: 'TACO (NEPA/UNICAMP)',
+    reference_taco: 'Referência TACO',
     manual: 'Cadastro Manual',
-    api_openfoodfacts: 'API Open Food Facts',
-    api_usda: 'API USDA FoodData'
+    api_openfoodfacts: 'Open Food Facts',
+    api_usda: 'USDA FoodData'
+  };
+
+  const PREPARATION_LABELS = {
+    cru: 'Cru / In natura',
+    cozido: 'Cozido',
+    grelhado: 'Grelhado',
+    assado: 'Assado',
+    frito: 'Frito',
+    refogado: 'Refogado',
+    torrado: 'Torrado'
   };
 
   // =========================================================================
@@ -1306,31 +1334,128 @@
       this.save();
     },
 
-    // --- ALIMENTOS ---
-    findDuplicateFood(name, excludeId = null) {
-      const norm = normalizeText(name);
-      return this.state.foods.find((f) => normalizeText(f.name) === norm && f.id !== excludeId) || null;
+    // --- ALIMENTOS (CATÁLOGO UNIFICADO: TACO OFICIAL 597 + BANCO DO USUÁRIO) ---
+    getTacoCatalog() {
+      // Permite atualização em cache local caso o usuário execute "Atualizar TACO" no app
+      try {
+        const cachedRaw = global.localStorage.getItem('nutritrack_taco_override_v1');
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (Array.isArray(parsed.foods) && parsed.foods.length > 0) return parsed.foods;
+        }
+      } catch (e) { /* ignora cache corrompido */ }
+      return (global.NutriTacoDB && Array.isArray(global.NutriTacoDB.foods)) ? global.NutriTacoDB.foods : [];
     },
 
-    addFood(foodData) {
-      if (this.findDuplicateFood(foodData.name)) {
-        throw new Error(`Já existe um alimento cadastrado com o nome "${foodData.name}".`);
+    getTacoMeta() {
+      try {
+        const cachedRaw = global.localStorage.getItem('nutritrack_taco_override_v1');
+        if (cachedRaw) {
+          const parsed = JSON.parse(cachedRaw);
+          if (parsed.meta) return parsed.meta;
+        }
+      } catch (e) { /* noop */ }
+      return (global.NutriTacoDB && global.NutriTacoDB.meta) ? global.NutriTacoDB.meta : { version: 'local', totalFoods: 0 };
+    },
+
+    saveTacoOverride(meta, foods) {
+      global.localStorage.setItem('nutritrack_taco_override_v1', JSON.stringify({ meta, foods }));
+      this.notify();
+    },
+
+    /**
+     * Retorna catálogo unificado sem duplicidades entre fontes:
+     *  1) Alimentos do usuário (manual, API importados, edições locais e porções práticas)
+     *  2) Base oficial completa TACO (597 alimentos NEPA/UNICAMP)
+     * Evita duplicar itens com mesmo nome normalizado + preparo + unidade ou mesmo código de barras / originalId.
+     */
+    getAllFoods() {
+      const userFoods = Array.isArray(this.state.foods) ? this.state.foods : [];
+      const tacoFoods = this.getTacoCatalog();
+      const hiddenTacoIds = new Set(Array.isArray(this.state.settings?.hiddenTacoIds) ? this.state.settings.hiddenTacoIds : []);
+
+      const seenKeys = new Set();
+      const seenBarcodes = new Set();
+      const seenTacoOrig = new Set();
+      const unified = [];
+
+      const makeKey = (f) => `${normalizeText(f.name)}|${f.preparation || ''}|${f.unit || 'g'}`;
+
+      // 1. Alimentos do usuário (prioridade máxima — preserva edições e cadastros manuais/API)
+      for (const f of userFoods) {
+        unified.push(f);
+        seenKeys.add(makeKey(f));
+        if (f.barcode) seenBarcodes.add(String(f.barcode).trim());
+        if (f.originalId && (f.sourceType === 'taco' || f.sourceType === 'reference_taco')) {
+          seenTacoOrig.add(String(f.originalId));
+        }
       }
+
+      // 2. Base oficial TACO (597 alimentos) sem duplicar itens já editados/substituídos
+      for (const tf of tacoFoods) {
+        if (hiddenTacoIds.has(tf.id)) continue;
+        if (seenTacoOrig.has(String(tf.originalId))) continue;
+        const k = makeKey(tf);
+        if (seenKeys.has(k)) continue;
+        seenKeys.add(k);
+        unified.push(tf);
+      }
+
+      return unified;
+    },
+
+    getFoodById(id) {
+      if (!id) return null;
+      const inUser = this.state.foods.find((f) => f.id === id);
+      if (inUser) return inUser;
+      return this.getTacoCatalog().find((f) => f.id === id) || null;
+    },
+
+    findDuplicateFood(name, excludeId = null, barcode = null, preparation = null) {
+      const norm = normalizeText(name);
+      const bc = barcode ? String(barcode).trim() : null;
+      const all = this.getAllFoods();
+      return all.find((f) => {
+        if (f.id === excludeId) return false;
+        if (bc && f.barcode && String(f.barcode).trim() === bc) return true;
+        if (normalizeText(f.name) === norm) {
+          if (!preparation || !f.preparation) return true;
+          return f.preparation === preparation;
+        }
+        return false;
+      }) || null;
+    },
+
+    addFood(foodData, options = {}) {
+      const dup = this.findDuplicateFood(foodData.name, null, foodData.barcode, foodData.preparation);
+      if (dup) {
+        if (options.returnExistingOnDuplicate) return dup;
+        throw new Error(`Já existe um alimento cadastrado equivalente: "${dup.name}" (${SOURCE_LABELS[dup.sourceType] || dup.sourceType}).`);
+      }
+      const parseNullableNum = (v) => {
+        if (v === '' || v === null || v === undefined) return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
       const food = {
-        id: generateId('food'),
+        id: foodData.id || generateId('food'),
+        originalId: foodData.originalId || null,
         name: String(foodData.name).trim(),
+        brand: foodData.brand ? String(foodData.brand).trim() : null,
+        preparation: foodData.preparation || null,
         category: foodData.category || 'Lanches e Outros',
         refQty: Number(foodData.refQty) || 100,
         unit: foodData.unit || 'g',
-        calories: Number(foodData.calories) || 0,
-        protein: Number(foodData.protein) || 0,
-        carbs: Number(foodData.carbs) || 0,
-        fat: Number(foodData.fat) || 0,
-        fiber: foodData.fiber === '' || foodData.fiber === null || foodData.fiber === undefined ? 0 : Number(foodData.fiber),
-        sodium: foodData.sodium === '' || foodData.sodium === null || foodData.sodium === undefined ? null : Number(foodData.sodium),
+        calories: parseNullableNum(foodData.calories) ?? 0,
+        protein: parseNullableNum(foodData.protein) ?? 0,
+        carbs: parseNullableNum(foodData.carbs) ?? 0,
+        fat: parseNullableNum(foodData.fat) ?? 0,
+        saturatedFat: parseNullableNum(foodData.saturatedFat),
+        fiber: parseNullableNum(foodData.fiber),
+        sodium: parseNullableNum(foodData.sodium),
         sourceType: foodData.sourceType || 'manual',
         sourceDetail: foodData.sourceDetail || 'Informado manualmente pelo usuário',
-        barcode: foodData.barcode || null,
+        barcode: foodData.barcode ? String(foodData.barcode).trim() : null,
         createdAt: new Date().toISOString()
       };
       this.state.foods.unshift(food);
@@ -1339,26 +1464,62 @@
     },
 
     updateFood(id, foodData) {
-      if (this.findDuplicateFood(foodData.name, id)) {
-        throw new Error(`Já existe outro alimento com o nome "${foodData.name}".`);
+      const dup = this.findDuplicateFood(foodData.name, id, foodData.barcode, foodData.preparation);
+      if (dup) {
+        throw new Error(`Já existe outro alimento equivalente: "${dup.name}".`);
       }
+      const parseNullableNum = (v) => {
+        if (v === '' || v === null || v === undefined) return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+      };
       const idx = this.state.foods.findIndex((f) => f.id === id);
-      if (idx === -1) throw new Error('Alimento não encontrado.');
+      if (idx === -1) {
+        // Se o usuário editou um item da base TACO read-only, salva uma cópia editada em `state.foods`
+        const tacoOrig = this.getTacoCatalog().find((f) => f.id === id);
+        if (!tacoOrig) throw new Error('Alimento não encontrado.');
+        const editedCopy = {
+          ...tacoOrig,
+          name: String(foodData.name).trim(),
+          brand: foodData.brand ? String(foodData.brand).trim() : tacoOrig.brand || null,
+          preparation: foodData.preparation !== undefined ? (foodData.preparation || null) : tacoOrig.preparation,
+          category: foodData.category || tacoOrig.category,
+          refQty: Number(foodData.refQty) || 100,
+          unit: foodData.unit || tacoOrig.unit,
+          calories: parseNullableNum(foodData.calories) ?? 0,
+          protein: parseNullableNum(foodData.protein) ?? 0,
+          carbs: parseNullableNum(foodData.carbs) ?? 0,
+          fat: parseNullableNum(foodData.fat) ?? 0,
+          saturatedFat: parseNullableNum(foodData.saturatedFat),
+          fiber: parseNullableNum(foodData.fiber),
+          sodium: parseNullableNum(foodData.sodium),
+          sourceType: 'manual',
+          sourceDetail: foodData.sourceDetail || `Editado manualmente (base TACO #${tacoOrig.originalId})`,
+          updatedAt: new Date().toISOString()
+        };
+        this.state.foods.unshift(editedCopy);
+        this.save();
+        return editedCopy;
+      }
       const prev = this.state.foods[idx];
       this.state.foods[idx] = {
         ...prev,
         name: String(foodData.name).trim(),
+        brand: foodData.brand !== undefined ? (foodData.brand ? String(foodData.brand).trim() : null) : (prev.brand || null),
+        preparation: foodData.preparation !== undefined ? (foodData.preparation || null) : (prev.preparation || null),
         category: foodData.category || prev.category,
         refQty: Number(foodData.refQty) || 100,
         unit: foodData.unit || prev.unit,
-        calories: Number(foodData.calories) || 0,
-        protein: Number(foodData.protein) || 0,
-        carbs: Number(foodData.carbs) || 0,
-        fat: Number(foodData.fat) || 0,
-        fiber: foodData.fiber === '' || foodData.fiber === null || foodData.fiber === undefined ? 0 : Number(foodData.fiber),
-        sodium: foodData.sodium === '' || foodData.sodium === null || foodData.sodium === undefined ? null : Number(foodData.sodium),
+        calories: parseNullableNum(foodData.calories) ?? 0,
+        protein: parseNullableNum(foodData.protein) ?? 0,
+        carbs: parseNullableNum(foodData.carbs) ?? 0,
+        fat: parseNullableNum(foodData.fat) ?? 0,
+        saturatedFat: parseNullableNum(foodData.saturatedFat),
+        fiber: parseNullableNum(foodData.fiber),
+        sodium: parseNullableNum(foodData.sodium),
         sourceType: foodData.sourceType || prev.sourceType,
         sourceDetail: foodData.sourceDetail !== undefined ? foodData.sourceDetail : prev.sourceDetail,
+        barcode: foodData.barcode !== undefined ? (foodData.barcode ? String(foodData.barcode).trim() : null) : (prev.barcode || null),
         updatedAt: new Date().toISOString()
       };
       this.save();
@@ -1366,7 +1527,18 @@
     },
 
     deleteFood(id) {
-      this.state.foods = this.state.foods.filter((f) => f.id !== id);
+      const inUser = this.state.foods.some((f) => f.id === id);
+      if (inUser) {
+        this.state.foods = this.state.foods.filter((f) => f.id !== id);
+      } else {
+        // Se o usuário ocultar um alimento TACO oficial, guarda o ID na lista de ocultos
+        if (!Array.isArray(this.state.settings.hiddenTacoIds)) {
+          this.state.settings.hiddenTacoIds = [];
+        }
+        if (!this.state.settings.hiddenTacoIds.includes(id)) {
+          this.state.settings.hiddenTacoIds.push(id);
+        }
+      }
       this.save();
     },
 
@@ -1759,6 +1931,7 @@
     FOOD_CATEGORIES,
     UNITS,
     SOURCE_LABELS,
+    PREPARATION_LABELS,
     Calc,
     Store,
     FutureIntegrations,

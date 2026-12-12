@@ -304,15 +304,15 @@
         <!-- =============================================================== -->
         <section class="view" id="view-meals">
           <div class="tabs-bar" id="mealModeTabs">
-            <button class="tab-btn active" data-meal-mode="text">📋 Colar Texto (Automático)</button>
-            <button class="tab-btn" data-meal-mode="manual">🍽️ Montar Manualmente</button>
+            <button class="tab-btn active" data-meal-mode="manual">🔍 Pesquisa Inteligente (TACO + API)</button>
+            <button class="tab-btn" data-meal-mode="text">📋 Colar Texto (Automático)</button>
           </div>
 
           <div class="two-col-layout">
             <!-- Coluna Esquerda: Colar Texto OU Montar Manualmente -->
             <div class="stack-col">
               <!-- MODO 1: IMPORTAR POR TEXTO -->
-              <div class="card meal-mode-panel active" id="meal-mode-text">
+              <div class="card meal-mode-panel" id="meal-mode-text">
                 <div class="card-header-inline">
                   <div>
                     <span class="eyebrow">Registro Inteligente em Lote</span>
@@ -364,7 +364,7 @@
               </div>
 
               <!-- MODO 2: CONSTRUTOR MANUAL DA REFEIÇÃO -->
-              <div class="card meal-mode-panel" id="meal-mode-manual">
+              <div class="card meal-mode-panel active" id="meal-mode-manual">
                 <div class="card-header-inline">
                   <div>
                     <span class="eyebrow" id="mealFormEyebrow">Nova Refeição</span>
@@ -393,20 +393,29 @@
                 <!-- Busca e Seleção de Alimento -->
                 <div class="food-picker-box">
                   <div class="card-header-inline compact">
-                    <h3>Adicionar alimento à refeição</h3>
-                    <button type="button" class="btn-link" id="openQuickFoodModalBtn">+ Cadastrar novo alimento</button>
+                    <h3>Pesquisa inteligente de alimentos (TACO + Industrializados)</h3>
+                    <button type="button" class="btn-link" id="openQuickFoodModalBtn">+ Cadastrar manualmente</button>
+                  </div>
+
+                  <div class="search-filter-pills" id="mealSearchFilterPills" role="group" aria-label="Filtrar busca por preparo ou fonte">
+                    <button type="button" class="pill-filter active" data-search-filter="all">Todos</button>
+                    <button type="button" class="pill-filter" data-search-filter="prepared">🍽️ Preparados</button>
+                    <button type="button" class="pill-filter" data-search-filter="raw">🥩 Crus</button>
+                    <button type="button" class="pill-filter" data-search-filter="packaged">📦 Industrializados</button>
+                    <button type="button" class="pill-filter" data-search-filter="manual">✏️ Meus</button>
                   </div>
 
                   <div class="search-input-wrap">
-                    <input type="text" id="mealFoodSearch" class="input" placeholder="Pesquisar alimento no seu banco (ex.: frango, arroz, whey, ovo...)" autocomplete="off" />
+                    <input type="text" id="mealFoodSearch" class="input" placeholder="Digite alimento, preparo ou código de barras (ex.: frango grelhado, arroz integral cozido, 789...)" autocomplete="off" />
                     <div id="mealFoodSuggestions" class="suggestions-dropdown hidden"></div>
                   </div>
 
                   <!-- Alimento Selecionado + Quantidade + Preview Automático -->
                   <div id="selectedFoodPanel" class="selected-food-panel hidden">
                     <div class="selected-food-header">
-                      <div>
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                         <strong id="selFoodName">Alimento</strong>
+                        <span class="badge hidden" id="selFoodPrep">Preparo</span>
                         <span class="badge badge-source" id="selFoodSource">Fonte</span>
                       </div>
                       <button type="button" class="icon-btn sm" id="clearSelectedFoodBtn" title="Limpar seleção">✕</button>
@@ -422,12 +431,14 @@
                       <button type="button" class="btn btn-primary" id="addItemToMealBtn">+ Adicionar à refeição</button>
                     </div>
 
-                    <div class="live-calc-grid" id="liveCalcPreview">
+                    <div class="live-calc-grid live-calc-7" id="liveCalcPreview">
                       <div class="calc-chip"><span>Calorias</span><strong id="prevKcal">0 kcal</strong></div>
                       <div class="calc-chip"><span>Proteínas</span><strong id="prevProt">0 g</strong></div>
                       <div class="calc-chip"><span>Carbos</span><strong id="prevCarbs">0 g</strong></div>
-                      <div class="calc-chip"><span>Gorduras</span><strong id="prevFat">0 g</strong></div>
-                      <div class="calc-chip"><span>Fibras</span><strong id="prevFiber">0 g</strong></div>
+                      <div class="calc-chip"><span>Gord. totais</span><strong id="prevFat">0 g</strong></div>
+                      <div class="calc-chip"><span>Gord. sat.</span><strong id="prevSatFat">N/D</strong></div>
+                      <div class="calc-chip"><span>Fibras</span><strong id="prevFiber">N/D</strong></div>
+                      <div class="calc-chip"><span>Sódio</span><strong id="prevSodium">N/D</strong></div>
                     </div>
                   </div>
                 </div>
@@ -482,17 +493,27 @@
           <!-- Sub-aba 1: Lista do Banco -->
           <div class="food-tab-panel active" id="food-tab-bank">
             <div class="card">
+              <div class="source-meta-strip mb-12">
+                <span class="small muted" id="tacoDbMetaLabel">Base TACO (NEPA/UNICAMP) carregada offline.</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="syncTacoBtn">🔄 Atualizar base TACO</button>
+              </div>
               <div class="toolbar-row">
-                <input type="text" id="bankSearchInput" class="input flex-1" placeholder="Buscar alimento por nome..." />
+                <input type="text" id="bankSearchInput" class="input flex-1" placeholder="Buscar alimento por nome, marca, preparo ou código de barras..." />
+                <select id="bankPrepFilter" class="input select-auto">
+                  <option value="">Todos os preparos</option>
+                  <option value="prepared">🍽️ Preparados (cozido/grelhado/assado/frito)</option>
+                  <option value="raw">🥩 Crus / In natura</option>
+                </select>
                 <select id="bankCategoryFilter" class="input select-auto">
                   <option value="">Todas as categorias</option>
                 </select>
                 <select id="bankSourceFilter" class="input select-auto">
                   <option value="">Todas as fontes</option>
-                  <option value="reference_taco">Referência TACO</option>
+                  <option value="taco">TACO (NEPA/UNICAMP)</option>
                   <option value="manual">Cadastro Manual</option>
-                  <option value="api_openfoodfacts">API Open Food Facts</option>
-                  <option value="api_usda">API USDA FoodData</option>
+                  <option value="api_openfoodfacts">Open Food Facts</option>
+                  <option value="api_usda">USDA FoodData</option>
+                  <option value="reference_taco">Referência TACO</option>
                 </select>
                 <button class="btn btn-primary" id="btnGoToNewFood">+ Novo Alimento</button>
               </div>
@@ -507,6 +528,7 @@
                       <th>Prot (g)</th>
                       <th>Carb (g)</th>
                       <th>Gord (g)</th>
+                      <th>Sat. (g)</th>
                       <th>Fibras (g)</th>
                       <th>Fonte</th>
                       <th class="text-right">Ações</th>
@@ -515,6 +537,10 @@
                   <tbody id="foodsTableBody"></tbody>
                 </table>
               </div>
+              <p class="small muted mt-8" id="foodsShowingNote"></p>
+              <p class="small muted mt-4">
+                <strong>Fontes e licenças:</strong> TACO 4ª ed. NEPA/UNICAMP via <code>brolesi.github.io/taco</code> (MIT) · Open Food Facts (ODbL) · USDA FoodData Central (CC0). Dados ausentes nas fontes oficiais são exibidos como <code>N/D</code> (nunca convertidos em 0). A TBCA/USP é utilizada apenas como referência externa em respeito aos seus termos de reprodução.
+              </p>
             </div>
           </div>
 
@@ -535,7 +561,6 @@
                 <input type="hidden" id="foodId" />
                 <input type="hidden" id="foodSourceType" value="manual" />
                 <input type="hidden" id="foodSourceDetail" value="Informado manualmente pelo usuário" />
-                <input type="hidden" id="foodBarcode" value="" />
 
                 <div class="form-grid-3">
                   <div class="form-group span-2">
@@ -545,6 +570,30 @@
                   <div class="form-group">
                     <label for="foodCategory">Categoria *</label>
                     <select id="foodCategory" class="input" required></select>
+                  </div>
+                </div>
+
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="foodPreparation">Preparação (opcional)</label>
+                    <select id="foodPreparation" class="input">
+                      <option value="">Não aplicável / Pronto</option>
+                      <option value="grelhado">Grelhado</option>
+                      <option value="cozido">Cozido</option>
+                      <option value="assado">Assado</option>
+                      <option value="frito">Frito</option>
+                      <option value="refogado">Refogado</option>
+                      <option value="torrado">Torrado</option>
+                      <option value="cru">Cru / In natura</option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label for="foodBrand">Marca (industrializados — opcional)</label>
+                    <input type="text" id="foodBrand" class="input" placeholder="Ex.: Nestlé, Growth, Itambé..." />
+                  </div>
+                  <div class="form-group">
+                    <label for="foodBarcode">Código de barras EAN (opcional)</label>
+                    <input type="text" id="foodBarcode" class="input" placeholder="Ex.: 7891000100103" />
                   </div>
                 </div>
 
@@ -573,19 +622,23 @@
                     <input type="number" id="foodCarbs" class="input" step="any" min="0" required placeholder="Ex.: 0" />
                   </div>
                   <div class="form-group">
-                    <label for="foodFat">Gorduras (g) *</label>
+                    <label for="foodFat">Gorduras totais (g) *</label>
                     <input type="number" id="foodFat" class="input" step="any" min="0" required placeholder="Ex.: 3.6" />
                   </div>
                   <div class="form-group">
-                    <label for="foodFiber">Fibras (g)</label>
-                    <input type="number" id="foodFiber" class="input" step="any" min="0" placeholder="Opcional" />
+                    <label for="foodSatFat">Gord. saturadas (g)</label>
+                    <input type="number" id="foodSatFat" class="input" step="any" min="0" placeholder="Vazio = N/D" />
                   </div>
                 </div>
 
-                <div class="form-grid-3">
+                <div class="form-grid-4">
                   <div class="form-group">
-                    <label for="foodSodium">Sódio (mg) — opcional</label>
-                    <input type="number" id="foodSodium" class="input" step="any" min="0" placeholder="Deixe vazio se não disponível" />
+                    <label for="foodFiber">Fibras (g)</label>
+                    <input type="number" id="foodFiber" class="input" step="any" min="0" placeholder="Vazio = N/D" />
+                  </div>
+                  <div class="form-group">
+                    <label for="foodSodium">Sódio (mg)</label>
+                    <input type="number" id="foodSodium" class="input" step="any" min="0" placeholder="Vazio = N/D" />
                   </div>
                   <div class="form-group span-2">
                     <label for="foodSourceNote">Observação da fonte (rótulo, marca, preparo)</label>
@@ -606,20 +659,21 @@
             <div class="card">
               <div class="card-header-inline">
                 <div>
-                  <span class="eyebrow">Integração Externa</span>
-                  <h2>Pesquisar em Base Nutricional Online</h2>
+                  <span class="eyebrow">Integração Externa com Cache Local</span>
+                  <h2>Pesquisar Produtos Industrializados, Código de Barras ou USDA</h2>
                 </div>
               </div>
               <p class="muted mb-16">
-                Busque alimentos reais no <strong>Open Food Facts</strong> (gratuito, sem chave, ótimo para rótulos brasileiros) ou na <strong>USDA FoodData Central</strong> (configure sua chave em Configurações). Ao selecionar um resultado, os campos são preenchidos para você conferir e ajustar antes de salvar — campos ausentes nunca são inventados.
+                Pesquise produtos industrializados por <strong>nome, marca ou código de barras (EAN)</strong> no <strong>Open Food Facts</strong> (ODbL, gratuito e sem chave) ou na <strong>USDA FoodData Central</strong> (CC0). Resultados ficam em cache local para evitar consultas repetidas e campos ausentes permanecem vazios (<code>N/D</code>).
               </p>
 
               <form id="apiSearchForm" class="toolbar-row">
                 <select id="apiProviderSelect" class="input select-auto">
-                  <option value="openfoodfacts">Open Food Facts (BR / Global)</option>
+                  <option value="openfoodfacts">Open Food Facts (Nome / Marca)</option>
+                  <option value="openfoodfacts_barcode">Open Food Facts (Código de Barras EAN)</option>
                   <option value="usda">USDA FoodData Central</option>
                 </select>
-                <input type="text" id="apiSearchQuery" class="input flex-1" placeholder="Ex.: iogurte natural, aveia em flocos, whey protein, banana..." required />
+                <input type="text" id="apiSearchQuery" class="input flex-1" placeholder="Ex.: iogurte itambé, whey growth, ou código EAN 7891000100103..." required />
                 <button type="submit" class="btn btn-primary" id="apiSearchBtn">🔍 Pesquisar</button>
               </form>
 
@@ -1712,8 +1766,30 @@
             <input type="number" id="qfFat" class="input" step="any" min="0" required />
           </div>
           <div class="form-group">
+            <label for="qfSatFat">G. Sat. (g)</label>
+            <input type="number" id="qfSatFat" class="input" step="any" min="0" placeholder="N/D" />
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div class="form-group">
             <label for="qfFiber">Fibras (g)</label>
-            <input type="number" id="qfFiber" class="input" step="any" min="0" />
+            <input type="number" id="qfFiber" class="input" step="any" min="0" placeholder="N/D" />
+          </div>
+          <div class="form-group">
+            <label for="qfSodium">Sódio (mg)</label>
+            <input type="number" id="qfSodium" class="input" step="any" min="0" placeholder="N/D" />
+          </div>
+          <div class="form-group">
+            <label for="qfPrep">Preparo</label>
+            <select id="qfPrep" class="input">
+              <option value="">Pronto / N/A</option>
+              <option value="grelhado">Grelhado</option>
+              <option value="cozido">Cozido</option>
+              <option value="assado">Assado</option>
+              <option value="frito">Frito</option>
+              <option value="refogado">Refogado</option>
+              <option value="cru">Cru</option>
+            </select>
           </div>
         </div>
         <div class="form-actions">
@@ -1728,6 +1804,7 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
+  <script src="taco-db.js"></script>
   <script src="data.js"></script>
   <script src="api.js"></script>
   <script src="parser.js"></script>

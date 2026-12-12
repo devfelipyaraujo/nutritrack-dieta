@@ -309,11 +309,127 @@
     return ratio >= 0.72 ? ratio * 0.85 : 0;
   }
 
+  function detectRequestedPreparation(qTokens) {
+    const set = new Set(qTokens);
+    if (set.has('cru') || set.has('crua') || set.has('crus') || set.has('cruas')) return 'cru';
+    if (set.has('cozido') || set.has('cozida')) return 'cozido';
+    if (set.has('grelhado') || set.has('grelhada')) return 'grelhado';
+    if (set.has('assado') || set.has('assada')) return 'assado';
+    if (set.has('frito') || set.has('frita')) return 'frito';
+    if (set.has('refogado') || set.has('refogada')) return 'refogado';
+    if (set.has('torrado') || set.has('torrada')) return 'torrado';
+    return null;
+  }
+
+  /**
+   * Motor de pesquisa inteligente para o catálogo unificado (597 TACO + Manuais + API):
+   * - Aceita variações de escrita, ordem invertida ("peito de frango grelhado" vs "Frango, peito, grelhado") e erros leves.
+   * - Separa alimentos crus de alimentos preparados (nunca mistura cru com preparo pronto!).
+   * - Suporta filtro por preparo/fonte: 'all' | 'prepared' | 'raw' | 'packaged' | 'manual'.
+   */
+  function searchFoodCatalog(query, foods, options = {}) {
+    const rawQ = String(query || '').trim();
+    const filterMode = options.filter || 'all';
+    const limit = options.limit || 25;
+
+    const passesFilter = (f) => {
+      if (filterMode === 'raw') return f.preparation === 'cru';
+      if (filterMode === 'prepared') return Boolean(f.preparation && f.preparation !== 'cru');
+      if (filterMode === 'packaged') return f.sourceType === 'api_openfoodfacts' || f.sourceType === 'api_usda' || Boolean(f.barcode);
+      if (filterMode === 'manual') return f.sourceType === 'manual';
+      return true;
+    };
+
+    const pool = foods.filter(passesFilter);
+    if (!rawQ) {
+      // Sem consulta: mostra primeiro manuais/API do usuário e principais preparados
+      return pool.slice(0, limit);
+    }
+
+    // Busca exata por código de barras se a consulta for numérica (8-14 dígitos)
+    const digitsOnly = rawQ.replace(/\D/g, '');
+    if (digitsOnly.length >= 8 && digitsOnly.length <= 14 && /^\d+$/.test(rawQ.replace(/\s+/g, ''))) {
+      const bcMatches = pool.filter((f) => f.barcode && String(f.barcode).trim() === digitsOnly);
+      if (bcMatches.length > 0) return bcMatches;
+    }
+
+    const qNorm = normalizeText(rawQ);
+    const qTokens = tokenizeFoodName(rawQ);
+    if (qTokens.length === 0) return pool.slice(0, limit);
+
+    const requestedPrep = detectRequestedPreparation(qTokens);
+    const scored = [];
+
+    for (const food of pool) {
+      const fNorm = normalizeText(food.name);
+      const brandNorm = food.brand ? normalizeText(food.brand) : '';
+      const fTokens = tokenizeFoodName(`${food.name} ${food.brand || ''}`);
+      if (fTokens.length === 0) continue;
+
+      let score = 0;
+      if (fNorm === qNorm) {
+        score = 1.25;
+      } else {
+        let qScoreSum = 0;
+        let matchedCount = 0;
+        for (const qt of qTokens) {
+          let bestTok = 0;
+          for (const ft of fTokens) {
+            const sim = tokenSimilarity(qt, ft);
+            if (sim > bestTok) bestTok = sim;
+          }
+          qScoreSum += bestTok;
+          if (bestTok >= 0.72) matchedCount++;
+        }
+
+        if (matchedCount === 0) continue;
+        // Para consultas com 2+ palavras, exige cobertura razoável
+        if (qTokens.length >= 2 && matchedCount < Math.ceil(qTokens.length * 0.6)) continue;
+
+        const coverage = qScoreSum / qTokens.length;
+        const precision = matchedCount / Math.max(1, fTokens.length);
+        score = (coverage * 0.76) + (precision * 0.24);
+
+        if (fNorm.includes(qNorm) || (brandNorm && brandNorm.includes(qNorm))) {
+          score += 0.14;
+        }
+      }
+
+      // Separação rigorosa entre alimentos crus e preparados:
+      if (requestedPrep) {
+        if (food.preparation === requestedPrep) {
+          score += 0.22;
+        } else if (requestedPrep === 'cru' && food.preparation && food.preparation !== 'cru') {
+          score -= 0.45; // usuário pediu cru -> derruba preparados
+        } else if (requestedPrep !== 'cru' && food.preparation === 'cru') {
+          score -= 0.45; // usuário pediu cozido/grelhado/assado/frito -> derruba crus!
+        }
+      } else {
+        // Sem especificação de preparo: alimentos preparados prontos para consumo sobem acima de crus
+        if (food.preparation && food.preparation !== 'cru') score += 0.08;
+        if (food.preparation === 'cru') score -= 0.12;
+      }
+
+      // Pequena preferência por itens cadastrados/usados pelo próprio usuário em caso de empate
+      if (food.sourceType === 'manual' || food.sourceType === 'api_openfoodfacts') {
+        score += 0.04;
+      }
+
+      if (score >= 0.48) {
+        scored.push({ food, score });
+      }
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    return scored.slice(0, limit).map((s) => s.food);
+  }
+
   function matchFoodInBank(queryName, parsedUnit, foods) {
     const qNorm = normalizeText(queryName);
     const qTokens = tokenizeFoodName(queryName);
     if (qTokens.length === 0) return { food: null, score: 0, unitWarning: false };
 
+    const requestedPrep = detectRequestedPreparation(qTokens);
     let bestFood = null;
     let bestScore = 0;
 
@@ -330,7 +446,6 @@
       const fTokens = tokenizeFoodName(food.name);
       if (fTokens.length === 0) continue;
 
-      // Cobertura dos termos digitados pelo usuário
       let qScoreSum = 0;
       let matchedTokensCount = 0;
       for (const qt of qTokens) {
@@ -343,20 +458,28 @@
         if (bestTok >= 0.7) matchedTokensCount++;
       }
 
+      if (matchedTokensCount === 0) continue;
+      if (qTokens.length >= 2 && matchedTokensCount < Math.ceil(qTokens.length * 0.5)) continue;
+
       const queryCoverage = qScoreSum / qTokens.length;
       const candidatePrecision = matchedTokensCount / fTokens.length;
 
-      // Bônus se a unidade informada bate com a unidade cadastrada
       let unitBonus = 0;
       if (parsedUnit && parsedUnit === food.unit) unitBonus = 0.06;
       else if (parsedUnit && parsedUnit !== food.unit) unitBonus = -0.04;
 
-      // Penalidade forte se menos da metade dos tokens da consulta casou
-      if (matchedTokensCount === 0) continue;
-      if (qTokens.length >= 2 && matchedTokensCount < Math.ceil(qTokens.length * 0.5)) continue;
+      // Não mistura cru com preparado no parser automático
+      let prepAdjust = 0;
+      if (requestedPrep) {
+        if (food.preparation === requestedPrep) prepAdjust = 0.14;
+        else if (requestedPrep !== 'cru' && food.preparation === 'cru') prepAdjust = -0.35;
+        else if (requestedPrep === 'cru' && food.preparation && food.preparation !== 'cru') prepAdjust = -0.35;
+      } else {
+        if (food.preparation && food.preparation !== 'cru') prepAdjust = 0.04;
+        if (food.preparation === 'cru') prepAdjust = -0.08;
+      }
 
-      // Evita falso positivo quando o usuário especifica uma variação importante (ex.: "desfiado" vs "grelhado")
-      const score = (queryCoverage * 0.78) + (candidatePrecision * 0.22) + unitBonus;
+      const score = (queryCoverage * 0.78) + (candidatePrecision * 0.22) + unitBonus + prepAdjust;
 
       if (score > bestScore) {
         bestScore = score;
@@ -494,6 +617,7 @@
   global.NutriParser = {
     classifyCategoryByTime,
     parseMealText,
-    matchFoodInBank
+    matchFoodInBank,
+    searchFoodCatalog
   };
 })(window);

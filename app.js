@@ -11,6 +11,7 @@
     FOOD_CATEGORIES,
     UNITS,
     SOURCE_LABELS,
+    PREPARATION_LABELS,
     Calc,
     Store,
     toISODate,
@@ -43,7 +44,9 @@
     reportDays: '7', // 7 | 14 | 30 | all
 
     // Construtor de refeição
-    activeMealMode: 'text', // text | manual
+    activeMealMode: 'manual', // manual (pesquisa inteligente) | text (colar texto)
+    mealSearchFilter: 'all', // all | prepared | raw | packaged | manual
+    inlineApiResults: [],
     editingMealId: null,
     selectedFood: null,
     draftItems: [],
@@ -134,9 +137,21 @@
   }
 
   function getSourceBadgeClass(sourceType) {
-    if (sourceType === 'reference_taco') return 'badge-taco';
+    if (sourceType === 'taco' || sourceType === 'reference_taco') return 'badge-taco';
     if (sourceType === 'manual') return 'badge-manual';
     return 'badge-source';
+  }
+
+  function renderPrepBadge(prep) {
+    if (!prep) return '';
+    const isRaw = prep === 'cru';
+    const label = PREPARATION_LABELS[prep] || prep;
+    return `<span class="badge ${isRaw ? 'badge-prep-raw' : 'badge-prep-cooked'}">${isRaw ? '🥩 ' : '🍽️ '}${escapeHtml(label)}</span>`;
+  }
+
+  function formatNullableMetric(val, unit = 'g', decimals = 1) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return 'N/D';
+    return `${formatNumber(val, decimals)} ${unit}`;
   }
 
   function getThemeChartColors() {
@@ -556,7 +571,7 @@
     }
     $('parsePreviewAlerts').innerHTML = alerts.join('');
 
-    const sortedFoods = [...Store.state.foods].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    const sortedFoods = [...Store.getAllFoods()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
     const buildFoodOptions = (selectedId) => {
       const placeholder = `<option value="">-- Selecione o alimento no banco --</option>`;
       return placeholder + sortedFoods.map((f) =>
@@ -716,7 +731,7 @@
 
     const parsed = Parser.parseMealText(rawText, {
       defaultDate: $('mealDate').value || UI.activeDate,
-      foods: Store.state.foods
+      foods: Store.getAllFoods()
     });
 
     if (parsed.meals.length === 0 && parsed.waterEntries.length === 0) {
@@ -750,33 +765,122 @@
     renderMealsListContainer($('mealsViewList'), meals, { emptyDate: date });
   }
 
-  function renderFoodSuggestions(query) {
+  function renderFoodSuggestions(query, extraOnlineHtml = '') {
     const box = $('mealFoodSuggestions');
-    const q = normalizeText(query);
-    const all = Store.state.foods;
-    const filtered = q
-      ? all.filter((f) => normalizeText(f.name).includes(q) || normalizeText(f.category).includes(q))
-      : all.slice(0, 12);
+    const rawQ = String(query || '').trim();
+    const all = Store.getAllFoods();
+    const filtered = Parser.searchFoodCatalog(rawQ, all, {
+      filter: UI.mealSearchFilter,
+      limit: 22
+    });
 
-    if (filtered.length === 0) {
-      box.innerHTML = `<div class="suggestion-item"><span class="muted">Nenhum alimento encontrado. Clique em "+ Cadastrar novo alimento" ou use a aba Alimentos → API.</span></div>`;
-      box.classList.remove('hidden');
-      return;
+    const isBarcodeQuery = /^\d{8,14}$/.test(rawQ.replace(/\s+/g, ''));
+    let html = '';
+
+    if (filtered.length > 0) {
+      html += `<div class="suggestion-section-label">Base local offline (${filtered.length}${filtered.length >= 22 ? '+' : ''} resultados)</div>`;
+      html += filtered.map((f) => `
+        <button type="button" class="suggestion-item" data-pick-food="${f.id}">
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong>${escapeHtml(f.name)}</strong>
+              ${renderPrepBadge(f.preparation)}
+            </div>
+            <div class="small muted" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px;">
+              <span class="badge ${getSourceBadgeClass(f.sourceType)}" style="font-size:10.5px;padding:1px 7px;">${escapeHtml(SOURCE_LABELS[f.sourceType] || f.sourceType)}</span>
+              ${f.brand ? `<span>Marca: ${escapeHtml(f.brand)}</span> • ` : ''}
+              <span>${escapeHtml(f.category)}</span> • <span>Ref: ${formatNumber(f.refQty, 1)} ${escapeHtml(f.unit)}</span>
+            </div>
+          </div>
+          <div class="text-right small" style="flex-shrink:0;">
+            <strong>${formatNumber(f.calories, 1)} kcal</strong>
+            <div class="muted">P:${formatNumber(f.protein, 1)}g C:${formatNumber(f.carbs, 1)}g G:${formatNumber(f.fat, 1)}g</div>
+          </div>
+        </button>
+      `).join('');
+    } else if (!extraOnlineHtml) {
+      html += `<div class="suggestion-item"><span class="muted">Nenhum alimento encontrado na base local para "<strong>${escapeHtml(rawQ)}</strong>". Use a busca online ou cadastre manualmente abaixo.</span></div>`;
     }
 
-    box.innerHTML = filtered.slice(0, 20).map((f) => `
-      <button type="button" class="suggestion-item" data-pick-food="${f.id}">
-        <div>
-          <strong>${escapeHtml(f.name)}</strong>
-          <div class="small muted">${escapeHtml(f.category)} • Ref: ${formatNumber(f.refQty, 1)} ${escapeHtml(f.unit)}</div>
+    if (extraOnlineHtml) {
+      html += extraOnlineHtml;
+    }
+
+    if (rawQ.length >= 2) {
+      const hasUsda = Boolean(Store.state.settings?.usdaApiKey);
+      html += `
+        <div class="suggestion-footer-actions">
+          ${isBarcodeQuery
+            ? `<button type="button" class="btn btn-secondary btn-sm btn-full" data-inline-barcode="${escapeHtml(rawQ.replace(/\D/g, ''))}">🏷️ Consultar código de barras ${escapeHtml(rawQ)} (Open Food Facts)</button>`
+            : `<button type="button" class="btn btn-secondary btn-sm btn-full" data-inline-off="${escapeHtml(rawQ)}">🌐 Buscar "${escapeHtml(rawQ)}" em industrializados (Open Food Facts)</button>`
+          }
+          ${!isBarcodeQuery && hasUsda
+            ? `<button type="button" class="btn btn-ghost btn-sm btn-full" data-inline-usda="${escapeHtml(rawQ)}">🇺🇸 Buscar "${escapeHtml(rawQ)}" na USDA FoodData Central</button>`
+            : ''
+          }
+          <button type="button" class="btn btn-ghost btn-sm btn-full" data-inline-manual="${escapeHtml(rawQ)}">➕ Cadastrar "${escapeHtml(rawQ)}" manualmente</button>
         </div>
-        <div class="text-right small">
-          <strong>${formatNumber(f.calories, 1)} kcal</strong>
-          <div class="muted">P:${formatNumber(f.protein, 1)}g C:${formatNumber(f.carbs, 1)}g G:${formatNumber(f.fat, 1)}g</div>
-        </div>
-      </button>
-    `).join('');
+      `;
+    }
+
+    box.innerHTML = html;
     box.classList.remove('hidden');
+  }
+
+  async function runInlineOnlineSearch(provider, query) {
+    const q = String(query || '').trim();
+    if (!q) return;
+
+    renderFoodSuggestions(q, `<div class="suggestion-section-label">⏳ Consultando ${provider === 'usda' ? 'USDA FoodData' : 'Open Food Facts'}...</div>`);
+
+    try {
+      let items = [];
+      let fromCache = false;
+      if (provider === 'barcode') {
+        const res = await API.lookupBarcodeOpenFoodFacts(q);
+        fromCache = res.fromCache;
+        items = res.item ? [res.item] : [];
+      } else if (provider === 'usda') {
+        const res = await API.searchUSDA(q, Store.state.settings.usdaApiKey);
+        fromCache = res.fromCache;
+        items = res.items || [];
+      } else {
+        const res = await API.searchOpenFoodFacts(q);
+        fromCache = res.fromCache;
+        items = res.items || [];
+      }
+
+      UI.inlineApiResults = items;
+      if (items.length === 0) {
+        renderFoodSuggestions(q, `<div class="suggestion-section-label">Nenhum produto encontrado online para "${escapeHtml(q)}"</div>`);
+        return;
+      }
+
+      const cacheTag = fromCache ? ' • ⚡ Cache local' : '';
+      const onlineHtml = `
+        <div class="suggestion-section-label">Resultados Online (${items.length})${cacheTag} — clique para importar e selecionar</div>
+        ${items.slice(0, 10).map((item, idx) => `
+          <button type="button" class="suggestion-item" data-pick-inline-api="${idx}">
+            <div style="min-width:0;">
+              <strong>${escapeHtml(item.name)}</strong>
+              <div class="small muted">
+                <span class="badge badge-source" style="font-size:10.5px;padding:1px 7px;">${escapeHtml(SOURCE_LABELS[item.sourceType] || item.sourceType)}</span>
+                ${item.brand ? ` Marca: ${escapeHtml(item.brand)} •` : ''}
+                ${item.barcode ? ` EAN ${escapeHtml(item.barcode)} •` : ''}
+                Ref: ${item.refQty} ${escapeHtml(item.unit)}
+              </div>
+            </div>
+            <div class="text-right small" style="flex-shrink:0;">
+              <strong>${item.calories !== null ? formatNumber(item.calories, 1) : 'N/D'} kcal</strong>
+              <div class="muted">P:${item.protein !== null ? formatNumber(item.protein, 1) + 'g' : 'N/D'} C:${item.carbs !== null ? formatNumber(item.carbs, 1) + 'g' : 'N/D'} G:${item.fat !== null ? formatNumber(item.fat, 1) + 'g' : 'N/D'}</div>
+            </div>
+          </button>
+        `).join('')}
+      `;
+      renderFoodSuggestions(q, onlineHtml);
+    } catch (err) {
+      renderFoodSuggestions(q, `<div class="suggestion-section-label" style="color:var(--rose);">⚠️ Sem conexão ou erro na API: ${escapeHtml(err.message)}</div>`);
+    }
   }
 
   function selectFoodForMeal(food) {
@@ -785,9 +889,31 @@
     $('mealFoodSearch').value = food.name;
     $('selectedFoodPanel').classList.remove('hidden');
     $('selFoodName').textContent = food.name;
+
+    const prepEl = $('selFoodPrep');
+    if (prepEl) {
+      if (food.preparation) {
+        const isRaw = food.preparation === 'cru';
+        prepEl.textContent = `${isRaw ? '🥩 ' : '🍽️ '}${PREPARATION_LABELS[food.preparation] || food.preparation}`;
+        prepEl.className = `badge ${isRaw ? 'badge-prep-raw' : 'badge-prep-cooked'}`;
+      } else {
+        prepEl.className = 'badge hidden';
+      }
+    }
+
     $('selFoodSource').textContent = SOURCE_LABELS[food.sourceType] || food.sourceType;
     $('selFoodSource').className = `badge ${getSourceBadgeClass(food.sourceType)}`;
-    $('selFoodRefInfo').textContent = `Referência: ${formatNumber(food.refQty, 1)} ${food.unit} = ${formatNumber(food.calories, 1)} kcal | P: ${formatNumber(food.protein, 1)}g | C: ${formatNumber(food.carbs, 1)}g | G: ${formatNumber(food.fat, 1)}g`;
+    const brandInfo = food.brand ? `Marca: ${food.brand} • ` : '';
+    const refParts = [
+      `${brandInfo}Ref.: ${formatNumber(food.refQty, 1)} ${food.unit} = ${formatNumber(food.calories, 1)} kcal`,
+      `P: ${formatNumber(food.protein, 1)}g`,
+      `C: ${formatNumber(food.carbs, 1)}g`,
+      `G: ${formatNumber(food.fat, 1)}g`,
+      `Sat.: ${formatNullableMetric(food.saturatedFat, 'g')}`,
+      `Fibras: ${formatNullableMetric(food.fiber, 'g')}`,
+      `Sódio: ${formatNullableMetric(food.sodium, 'mg', 0)}`
+    ];
+    $('selFoodRefInfo').textContent = refParts.join(' | ');
     $('selFoodUnit').textContent = food.unit;
     $('selFoodQty').value = food.refQty;
     updateSelectedFoodLivePreview();
@@ -809,7 +935,9 @@
     $('prevProt').textContent = `${formatNumber(n.protein, 1)} g`;
     $('prevCarbs').textContent = `${formatNumber(n.carbs, 1)} g`;
     $('prevFat').textContent = `${formatNumber(n.fat, 1)} g`;
-    $('prevFiber').textContent = `${formatNumber(n.fiber, 1)} g`;
+    $('prevSatFat').textContent = formatNullableMetric(n.saturatedFat, 'g', 1);
+    $('prevFiber').textContent = formatNullableMetric(n.fiber, 'g', 1);
+    $('prevSodium').textContent = formatNullableMetric(n.sodium, 'mg', 0);
   }
 
   function addSelectedFoodToDraft() {
@@ -835,8 +963,9 @@
         protein: f.protein,
         carbs: f.carbs,
         fat: f.fat,
-        fiber: f.fiber,
-        sodium: f.sodium
+        saturatedFat: f.saturatedFat ?? null,
+        fiber: f.fiber ?? null,
+        sodium: f.sodium ?? null
       },
       sourceType: f.sourceType,
       quantity: qty,
@@ -972,38 +1101,75 @@
   }
 
   function renderFoodsView() {
-    const all = Store.state.foods;
+    const all = Store.getAllFoods();
     $('foodsCountBadge').textContent = String(all.length);
 
-    const q = normalizeText($('bankSearchInput').value);
-    const cat = $('bankCategoryFilter').value;
+    const tacoMeta = Store.getTacoMeta();
+    const metaLabel = $('tacoDbMetaLabel');
+    if (metaLabel) {
+      metaLabel.innerHTML = `✅ <strong>${tacoMeta.totalFoods || 0} alimentos oficiais TACO (v${escapeHtml(tacoMeta.version || '1.12.0')})</strong> integrados offline + <strong>${Store.state.foods.length}</strong> itens do usuário/API.`;
+    }
+
+    // Garante que o filtro de categorias inclui também as categorias oficiais da TACO
+    const catSelect = $('bankCategoryFilter');
+    const prevCat = catSelect.value;
+    const uniqueCats = Array.from(new Set([...FOOD_CATEGORIES, ...all.map((f) => f.category).filter(Boolean)])).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    if (catSelect.options.length - 1 !== uniqueCats.length) {
+      catSelect.innerHTML = `<option value="">Todas as categorias</option>` + uniqueCats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      catSelect.value = prevCat;
+    }
+
+    const rawQ = $('bankSearchInput').value.trim();
+    const prepFilter = $('bankPrepFilter') ? $('bankPrepFilter').value : '';
+    const cat = catSelect.value;
     const src = $('bankSourceFilter').value;
 
-    const filtered = all.filter((f) => {
-      if (q && !normalizeText(f.name).includes(q) && !normalizeText(f.sourceDetail || '').includes(q)) return false;
+    let filtered = rawQ
+      ? Parser.searchFoodCatalog(rawQ, all, { filter: prepFilter || 'all', limit: 200 })
+      : all.filter((f) => {
+          if (prepFilter === 'raw' && f.preparation !== 'cru') return false;
+          if (prepFilter === 'prepared' && (!f.preparation || f.preparation === 'cru')) return false;
+          return true;
+        });
+
+    filtered = filtered.filter((f) => {
       if (cat && f.category !== cat) return false;
       if (src && f.sourceType !== src) return false;
       return true;
     });
 
     const tbody = $('foodsTableBody');
+    const noteEl = $('foodsShowingNote');
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" class="empty-state">Nenhum alimento encontrado com os filtros atuais.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="10" class="empty-state">Nenhum alimento encontrado com os filtros atuais.</td></tr>`;
+      if (noteEl) noteEl.textContent = '';
       return;
     }
 
-    tbody.innerHTML = filtered.map((f) => `
+    const MAX_ROWS = 80;
+    const visible = filtered.slice(0, MAX_ROWS);
+    if (noteEl) {
+      noteEl.textContent = filtered.length > MAX_ROWS
+        ? `Exibindo os primeiros ${MAX_ROWS} de ${filtered.length} alimentos. Digite no campo de busca acima para localizar instantaneamente.`
+        : `Exibindo ${filtered.length} ${filtered.length === 1 ? 'alimento' : 'alimentos'}.`;
+    }
+
+    tbody.innerHTML = visible.map((f) => `
       <tr>
         <td>
-          <strong>${escapeHtml(f.name)}</strong>
-          <div class="small muted">${escapeHtml(f.category)}${f.sodium !== null && f.sodium !== undefined ? ` • Sódio: ${formatInt(f.sodium)} mg` : ''}</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong>${escapeHtml(f.name)}</strong>
+            ${renderPrepBadge(f.preparation)}
+          </div>
+          <div class="small muted">${escapeHtml(f.category)}${f.brand ? ` • ${escapeHtml(f.brand)}` : ''}${f.barcode ? ` • EAN ${escapeHtml(f.barcode)}` : ''}${f.sodium !== null && f.sodium !== undefined ? ` • Sódio: ${formatInt(f.sodium)} mg` : ''}</div>
         </td>
         <td>${formatNumber(f.refQty, 1)} ${escapeHtml(f.unit)}</td>
         <td><strong>${formatNumber(f.calories, 1)}</strong></td>
         <td>${formatNumber(f.protein, 1)}</td>
         <td>${formatNumber(f.carbs, 1)}</td>
         <td>${formatNumber(f.fat, 1)}</td>
-        <td>${formatNumber(f.fiber, 1)}</td>
+        <td>${f.saturatedFat !== null && f.saturatedFat !== undefined ? formatNumber(f.saturatedFat, 1) : '<span class="muted">N/D</span>'}</td>
+        <td>${f.fiber !== null && f.fiber !== undefined ? formatNumber(f.fiber, 1) : '<span class="muted">N/D</span>'}</td>
         <td>
           <span class="badge ${getSourceBadgeClass(f.sourceType)}" title="${escapeHtml(f.sourceDetail || '')}">
             ${escapeHtml(SOURCE_LABELS[f.sourceType] || f.sourceType)}
@@ -1012,7 +1178,7 @@
         <td class="text-right">
           <button class="icon-btn sm" data-use-food="${f.id}" title="Usar em uma refeição">➕</button>
           <button class="icon-btn sm" data-edit-food="${f.id}" title="Editar alimento">✏️</button>
-          <button class="icon-btn sm danger" data-delete-food="${f.id}" title="Excluir alimento">🗑️</button>
+          <button class="icon-btn sm danger" data-delete-food="${f.id}" title="Excluir/ocultar alimento">🗑️</button>
         </td>
       </tr>
     `).join('');
@@ -1024,6 +1190,9 @@
     $('foodId').value = '';
     $('foodRefQty').value = '100';
     $('foodUnit').value = 'g';
+    $('foodPreparation').value = '';
+    $('foodBrand').value = '';
+    $('foodSatFat').value = '';
     $('foodSourceType').value = 'manual';
     $('foodSourceDetail').value = 'Informado manualmente pelo usuário';
     $('foodBarcode').value = '';
@@ -1035,18 +1204,21 @@
   }
 
   function startEditFood(foodId) {
-    const f = Store.state.foods.find((item) => item.id === foodId);
+    const f = Store.getFoodById(foodId);
     if (!f) return;
     UI.editingFoodId = f.id;
     $('foodId').value = f.id;
     $('foodName').value = f.name;
     $('foodCategory').value = FOOD_CATEGORIES.includes(f.category) ? f.category : FOOD_CATEGORIES[FOOD_CATEGORIES.length - 1];
+    $('foodPreparation').value = f.preparation || '';
+    $('foodBrand').value = f.brand || '';
     $('foodRefQty').value = f.refQty;
     $('foodUnit').value = UNITS.includes(f.unit) ? f.unit : 'g';
-    $('foodCalories').value = f.calories;
-    $('foodProtein').value = f.protein;
-    $('foodCarbs').value = f.carbs;
-    $('foodFat').value = f.fat;
+    $('foodCalories').value = f.calories !== null && f.calories !== undefined ? f.calories : '';
+    $('foodProtein').value = f.protein !== null && f.protein !== undefined ? f.protein : '';
+    $('foodCarbs').value = f.carbs !== null && f.carbs !== undefined ? f.carbs : '';
+    $('foodFat').value = f.fat !== null && f.fat !== undefined ? f.fat : '';
+    $('foodSatFat').value = f.saturatedFat !== null && f.saturatedFat !== undefined ? f.saturatedFat : '';
     $('foodFiber').value = f.fiber !== null && f.fiber !== undefined ? f.fiber : '';
     $('foodSodium').value = f.sodium !== null && f.sodium !== undefined ? f.sodium : '';
     $('foodSourceType').value = f.sourceType || 'manual';
@@ -1066,13 +1238,16 @@
   function loadApiFoodIntoForm(item) {
     resetFoodForm();
     $('foodName').value = item.name || '';
-    $('foodCategory').value = item.category || 'Lanches e Outros';
+    $('foodCategory').value = FOOD_CATEGORIES.includes(item.category) ? item.category : 'Lanches e Outros';
+    $('foodPreparation').value = item.preparation || '';
+    $('foodBrand').value = item.brand || '';
     $('foodRefQty').value = item.refQty || 100;
-    $('foodUnit').value = item.unit || 'g';
+    $('foodUnit').value = UNITS.includes(item.unit) ? item.unit : 'g';
     $('foodCalories').value = item.calories !== null ? item.calories : '';
     $('foodProtein').value = item.protein !== null ? item.protein : '';
     $('foodCarbs').value = item.carbs !== null ? item.carbs : '';
     $('foodFat').value = item.fat !== null ? item.fat : '';
+    $('foodSatFat').value = item.saturatedFat !== null && item.saturatedFat !== undefined ? item.saturatedFat : '';
     $('foodFiber').value = item.fiber !== null ? item.fiber : '';
     $('foodSodium').value = item.sodium !== null ? item.sodium : '';
     $('foodSourceType').value = item.sourceType;
@@ -1083,7 +1258,7 @@
     $('foodFormEyebrow').textContent = `Importado de ${SOURCE_LABELS[item.sourceType]}`;
     $('foodFormTitle').textContent = 'Conferir e Salvar Alimento da API';
     const banner = $('foodApiOriginBanner');
-    banner.innerHTML = `🌐 <strong>Dados carregados de ${escapeHtml(SOURCE_LABELS[item.sourceType])}:</strong> revise os valores abaixo antes de salvar. Campos em branco não foram fornecidos pela API e não foram estimados automaticamente.`;
+    banner.innerHTML = `🌐 <strong>Dados carregados de ${escapeHtml(SOURCE_LABELS[item.sourceType])}:</strong> revise os valores abaixo antes de salvar. Campos em branco não foram fornecidos pela API e permanecem como <code>N/D</code>.`;
     banner.classList.remove('hidden');
 
     switchFoodTab('manual');
@@ -1106,10 +1281,19 @@
 
     try {
       let items = [];
+      let fromCache = false;
       if (provider === 'usda') {
-        items = await API.searchUSDA(query, Store.state.settings.usdaApiKey);
+        const res = await API.searchUSDA(query, Store.state.settings.usdaApiKey);
+        items = res.items || [];
+        fromCache = res.fromCache;
+      } else if (provider === 'openfoodfacts_barcode') {
+        const res = await API.lookupBarcodeOpenFoodFacts(query);
+        items = res.item ? [res.item] : [];
+        fromCache = res.fromCache;
       } else {
-        items = await API.searchOpenFoodFacts(query);
+        const res = await API.searchOpenFoodFacts(query);
+        items = res.items || [];
+        fromCache = res.fromCache;
       }
       UI.lastApiResults = items;
 
@@ -1118,7 +1302,8 @@
         return;
       }
 
-      statusBox.innerHTML = `✅ Encontrados <strong>${items.length}</strong> resultados via <strong>${provider === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts'}</strong> (valores por 100 g). Clique em "Carregar para revisar" para ajustar e salvar no seu banco.`;
+      const cacheBadge = fromCache ? ' (⚡ servido do cache local)' : '';
+      statusBox.innerHTML = `✅ Encontrados <strong>${items.length}</strong> resultados via <strong>${provider === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts'}</strong>${cacheBadge} (valores por 100 g/ml). Clique em "Carregar para revisar" para ajustar e salvar no seu banco.`;
       resultsBox.innerHTML = items.map((item, idx) => `
         <div class="api-result-card">
           <div class="selected-food-header">
@@ -1126,11 +1311,12 @@
             <span class="badge badge-source">${escapeHtml(SOURCE_LABELS[item.sourceType])}</span>
           </div>
           <div class="api-nutri-row">
-            <span><strong>${item.calories !== null ? formatNumber(item.calories, 1) : '—'}</strong> kcal</span>
-            <span>P: <strong>${item.protein !== null ? `${formatNumber(item.protein, 1)}g` : '—'}</strong></span>
-            <span>C: <strong>${item.carbs !== null ? `${formatNumber(item.carbs, 1)}g` : '—'}</strong></span>
-            <span>G: <strong>${item.fat !== null ? `${formatNumber(item.fat, 1)}g` : '—'}</strong></span>
-            <span>F: <strong>${item.fiber !== null ? `${formatNumber(item.fiber, 1)}g` : '—'}</strong></span>
+            <span><strong>${item.calories !== null ? formatNumber(item.calories, 1) : 'N/D'}</strong> kcal</span>
+            <span>P: <strong>${item.protein !== null ? `${formatNumber(item.protein, 1)}g` : 'N/D'}</strong></span>
+            <span>C: <strong>${item.carbs !== null ? `${formatNumber(item.carbs, 1)}g` : 'N/D'}</strong></span>
+            <span>G: <strong>${item.fat !== null ? `${formatNumber(item.fat, 1)}g` : 'N/D'}</strong></span>
+            <span>Sat.: <strong>${item.saturatedFat !== null && item.saturatedFat !== undefined ? `${formatNumber(item.saturatedFat, 1)}g` : 'N/D'}</strong></span>
+            <span>F: <strong>${item.fiber !== null ? `${formatNumber(item.fiber, 1)}g` : 'N/D'}</strong></span>
           </div>
           <div class="small muted">${escapeHtml(item.sourceDetail)}</div>
           <button type="button" class="btn btn-secondary btn-sm" data-import-api-idx="${idx}">📥 Carregar para revisar e salvar</button>
@@ -2492,7 +2678,7 @@
         const iIdx = Number(foodSel.dataset.parseFoodI);
         const item = UI.parsedPreview.meals[mIdx]?.items[iIdx];
         if (item) {
-          const found = Store.state.foods.find((f) => f.id === foodSel.value) || null;
+          const found = Store.getFoodById(foodSel.value) || null;
           item.foodId = found ? found.id : null;
           item.matchedFood = found;
           renderParsedPreview();
@@ -2550,17 +2736,59 @@
       }
     });
 
+    $('mealSearchFilterPills').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-search-filter]');
+      if (!btn) return;
+      UI.mealSearchFilter = btn.dataset.searchFilter;
+      $('mealSearchFilterPills').querySelectorAll('.pill-filter').forEach((p) => p.classList.toggle('active', p === btn));
+      renderFoodSuggestions($('mealFoodSearch').value);
+      $('mealFoodSearch').focus();
+    });
+
     $('mealFoodSearch').addEventListener('focus', (e) => renderFoodSuggestions(e.target.value));
     $('mealFoodSearch').addEventListener('input', (e) => renderFoodSuggestions(e.target.value));
 
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('.search-input-wrap')) {
+      if (!e.target.closest('.search-input-wrap') && !e.target.closest('#mealSearchFilterPills')) {
         $('mealFoodSuggestions').classList.add('hidden');
       }
       const pickBtn = e.target.closest('[data-pick-food]');
       if (pickBtn) {
-        const food = Store.state.foods.find((f) => f.id === pickBtn.dataset.pickFood);
+        const food = Store.getFoodById(pickBtn.dataset.pickFood);
         if (food) selectFoodForMeal(food);
+        return;
+      }
+      const offBtn = e.target.closest('[data-inline-off]');
+      if (offBtn) {
+        runInlineOnlineSearch('openfoodfacts', offBtn.dataset.inlineOff);
+        return;
+      }
+      const bcBtn = e.target.closest('[data-inline-barcode]');
+      if (bcBtn) {
+        runInlineOnlineSearch('barcode', bcBtn.dataset.inlineBarcode);
+        return;
+      }
+      const usdaBtn = e.target.closest('[data-inline-usda]');
+      if (usdaBtn) {
+        runInlineOnlineSearch('usda', usdaBtn.dataset.inlineUsda);
+        return;
+      }
+      const manBtn = e.target.closest('[data-inline-manual]');
+      if (manBtn) {
+        $('mealFoodSuggestions').classList.add('hidden');
+        openQf();
+        $('qfName').value = manBtn.dataset.inlineManual;
+        $('qfCalories').focus();
+        return;
+      }
+      const pickApiBtn = e.target.closest('[data-pick-inline-api]');
+      if (pickApiBtn) {
+        const apiItem = UI.inlineApiResults[Number(pickApiBtn.dataset.pickInlineApi)];
+        if (apiItem) {
+          const saved = Store.addFood(apiItem, { returnExistingOnDuplicate: true });
+          selectFoodForMeal(saved);
+          showToast(`"${saved.name}" importado de ${SOURCE_LABELS[saved.sourceType]} e salvo no banco local!`);
+        }
       }
     });
 
@@ -2639,14 +2867,16 @@
         const created = Store.addFood({
           name: $('qfName').value,
           category: $('qfCategory').value,
+          preparation: $('qfPrep') ? $('qfPrep').value : null,
           refQty: $('qfRefQty').value,
           unit: $('qfUnit').value,
           calories: $('qfCalories').value,
           protein: $('qfProtein').value,
           carbs: $('qfCarbs').value,
           fat: $('qfFat').value,
+          saturatedFat: $('qfSatFat') ? $('qfSatFat').value : null,
           fiber: $('qfFiber').value,
-          sodium: null,
+          sodium: $('qfSodium') ? $('qfSodium').value : null,
           sourceType: 'manual',
           sourceDetail: 'Cadastrado manualmente (cadastro rápido)'
         });
@@ -2679,13 +2909,35 @@
       $('foodName').focus();
     });
     $('bankSearchInput').addEventListener('input', renderFoodsView);
+    if ($('bankPrepFilter')) $('bankPrepFilter').addEventListener('change', renderFoodsView);
     $('bankCategoryFilter').addEventListener('change', renderFoodsView);
     $('bankSourceFilter').addEventListener('change', renderFoodsView);
+
+    if ($('syncTacoBtn')) {
+      $('syncTacoBtn').addEventListener('click', async () => {
+        const btn = $('syncTacoBtn');
+        btn.disabled = true;
+        btn.textContent = '⏳ Atualizando TACO...';
+        try {
+          const { meta, foods } = await API.syncTacoFromRemote((done, total) => {
+            btn.textContent = `⏳ ${done}/${total}...`;
+          });
+          Store.saveTacoOverride(meta, foods);
+          showToast(`Base TACO atualizada (${foods.length} alimentos, v${meta.version})!`);
+          renderFoodsView();
+        } catch (err) {
+          showToast(`Falha ao atualizar TACO: ${err.message}`, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '🔄 Atualizar base TACO';
+        }
+      });
+    }
 
     $('foodsTableBody').addEventListener('click', (e) => {
       const useBtn = e.target.closest('[data-use-food]');
       if (useBtn) {
-        const f = Store.state.foods.find((item) => item.id === useBtn.dataset.useFood);
+        const f = Store.getFoodById(useBtn.dataset.useFood);
         if (f) {
           switchMealMode('manual');
           navigateTo('meals');
@@ -2700,10 +2952,10 @@
       }
       const delBtn = e.target.closest('[data-delete-food]');
       if (delBtn) {
-        const f = Store.state.foods.find((item) => item.id === delBtn.dataset.deleteFood);
-        if (f && confirm(`Excluir "${f.name}" do banco de alimentos? Refeições antigas já registradas serão preservadas.`)) {
+        const f = Store.getFoodById(delBtn.dataset.deleteFood);
+        if (f && confirm(`Excluir/ocultar "${f.name}" do banco de alimentos? Refeições antigas já registradas serão preservadas.`)) {
           Store.deleteFood(f.id);
-          showToast('Alimento excluído.');
+          showToast('Alimento removido da lista.');
           renderFoodsView();
         }
       }
@@ -2714,12 +2966,15 @@
       const payload = {
         name: $('foodName').value,
         category: $('foodCategory').value,
+        preparation: $('foodPreparation') ? $('foodPreparation').value : null,
+        brand: $('foodBrand') ? $('foodBrand').value : null,
         refQty: $('foodRefQty').value,
         unit: $('foodUnit').value,
         calories: $('foodCalories').value,
         protein: $('foodProtein').value,
         carbs: $('foodCarbs').value,
         fat: $('foodFat').value,
+        saturatedFat: $('foodSatFat') ? $('foodSatFat').value : null,
         fiber: $('foodFiber').value,
         sodium: $('foodSodium').value,
         sourceType: $('foodSourceType').value || 'manual',
