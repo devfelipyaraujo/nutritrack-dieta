@@ -680,6 +680,23 @@
       sourceDetail: 'Tabela TACO'
     },
     {
+      id: 'food_pure_batata',
+      name: 'Purê de batata caseiro',
+      category: 'Grãos, Pães e Massas',
+      preparation: 'cozido',
+      refQty: 100,
+      unit: 'g',
+      calories: 88,
+      protein: 1.9,
+      carbs: 14.5,
+      fat: 2.6,
+      saturatedFat: 1.5,
+      fiber: 1.4,
+      sodium: 210,
+      sourceType: 'manual',
+      sourceDetail: 'Receita caseira padrão (batata inglesa, leite e pouca manteiga) — ajuste se sua receita variar'
+    },
+    {
       id: 'food_tapioca',
       name: 'Goma de tapioca hidratada',
       category: 'Grãos, Pães e Massas',
