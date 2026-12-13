@@ -3652,6 +3652,34 @@
     $('sidebarImportJsonInput').addEventListener('change', handleSidebarOrSettingsImport);
 
     // --- VIEW: APLICAÇÃO ---
+    const openAppVideoModal = () => {
+      const modal = $('appVideoModal');
+      const player = $('appGuideVideoPlayer');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      if (player) {
+        player.play().catch(() => {});
+      }
+    };
+    const closeAppVideoModal = () => {
+      const modal = $('appVideoModal');
+      const player = $('appGuideVideoPlayer');
+      if (player) {
+        player.pause();
+      }
+      modal?.classList.add('hidden');
+    };
+    $('openAppGuideVideoBtn')?.addEventListener('click', openAppVideoModal);
+    $('closeAppVideoModalBtn')?.addEventListener('click', closeAppVideoModal);
+    $('appVideoModal')?.addEventListener('click', (e) => {
+      if (e.target === $('appVideoModal')) closeAppVideoModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !$('appVideoModal')?.classList.contains('hidden')) {
+        closeAppVideoModal();
+      }
+    });
+
     $('applicationForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       try {

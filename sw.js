@@ -5,7 +5,7 @@
  *  - Bibliotecas CDN (Chart.js, PDF.js, Mammoth.js, Google Fonts): Stale-While-Revalidate.
  *  - APIs nutricionais (Open Food Facts / USDA): sempre rede direta (sem cache obsoleto).
  */
-const CACHE_NAME = 'nutritrack-pro-v11';
+const CACHE_NAME = 'nutritrack-pro-v12';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -49,11 +49,12 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
 
-  // Nunca intercepta chamadas às APIs de busca de alimentos online nem ao Supabase Auth/DB
+  // Nunca intercepta chamadas às APIs de busca de alimentos online, Supabase nem vídeos MP4 (para preservar Range/206)
   if (
     url.hostname.includes('openfoodfacts.org') ||
     url.hostname.includes('nal.usda.gov') ||
-    url.hostname.includes('supabase.co')
+    url.hostname.includes('supabase.co') ||
+    url.pathname.toLowerCase().endsWith('.mp4')
   ) {
     return;
   }

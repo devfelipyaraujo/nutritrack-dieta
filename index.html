@@ -1157,6 +1157,19 @@
         <!-- 5C. VIEW: APLICAÇÃO (CONTROLE DE DATAS, DOSE E PESO)            -->
         <!-- =============================================================== -->
         <section class="view" id="view-applications">
+          <!-- Banner de Vídeo de Ajuda -->
+          <div class="card app-video-help-banner mb-20">
+            <div class="app-video-help-info">
+              <div class="app-video-help-icon" aria-hidden="true">🎬</div>
+              <div>
+                <span class="eyebrow">Guia Visual de Apoio</span>
+                <h3>Vídeo explicativo de apoio para aplicação</h3>
+                <p class="muted small">Assista ao vídeo demonstrativo para facilitar o entendimento antes de registrar sua aplicação.</p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary" id="openAppGuideVideoBtn">▶️ Reproduzir vídeo</button>
+          </div>
+
           <!-- KPIs Resumo -->
           <div class="kpi-grid-4 mb-20">
             <div class="card kpi-card">
@@ -2006,6 +2019,27 @@
 
       <p class="muted small mt-12" style="text-align:center;">
         🔒 Protegido com criptografia e isolamento individual (RLS). Seus dados locais existentes serão preservados e enviados à sua conta no 1º acesso.
+      </p>
+    </div>
+  </div>
+
+  <!-- MODAL: VÍDEO DE AJUDA DA APLICAÇÃO -->
+  <div class="modal-backdrop hidden" id="appVideoModal" role="dialog" aria-modal="true" aria-labelledby="appVideoModalTitle">
+    <div class="modal-card modal-video-card">
+      <div class="card-header-inline">
+        <div>
+          <span class="eyebrow">Guia Visual</span>
+          <h2 id="appVideoModalTitle">🎬 Vídeo de Apoio — Aplicação</h2>
+        </div>
+        <button class="icon-btn" id="closeAppVideoModalBtn" aria-label="Fechar vídeo">✕</button>
+      </div>
+      <div class="app-video-player-wrap">
+        <video id="appGuideVideoPlayer" controls playsinline preload="metadata" src="media/canetinha-guia.mp4">
+          Seu navegador não suporta a reprodução de vídeo MP4.
+        </video>
+      </div>
+      <p class="muted small mt-12" style="text-align:center;">
+        ℹ️ Conteúdo audiovisual de apoio pessoal. Em caso de dúvidas clínicas, consulte sempre seu médico.
       </p>
     </div>
   </div>
