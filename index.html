@@ -73,6 +73,10 @@
           <span class="nav-icon" aria-hidden="true">📏</span>
           <span>Avaliação Física</span>
         </button>
+        <button class="nav-item" data-view="applications">
+          <span class="nav-icon" aria-hidden="true">💉</span>
+          <span>Aplicação</span>
+        </button>
         <button class="nav-item" data-view="reports">
           <span class="nav-icon" aria-hidden="true">📈</span>
           <span>Relatórios</span>
@@ -1145,6 +1149,131 @@
                 <span class="badge badge-neutral" id="evalTablesCountBadge">0 tabelas</span>
               </div>
               <div id="evalAllTablesContainer" class="stack-col"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- 5C. VIEW: APLICAÇÃO (CONTROLE DE DATAS, DOSE E PESO)            -->
+        <!-- =============================================================== -->
+        <section class="view" id="view-applications">
+          <!-- KPIs Resumo -->
+          <div class="kpi-grid-4 mb-20">
+            <div class="card kpi-card">
+              <span class="kpi-label">Total de Aplicações</span>
+              <strong class="kpi-big" id="appKpiCount">0</strong>
+              <span class="muted small" id="appKpiFirstDate">Nenhum registro ainda</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Última Aplicação</span>
+              <strong class="kpi-big" id="appKpiLastDate">—</strong>
+              <span class="muted small" id="appKpiLastElapsed">Aguardando 1º registro</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Última Dose</span>
+              <strong class="kpi-big" id="appKpiLastDose">—</strong>
+              <span class="muted small" id="appKpiTotalMg">Acumulado: 0 mg</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Peso na Última Aplicação</span>
+              <strong class="kpi-big" id="appKpiLastWeight">—</strong>
+              <span class="muted small" id="appKpiWeightDelta">Variação desde a 1ª: —</span>
+            </div>
+          </div>
+
+          <div class="two-col-layout">
+            <!-- Formulário de Registro / Edição -->
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Novo Registro</span>
+                  <h2 id="appFormTitle">💉 Registrar Aplicação</h2>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelAppEditBtn">Cancelar edição</button>
+              </div>
+
+              <form id="applicationForm">
+                <input type="hidden" id="appEditId" value="" />
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="appDate">Data da aplicação *</label>
+                    <input type="date" id="appDate" class="input" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="appTime">Hora da aplicação *</label>
+                    <input type="time" id="appTime" class="input" required />
+                  </div>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="appDoseMg">Quantidade aplicada (mg) *</label>
+                    <input type="number" id="appDoseMg" class="input" step="any" min="0.01" max="1000" required placeholder="Ex.: 2,5" />
+                  </div>
+                  <div class="form-group">
+                    <label for="appWeightKg">Peso na hora da aplicação (kg)</label>
+                    <input type="number" id="appWeightKg" class="input" step="any" min="20" max="400" placeholder="Ex.: 89,5" />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="appNotes">Observações (opcional)</label>
+                  <input type="text" id="appNotes" class="input" placeholder="Ex.: local da aplicação, anotações pessoais..." />
+                </div>
+
+                <label class="sync-check-row mb-16">
+                  <input type="checkbox" id="appSyncWeight" checked />
+                  <span>Também atualizar o peso desta data na aba <strong>Evolução</strong></span>
+                </label>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary btn-full" id="saveAppBtn">💉 Salvar Aplicação</button>
+                </div>
+              </form>
+
+              <p class="muted small mt-12">
+                ℹ️ Registro pessoal para acompanhamento de datas, quantidades e peso. Este aplicativo não recomenda doses ou ajustes de substâncias — siga sempre orientação médica.
+              </p>
+            </div>
+
+            <!-- Gráfico Peso x Dose -->
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Acompanhamento Visual</span>
+                  <h2>Peso (kg) × Dose (mg) por Aplicação</h2>
+                </div>
+              </div>
+              <div class="chart-box">
+                <canvas id="applicationsChart"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Histórico de Aplicações -->
+          <div class="card mt-20">
+            <div class="card-header-inline">
+              <div>
+                <span class="eyebrow">Registro Cronológico</span>
+                <h2>Histórico de Aplicações</h2>
+              </div>
+              <span class="badge badge-neutral" id="appHistoryCountBadge">0 registros</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Data</th>
+                    <th>Hora</th>
+                    <th>Dose (mg)</th>
+                    <th>Peso na Aplicação</th>
+                    <th>Intervalo</th>
+                    <th>Observações</th>
+                    <th class="text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="applicationsHistoryTbody"></tbody>
+              </table>
             </div>
           </div>
         </section>

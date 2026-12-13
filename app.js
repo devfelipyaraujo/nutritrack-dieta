@@ -72,11 +72,15 @@
     activeAssessmentId: null,
     draftAssessmentTables: [],
 
+    // Aplicações
+    editingApplicationId: null,
+
     // Instâncias Chart.js
     charts: {
       weight: null,
       hydration: null,
       evalSkinfolds: null,
+      applications: null,
       repCalories: null,
       repProtein: null,
       repWeekly: null
@@ -90,6 +94,7 @@
     history: { title: 'Histórico Alimentar', subtitle: 'Consulte refeições e metas por data' },
     evolution: { title: 'Evolução e Hidratação', subtitle: 'Peso corporal, tendências e ingestão de água' },
     assessment: { title: 'Avaliação Física', subtitle: 'Importe PDF/DOCX e acompanhe IMC, composição, circunferências e dobras' },
+    applications: { title: 'Aplicação', subtitle: 'Controle de datas, horários, doses (mg) e peso na hora da aplicação' },
     reports: { title: 'Relatórios e Análises', subtitle: 'Médias, aderência às metas e exportação' },
     settings: { title: 'Perfil Corporal', subtitle: 'Anamnese, rotina de treinos, metas e backup' }
   };
@@ -267,6 +272,7 @@
       case 'history': renderHistoryView(); break;
       case 'evolution': renderEvolution(); break;
       case 'assessment': renderAssessmentView(); break;
+      case 'applications': renderApplicationsView(); break;
       case 'reports': renderReports(); break;
       case 'settings': renderSettingsView(); break;
     }
@@ -2634,6 +2640,264 @@
   }
 
   // =========================================================================
+  // 5C. APLICAÇÃO (DIÁRIO DE DATAS, HORÁRIOS, MG E PESO)
+  // =========================================================================
+
+  function getCurrentTimeHHMM() {
+    const now = new Date();
+    return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function diffDaysBetweenISO(fromIso, toIso) {
+    if (!fromIso || !toIso) return null;
+    const d1 = parseISODate(fromIso);
+    const d2 = parseISODate(toIso);
+    if (!d1 || !d2) return null;
+    return Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24));
+  }
+
+  function resetApplicationForm(keepDefaults = true) {
+    UI.editingApplicationId = null;
+    if ($('appEditId')) $('appEditId').value = '';
+    if ($('appFormTitle')) $('appFormTitle').textContent = '💉 Registrar Aplicação';
+    if ($('saveAppBtn')) $('saveAppBtn').textContent = '💉 Salvar Aplicação';
+    $('cancelAppEditBtn')?.classList.add('hidden');
+    if (keepDefaults) {
+      if ($('appDate')) $('appDate').value = getTodayISO();
+      if ($('appTime')) $('appTime').value = getCurrentTimeHHMM();
+      if ($('appDoseMg')) $('appDoseMg').value = '';
+      const latestW = Store.getLatestWeight();
+      if ($('appWeightKg')) $('appWeightKg').value = latestW && latestW.weight > 0 ? latestW.weight : '';
+      if ($('appNotes')) $('appNotes').value = '';
+      if ($('appSyncWeight')) $('appSyncWeight').checked = true;
+    }
+  }
+
+  function openEditApplication(id) {
+    const item = Store.getApplicationsSorted().find((a) => a.id === id);
+    if (!item) return;
+    UI.editingApplicationId = item.id;
+    $('appEditId').value = item.id;
+    $('appDate').value = item.date || getTodayISO();
+    $('appTime').value = item.time || getCurrentTimeHHMM();
+    $('appDoseMg').value = item.doseMg ?? '';
+    $('appWeightKg').value = item.weightKg ?? '';
+    $('appNotes').value = item.notes || '';
+    $('appFormTitle').textContent = '✏️ Editar Aplicação';
+    $('saveAppBtn').textContent = '💾 Atualizar Aplicação';
+    $('cancelAppEditBtn').classList.remove('hidden');
+    $('appDate').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function renderApplicationsChart(chronoList) {
+    const canvas = $('applicationsChart');
+    if (!canvas || typeof Chart === 'undefined') return;
+    if (UI.charts.applications) {
+      UI.charts.applications.destroy();
+      UI.charts.applications = null;
+    }
+
+    const styles = getComputedStyle(document.documentElement);
+    const textColor = styles.getPropertyValue('--text-secondary').trim() || '#94a3b8';
+    const gridColor = styles.getPropertyValue('--border').trim() || 'rgba(148,163,184,0.15)';
+
+    if (!chronoList || chronoList.length === 0) {
+      UI.charts.applications = new Chart(canvas, {
+        type: 'bar',
+        data: { labels: ['Sem registros'], datasets: [{ label: 'Dose (mg)', data: [0], backgroundColor: 'rgba(148,163,184,0.25)' }] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: textColor }, grid: { display: false } },
+            y: { ticks: { color: textColor }, grid: { color: gridColor }, beginAtZero: true }
+          }
+        }
+      });
+      return;
+    }
+
+    const labels = chronoList.map((a) => `${formatDateBR(a.date).slice(0, 5)} ${a.time || ''}`.trim());
+    const doseData = chronoList.map((a) => Number(a.doseMg) || 0);
+    const weightData = chronoList.map((a) => (a.weightKg !== null && a.weightKg !== undefined ? Number(a.weightKg) : null));
+    const hasWeights = weightData.some((v) => v !== null);
+
+    const datasets = [
+      {
+        type: 'bar',
+        label: 'Dose (mg)',
+        data: doseData,
+        yAxisID: 'yDose',
+        backgroundColor: 'rgba(16, 185, 129, 0.35)',
+        borderColor: '#10b981',
+        borderWidth: 1.5,
+        borderRadius: 6,
+        maxBarThickness: 34,
+        order: 2
+      }
+    ];
+
+    if (hasWeights) {
+      datasets.push({
+        type: 'line',
+        label: 'Peso (kg)',
+        data: weightData,
+        yAxisID: 'yWeight',
+        borderColor: '#38bdf8',
+        backgroundColor: 'rgba(56, 189, 248, 0.16)',
+        borderWidth: 2.5,
+        pointRadius: 4,
+        pointHoverRadius: 6,
+        tension: 0.25,
+        spanGaps: true,
+        order: 1
+      });
+    }
+
+    UI.charts.applications = new Chart(canvas, {
+      data: { labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { color: textColor, usePointStyle: true } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                if (ctx.dataset.yAxisID === 'yWeight') {
+                  return ctx.parsed.y !== null ? `Peso: ${formatNumber(ctx.parsed.y, 1)} kg` : 'Peso: não informado';
+                }
+                return `Dose: ${formatNumber(ctx.parsed.y, 2)} mg`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { ticks: { color: textColor }, grid: { display: false } },
+          yDose: {
+            type: 'linear',
+            position: 'left',
+            beginAtZero: true,
+            title: { display: true, text: 'mg', color: textColor },
+            ticks: { color: textColor },
+            grid: { color: gridColor }
+          },
+          ...(hasWeights ? {
+            yWeight: {
+              type: 'linear',
+              position: 'right',
+              title: { display: true, text: 'kg', color: '#38bdf8' },
+              ticks: { color: '#38bdf8' },
+              grid: { drawOnChartArea: false }
+            }
+          } : {})
+        }
+      }
+    });
+  }
+
+  function renderApplicationsView() {
+    if (!UI.editingApplicationId) {
+      if ($('appDate') && !$('appDate').value) $('appDate').value = getTodayISO();
+      if ($('appTime') && !$('appTime').value) $('appTime').value = getCurrentTimeHHMM();
+      if ($('appWeightKg') && !$('appWeightKg').value) {
+        const latestW = Store.getLatestWeight();
+        if (latestW && latestW.weight > 0) $('appWeightKg').value = latestW.weight;
+      }
+    }
+
+    const sortedDesc = Store.getApplicationsSorted();
+    const chrono = Store.getApplicationsChronological();
+
+    // KPIs
+    $('appKpiCount').textContent = formatInt(sortedDesc.length);
+    $('appHistoryCountBadge').textContent = `${sortedDesc.length} ${sortedDesc.length === 1 ? 'registro' : 'registros'}`;
+
+    if (sortedDesc.length === 0) {
+      $('appKpiFirstDate').textContent = 'Nenhum registro ainda';
+      $('appKpiLastDate').textContent = '—';
+      $('appKpiLastElapsed').textContent = 'Aguardando 1º registro';
+      $('appKpiLastDose').textContent = '—';
+      $('appKpiTotalMg').textContent = 'Acumulado: 0 mg';
+      $('appKpiLastWeight').textContent = '—';
+      $('appKpiWeightDelta').textContent = 'Variação desde a 1ª: —';
+    } else {
+      const first = chrono[0];
+      const latest = chrono[chrono.length - 1];
+      const totalMg = chrono.reduce((sum, a) => sum + (Number(a.doseMg) || 0), 0);
+      const elapsedDays = diffDaysBetweenISO(latest.date, getTodayISO());
+
+      $('appKpiFirstDate').textContent = `1ª em ${formatDateBR(first.date)}`;
+      $('appKpiLastDate').textContent = formatDateBR(latest.date);
+      if (elapsedDays === 0) {
+        $('appKpiLastElapsed').textContent = `Hoje às ${latest.time || '—'}`;
+      } else if (elapsedDays === 1) {
+        $('appKpiLastElapsed').textContent = `Ontem às ${latest.time || '—'}`;
+      } else if (elapsedDays > 1) {
+        $('appKpiLastElapsed').textContent = `Há ${elapsedDays} dias (${latest.time || '—'})`;
+      } else {
+        $('appKpiLastElapsed').textContent = `Às ${latest.time || '—'}`;
+      }
+
+      $('appKpiLastDose').textContent = `${formatNumber(latest.doseMg, 2)} mg`;
+      $('appKpiTotalMg').textContent = `Acumulado: ${formatNumber(totalMg, 2)} mg`;
+
+      const withWeights = chrono.filter((a) => a.weightKg !== null && a.weightKg !== undefined);
+      if (withWeights.length > 0) {
+        const latestW = withWeights[withWeights.length - 1].weightKg;
+        const firstW = withWeights[0].weightKg;
+        $('appKpiLastWeight').textContent = `${formatNumber(latestW, 1)} kg`;
+        if (withWeights.length >= 2) {
+          const delta = Number((latestW - firstW).toFixed(2));
+          const sign = delta > 0 ? '+' : '';
+          $('appKpiWeightDelta').textContent = `Desde a 1ª: ${sign}${formatNumber(delta, 1)} kg`;
+        } else {
+          $('appKpiWeightDelta').textContent = '1º registro de peso';
+        }
+      } else {
+        $('appKpiLastWeight').textContent = '—';
+        $('appKpiWeightDelta').textContent = 'Peso não informado';
+      }
+    }
+
+    // Tabela cronológica (mais recente primeiro) com intervalo desde a aplicação anterior
+    const tbody = $('applicationsHistoryTbody');
+    if (sortedDesc.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">Nenhuma aplicação registrada ainda. Preencha o formulário ao lado para começar seu histórico.</td></tr>';
+    } else {
+      // Mapeia intervalo de dias a partir da lista cronológica crescente
+      const intervalById = {};
+      for (let i = 0; i < chrono.length; i++) {
+        if (i === 0) {
+          intervalById[chrono[i].id] = '1ª aplicação';
+        } else {
+          const d = diffDaysBetweenISO(chrono[i - 1].date, chrono[i].date);
+          intervalById[chrono[i].id] = d !== null ? (d === 0 ? 'Mesmo dia' : `+${d} ${d === 1 ? 'dia' : 'dias'}`) : '—';
+        }
+      }
+
+      tbody.innerHTML = sortedDesc.map((a) => `
+        <tr>
+          <td><strong>${formatDateBR(a.date)}</strong></td>
+          <td>${escapeHtml(a.time || '—')}</td>
+          <td><span class="badge badge-accent">${formatNumber(a.doseMg, 2)} mg</span></td>
+          <td>${a.weightKg !== null && a.weightKg !== undefined ? `<strong>${formatNumber(a.weightKg, 1)} kg</strong>` : '<span class="muted">—</span>'}</td>
+          <td class="small muted">${escapeHtml(intervalById[a.id] || '—')}</td>
+          <td class="small muted">${a.notes ? escapeHtml(a.notes) : '—'}</td>
+          <td class="text-right" style="white-space:nowrap;">
+            <button type="button" class="icon-btn" data-edit-app="${a.id}" title="Editar">✏️</button>
+            <button type="button" class="icon-btn" data-del-app="${a.id}" title="Excluir">🗑️</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    renderApplicationsChart(chrono);
+  }
+
+  // =========================================================================
   // INICIALIZAÇÃO DE SELECTS E EVENTOS
   // =========================================================================
 
@@ -3386,6 +3650,52 @@
       reader.readAsText(file);
     };
     $('sidebarImportJsonInput').addEventListener('change', handleSidebarOrSettingsImport);
+
+    // --- VIEW: APLICAÇÃO ---
+    $('applicationForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const editId = $('appEditId').value || null;
+        const syncWeight = Boolean($('appSyncWeight')?.checked);
+        Store.saveApplication({
+          id: editId,
+          date: $('appDate').value,
+          time: $('appTime').value,
+          doseMg: $('appDoseMg').value,
+          weightKg: $('appWeightKg').value,
+          notes: $('appNotes').value
+        }, syncWeight);
+        resetApplicationForm(true);
+        renderApplicationsView();
+        renderSidebarGoals();
+        showToast(editId ? 'Aplicação atualizada com sucesso!' : 'Aplicação registrada com sucesso!');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    $('cancelAppEditBtn')?.addEventListener('click', () => {
+      resetApplicationForm(true);
+    });
+
+    $('applicationsHistoryTbody')?.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-edit-app]');
+      if (editBtn) {
+        openEditApplication(editBtn.dataset.editApp);
+        return;
+      }
+      const delBtn = e.target.closest('[data-del-app]');
+      if (delBtn) {
+        if (!confirm('Deseja excluir este registro de aplicação?')) return;
+        const id = delBtn.dataset.delApp;
+        Store.deleteApplication(id);
+        if (UI.editingApplicationId === id) {
+          resetApplicationForm(true);
+        }
+        renderApplicationsView();
+        showToast('Registro de aplicação excluído.');
+      }
+    });
 
     // --- VIEW: PERFIL CORPORAL & ANAMNESE ---
     $('reopenAnamnesisBtn').addEventListener('click', () => openOnboarding(true));

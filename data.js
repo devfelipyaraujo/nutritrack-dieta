@@ -1224,6 +1224,7 @@
       hydration: {},
       weights: [],
       assessments: [],
+      applications: [],
       settings: {
         theme: 'dark',
         usdaApiKey: '',
@@ -1294,6 +1295,7 @@
         hydration: data.hydration && typeof data.hydration === 'object' ? data.hydration : {},
         weights: Array.isArray(data.weights) ? data.weights : [],
         assessments: Array.isArray(data.assessments) ? data.assessments : [],
+        applications: Array.isArray(data.applications) ? data.applications : [],
         settings: { ...defaults.settings, ...(data.settings || {}) }
       };
     },
@@ -1832,6 +1834,76 @@
       this.save();
     },
 
+    // --- APLICAÇÕES (DIÁRIO PESSOAL DE ADITIVO) ---
+    getApplicationsSorted() {
+      const list = Array.isArray(this.state.applications) ? this.state.applications : [];
+      return [...list].sort((a, b) =>
+        `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`)
+      );
+    },
+
+    getApplicationsChronological() {
+      const list = Array.isArray(this.state.applications) ? this.state.applications : [];
+      return [...list].sort((a, b) =>
+        `${a.date || ''} ${a.time || ''}`.localeCompare(`${b.date || ''} ${b.time || ''}`)
+      );
+    },
+
+    saveApplication({ id, date, time, doseMg, weightKg, notes }, syncWeight = false) {
+      if (!Array.isArray(this.state.applications)) {
+        this.state.applications = [];
+      }
+      if (!date) throw new Error('Selecione a data da aplicação.');
+      const dose = Number(doseMg);
+      if (Number.isNaN(dose) || dose <= 0 || dose > 1000) {
+        throw new Error('Informe uma quantidade válida em mg (maior que zero).');
+      }
+      const hasWeight = weightKg !== '' && weightKg !== null && weightKg !== undefined;
+      const weight = hasWeight ? Number(weightKg) : null;
+      if (hasWeight && (Number.isNaN(weight) || weight <= 20 || weight > 400)) {
+        throw new Error('Informe um peso válido em kg (entre 20 e 400 kg) ou deixe em branco.');
+      }
+
+      const now = new Date();
+      const safeTime = (time || '').trim() || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const record = {
+        id: id || generateId('app'),
+        date,
+        time: safeTime,
+        doseMg: Number(dose.toFixed(2)),
+        weightKg: weight !== null ? Number(weight.toFixed(2)) : null,
+        notes: (notes || '').trim(),
+        updatedAt: new Date().toISOString()
+      };
+
+      const existingIdx = id ? this.state.applications.findIndex((item) => item.id === id) : -1;
+      if (existingIdx !== -1) {
+        record.createdAt = this.state.applications[existingIdx].createdAt || record.updatedAt;
+        this.state.applications[existingIdx] = record;
+      } else {
+        record.createdAt = record.updatedAt;
+        this.state.applications.push(record);
+      }
+
+      if (syncWeight && weight !== null) {
+        this.saveWeight({
+          date,
+          weight,
+          bodyFat: null,
+          notes: `Peso na aplicação (${String(record.doseMg).replace('.', ',')} mg)`
+        });
+      } else {
+        this.save();
+      }
+      return record;
+    },
+
+    deleteApplication(id) {
+      if (!Array.isArray(this.state.applications)) return;
+      this.state.applications = this.state.applications.filter((item) => item.id !== id);
+      this.save();
+    },
+
     // --- BACKUP, IMPORTAÇÃO E EXPORTAÇÃO ---
     exportJSON() {
       return JSON.stringify(
@@ -1914,6 +1986,21 @@
         }
       }
 
+      const sortedApps = this.getApplicationsChronological();
+      if (sortedApps.length > 0) {
+        lines.push('');
+        lines.push(['DATA_APLICACAO', 'HORA', 'DOSE_MG', 'PESO_KG', 'OBSERVACOES'].join(sep));
+        for (const a of sortedApps) {
+          lines.push([
+            a.date,
+            a.time || '',
+            String(a.doseMg).replace('.', ','),
+            a.weightKg !== null && a.weightKg !== undefined ? String(a.weightKg).replace('.', ',') : '',
+            a.notes || ''
+          ].map(esc).join(sep));
+        }
+      }
+
       return '\uFEFF' + lines.join('\r\n');
     },
 
@@ -1922,6 +2009,7 @@
       this.state.hydration = {};
       this.state.weights = [];
       this.state.assessments = [];
+      this.state.applications = [];
       this.save();
     },
 
