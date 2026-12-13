@@ -575,6 +575,22 @@
       sourceDetail: 'Referência média (1 colher de sopa ≈ 30 g)'
     },
     {
+      id: 'food_parmesao_ralado',
+      name: 'Parmesão Ralado',
+      category: 'Ovos e Laticínios',
+      refQty: 100,
+      unit: 'g',
+      calories: 433,
+      protein: 33,
+      carbs: 1,
+      fat: 33,
+      saturatedFat: 22,
+      fiber: 0,
+      sodium: 800,
+      sourceType: 'manual',
+      sourceDetail: 'Rótulo oficial do produto (Porção: 10 g = 1 colher de sopa = 43 kcal)'
+    },
+    {
       id: 'food_whey_concentrado',
       name: 'Whey Protein concentrado (padrão — ajuste pelo rótulo)',
       category: 'Suplementos',

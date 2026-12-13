@@ -284,8 +284,12 @@
       return measures;
     }
 
-    // Requeijão, cream cheese, manteiga, pasta de amendoim, maionese, geleia, mel
-    if (/requeijao|cream cheese|creme de ricota|ricota|cottage/.test(name)) {
+    // Parmesão ralado / queijo ralado (rótulo oficial: 1 colher de sopa = 10 g)
+    if (/parmesao.*ralado|queijo.*ralado/.test(name)) {
+      add('colher de sopa', 'Colher de sopa (rótulo)', 10);
+      add('colher de chá', 'Colher de chá', 4);
+      add('porção', 'Pacote (50 g)', 50);
+    } else if (/requeijao|cream cheese|creme de ricota|ricota|cottage/.test(name)) {
       add('colher de sopa', 'Colher de sopa', 30);
       add('colher de sobremesa', 'Colher de sobremesa', 18);
       add('colher de chá', 'Colher de chá', 10);
