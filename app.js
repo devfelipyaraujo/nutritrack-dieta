@@ -74,7 +74,16 @@
     draftAssessmentTables: [],
 
     // Aplicações
+    activeAppTab: 'records', // records | calc
     editingApplicationId: null,
+    reconState: {
+      vialMg: 60,
+      waterMl: 2,
+      doseVal: 3,
+      unit: 'mg', // mg | mcg
+      cap: 100,   // 30 | 50 | 100
+      freq: 'semana:1'
+    },
 
     // Medicação
     editingMedicationId: null,
@@ -3306,6 +3315,295 @@
     }
 
     renderApplicationsChart(chrono);
+    renderReconstitutionCalculator();
+  }
+
+  // =========================================================================
+  // 5C-2. CALCULADORA DE DILUIÇÃO / RECONSTITUIÇÃO (ESCALA U-100)
+  // =========================================================================
+
+  function loadReconStateFromSettings() {
+    const saved = Store.state?.settings?.reconstitutionCalc;
+    if (saved && typeof saved === 'object') {
+      UI.reconState = {
+        vialMg: Number(saved.vialMg) > 0 ? Number(saved.vialMg) : 60,
+        waterMl: Number(saved.waterMl) > 0 ? Number(saved.waterMl) : 2,
+        doseVal: Number(saved.doseVal) > 0 ? Number(saved.doseVal) : 3,
+        unit: saved.unit === 'mcg' ? 'mcg' : 'mg',
+        cap: [30, 50, 100].includes(Number(saved.cap)) ? Number(saved.cap) : 100,
+        freq: typeof saved.freq === 'string' ? saved.freq : 'semana:1'
+      };
+    }
+  }
+
+  function persistReconState() {
+    Store.updateSettings({ reconstitutionCalc: { ...UI.reconState } });
+  }
+
+  function switchApplicationTab(tab = 'records') {
+    UI.activeAppTab = tab === 'calc' ? 'calc' : 'records';
+    $('appSubTabs')?.querySelectorAll('[data-app-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.appTab === UI.activeAppTab);
+    });
+    $('appTabRecords')?.classList.toggle('hidden', UI.activeAppTab !== 'records');
+    $('appTabCalc')?.classList.toggle('hidden', UI.activeAppTab !== 'calc');
+    if (UI.activeAppTab === 'calc') {
+      renderReconstitutionCalculator();
+    }
+  }
+
+  function calculateReconstitution(st) {
+    const vialMg = Math.max(0.01, Number(st.vialMg) || 0);
+    const waterMl = Math.max(0.01, Number(st.waterMl) || 0);
+    const unit = st.unit === 'mcg' ? 'mcg' : 'mg';
+    const doseVal = Math.max(0.001, Number(st.doseVal) || 0);
+    const cap = [30, 50, 100].includes(Number(st.cap)) ? Number(st.cap) : 100;
+    const freq = st.freq || 'semana:1';
+
+    const doseMg = unit === 'mcg' ? (doseVal / 1000) : doseVal;
+    const doseMcg = doseMg * 1000;
+    const concMgPerMl = vialMg / waterMl;
+    const concMcgPerMl = concMgPerMl * 1000;
+    const mcgPerUnit = concMcgPerMl / 100;
+    const volumeMl = doseMg / concMgPerMl;
+    const units = volumeMl * 100;
+    const dosesPerVial = vialMg / doseMg;
+
+    let durationText = '—';
+    const [freqKind, freqNumStr] = freq.split(':');
+    const freqNum = Math.max(1, Number(freqNumStr) || 1);
+    if (freqKind === 'uso') {
+      durationText = 'Sob demanda';
+    } else if (freqKind === 'semana') {
+      const weeks = dosesPerVial / freqNum;
+      durationText = `${formatNumber(weeks, 1)} ${Math.abs(weeks - 1) < 0.05 ? 'semana' : 'semanas'}`;
+    } else if (freqKind === 'dia') {
+      const days = dosesPerVial / freqNum;
+      if (days < 14) {
+        durationText = `${formatNumber(days, 0)} ${Math.round(days) === 1 ? 'dia' : 'dias'}`;
+      } else {
+        durationText = `${formatNumber(days / 7, 1)} semanas (${Math.round(days)} d)`;
+      }
+    }
+
+    return {
+      vialMg,
+      waterMl,
+      doseVal,
+      unit,
+      doseMg,
+      doseMcg,
+      cap,
+      concMgPerMl,
+      concMcgPerMl,
+      mcgPerUnit,
+      volumeMl,
+      units,
+      dosesPerVial,
+      durationText
+    };
+  }
+
+  function buildReconstitutionSyringeSvg(units, cap) {
+    const barrelX = 96;
+    const barrelW = 350;
+    const barrelY = 34;
+    const barrelH = 44;
+    const zeroX = barrelX + barrelW; // 0 fica próximo à agulha (direita)
+    const isOver = units > cap;
+    const clampedRatio = Math.max(0, Math.min(1, units / cap));
+    const fillW = clampedRatio * barrelW;
+    const fillX = zeroX - fillW;
+    const plungerHeadX = Math.max(barrelX + 2, fillX - 10);
+
+    const stepMinor = cap === 100 ? 2 : 1;
+    const stepMajor = cap === 100 ? 10 : 5;
+
+    let ticksSvg = '';
+    for (let u = 0; u <= cap; u += stepMinor) {
+      const x = zeroX - (u / cap) * barrelW;
+      const isMajor = (u % stepMajor === 0);
+      const isMid = !isMajor && (cap === 100 ? false : (u % 5 === 0));
+      const tickH = isMajor ? 14 : (isMid ? 10 : 7);
+      ticksSvg += `<line x1="${x.toFixed(1)}" y1="${barrelY}" x2="${x.toFixed(1)}" y2="${barrelY + tickH}" stroke="currentColor" stroke-opacity="${isMajor ? '0.85' : '0.35'}" stroke-width="${isMajor ? '1.5' : '1'}" />`;
+      if (isMajor) {
+        ticksSvg += `<text x="${x.toFixed(1)}" y="${barrelY + barrelH + 16}" text-anchor="middle" font-size="10.5" font-weight="600" fill="currentColor" opacity="0.78">${u}</text>`;
+      }
+    }
+
+    const fillColor = isOver ? '#f43f5e' : '#10b981';
+    const markerX = isOver ? barrelX : fillX;
+    const markerLabel = `${formatNumber(units, 1)} un.`;
+
+    return `
+      <svg viewBox="0 0 540 108" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Seringa U-100 marcada em ${escapeHtml(markerLabel)}">
+        <defs>
+          <linearGradient id="reconFillGrad" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="${fillColor}" stop-opacity="0.82"/>
+            <stop offset="100%" stop-color="${isOver ? '#fb7185' : '#34d399'}" stop-opacity="0.58"/>
+          </linearGradient>
+        </defs>
+
+        <!-- Alça e haste do êmbolo (esquerda) -->
+        <rect x="14" y="${barrelY + 6}" width="10" height="${barrelH - 12}" rx="3" fill="currentColor" opacity="0.45" />
+        <rect x="24" y="${barrelY + 17}" width="${Math.max(10, plungerHeadX - 24).toFixed(1)}" height="10" rx="2" fill="currentColor" opacity="0.28" />
+
+        <!-- Flange do corpo da seringa -->
+        <rect x="${barrelX - 7}" y="${barrelY - 10}" width="7" height="${barrelH + 20}" rx="3" fill="currentColor" opacity="0.42" />
+
+        <!-- Corpo graduado (barril) -->
+        <rect x="${barrelX}" y="${barrelY}" width="${barrelW}" height="${barrelH}" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-opacity="0.45" stroke-width="1.6" />
+
+        <!-- Líquido puxado (de 0 na direita até a marca desejada) -->
+        ${fillW > 0 ? `<rect x="${fillX.toFixed(1)}" y="${barrelY + 2}" width="${fillW.toFixed(1)}" height="${barrelH - 4}" fill="url(#reconFillGrad)" />` : ''}
+
+        <!-- Borracha do êmbolo na marca exata -->
+        <rect x="${plungerHeadX.toFixed(1)}" y="${barrelY + 2}" width="10" height="${barrelH - 4}" rx="2" fill="currentColor" opacity="0.72" />
+
+        <!-- Escala graduada -->
+        ${ticksSvg}
+
+        <!-- Bico e agulha (direita) -->
+        <rect x="${zeroX}" y="${barrelY + 12}" width="16" height="${barrelH - 24}" rx="2" fill="currentColor" opacity="0.38" />
+        <rect x="${zeroX + 16}" y="${barrelY + 16}" width="12" height="${barrelH - 32}" rx="1.5" fill="#f59e0b" opacity="0.85" />
+        <line x1="${zeroX + 28}" y1="${barrelY + barrelH / 2}" x2="530" y2="${barrelY + barrelH / 2}" stroke="currentColor" stroke-opacity="0.72" stroke-width="2" stroke-linecap="round" />
+
+        <!-- Marcador superior exato -->
+        <polygon points="${markerX.toFixed(1)},${barrelY - 3} ${(markerX - 5).toFixed(1)},${barrelY - 11} ${(markerX + 5).toFixed(1)},${barrelY - 11}" fill="${fillColor}" />
+        <text x="${Math.max(120, Math.min(430, markerX)).toFixed(1)}" y="${barrelY - 15}" text-anchor="middle" font-size="11.5" font-weight="800" fill="${fillColor}">${escapeHtml(markerLabel)}</text>
+      </svg>
+    `;
+  }
+
+  function renderReconstitutionCalculator() {
+    if (!$('reconVialMg')) return;
+    const st = UI.reconState;
+    const c = calculateReconstitution(st);
+
+    // Sincroniza inputs se não estiverem em foco ativo
+    if (document.activeElement !== $('reconVialMg')) $('reconVialMg').value = st.vialMg;
+    if (document.activeElement !== $('reconWaterMl')) $('reconWaterMl').value = st.waterMl;
+    if (document.activeElement !== $('reconDoseVal')) $('reconDoseVal').value = st.doseVal;
+    if ($('reconFreqSelect')) $('reconFreqSelect').value = st.freq;
+    if ($('reconDoseUnitLabel')) $('reconDoseUnitLabel').textContent = st.unit;
+
+    // Botões de passo da dose
+    if ($('reconDoseDecBtn')) $('reconDoseDecBtn').textContent = st.unit === 'mg' ? '− 0,25' : '− 250';
+    if ($('reconDoseIncBtn')) $('reconDoseIncBtn').textContent = st.unit === 'mg' ? '+ 0,25' : '+ 250';
+
+    // Destaque dos presets ativos
+    $('reconVialPresets')?.querySelectorAll('[data-recon-vial]').forEach((b) => {
+      b.classList.toggle('active', Math.abs(Number(b.dataset.reconVial) - c.vialMg) < 0.001);
+    });
+    $('reconWaterPresets')?.querySelectorAll('[data-recon-water]').forEach((b) => {
+      b.classList.toggle('active', Math.abs(Number(b.dataset.reconWater) - c.waterMl) < 0.001);
+    });
+    $('reconUnitToggle')?.querySelectorAll('[data-recon-unit]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.reconUnit === st.unit);
+    });
+    $('reconCapGroup')?.querySelectorAll('[data-recon-cap]').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.reconCap) === c.cap);
+    });
+
+    // Resultado Principal
+    const isOver = c.units > c.cap;
+    const unitsFormatted = formatNumber(c.units, Number.isInteger(Number(c.units.toFixed(1))) ? 0 : 1);
+    const heroEl = $('reconResultUnits');
+    heroEl.textContent = `${unitsFormatted} ${Math.abs(c.units - 1) < 0.05 ? 'unidade' : 'unidades'}`;
+    heroEl.classList.toggle('over', isOver);
+
+    const doseDisplay = st.unit === 'mcg'
+      ? `${formatInt(c.doseMcg)} mcg (${formatNumber(c.doseMg, 2)} mg)`
+      : `${formatNumber(c.doseMg, 2)} mg`;
+    $('reconResultSummary').textContent = `Para ${doseDisplay} com frasco de ${formatNumber(c.vialMg, 1)} mg diluído em ${formatNumber(c.waterMl, 1)} mL.`;
+
+    $('reconSyringeScaleLabel').textContent = `U-100 · ${c.cap} UNIDADES (${formatNumber(c.cap / 100, 1)} mL)`;
+    $('reconResultMlPill').textContent = `${formatNumber(c.volumeMl, 3)} mL`;
+    $('reconResultDosePill').textContent = st.unit === 'mcg' ? `${formatInt(c.doseMcg)} mcg` : `${formatNumber(c.doseMg, 2)} mg`;
+
+    // Seringa SVG
+    $('reconSyringeSvgWrap').innerHTML = buildReconstitutionSyringeSvg(c.units, c.cap);
+
+    // Avisos inteligentes de capacidade e legibilidade de marcação
+    const warnings = [];
+    if (isOver) {
+      warnings.push({
+        type: 'danger',
+        text: `⚠️ <strong>Excede a seringa de ${c.cap} un.:</strong> o volume calculado (${unitsFormatted} un. / ${formatNumber(c.volumeMl, 2)} mL) não cabe nesta seringa. Selecione uma seringa maior ou revise o volume de diluente.`
+      });
+    } else if (c.cap === 100) {
+      const rounded = Math.round(c.units);
+      if (Math.abs(c.units - rounded) < 0.05 && rounded % 2 === 1) {
+        warnings.push({
+          type: 'warn',
+          text: `ℹ️ <strong>Leitura na seringa de 100 un.:</strong> seringas de 1 mL costumam marcar de 2 em 2 unidades (${rounded} un. cai entre ${rounded - 1} e ${rounded + 1}). Usar seringa de 0,5 mL (50 un.) ou ajustar o volume de diluente facilita a leitura exata.`
+        });
+      }
+    }
+    if (!isOver && c.units < 3) {
+      warnings.push({
+        type: 'warn',
+        text: `ℹ️ <strong>Volume muito pequeno (${unitsFormatted} un.):</strong> volumes abaixo de 3 unidades têm menor precisão visual na seringa. Aumentar o volume de diluente facilita a leitura.`
+      });
+    }
+    $('reconWarningsBox').innerHTML = warnings.map((w) => `
+      <div class="alert-banner ${w.type}" style="margin-bottom:6px;">
+        <div>${w.text}</div>
+      </div>
+    `).join('');
+
+    // Métricas 2x2
+    $('reconMetricConc').textContent = `${formatNumber(c.concMgPerMl, 2)} mg/mL`;
+    $('reconMetricPerUnit').textContent = c.mcgPerUnit >= 1000
+      ? `${formatNumber(c.mcgPerUnit / 1000, 2)} mg`
+      : `${formatNumber(c.mcgPerUnit, 1)} mcg`;
+    $('reconMetricDoses').textContent = `${formatNumber(c.dosesPerVial, 1)} doses`;
+    $('reconMetricDuration').textContent = c.durationText;
+
+    // Box de Fórmulas ao Vivo
+    $('reconFormulaBox').innerHTML = `
+      <div class="recon-formula-row">
+        <span><strong>1. Concentração</strong> (frasco ÷ diluente)</span>
+        <code>${formatNumber(c.vialMg, 1)} mg ÷ ${formatNumber(c.waterMl, 1)} mL = ${formatNumber(c.concMgPerMl, 2)} mg/mL</code>
+      </div>
+      <div class="recon-formula-row">
+        <span><strong>2. Volume a puxar</strong> (dose ÷ concentração)</span>
+        <code>${formatNumber(c.doseMg, 3)} mg ÷ ${formatNumber(c.concMgPerMl, 2)} mg/mL = ${formatNumber(c.volumeMl, 3)} mL</code>
+      </div>
+      <div class="recon-formula-row">
+        <span><strong>3. Unidades U-100</strong> (volume × 100)</span>
+        <code>${formatNumber(c.volumeMl, 3)} mL × 100 = ${formatNumber(c.units, 1)} un.</code>
+      </div>
+    `;
+
+    // Tabela de referência (de 5 em 5 unidades até a capacidade da seringa)
+    const rows = [];
+    const step = 5;
+    let closestU = step;
+    let bestDiff = Infinity;
+    for (let u = step; u <= c.cap; u += step) {
+      const diff = Math.abs(u - c.units);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        closestU = u;
+      }
+    }
+    for (let u = step; u <= c.cap; u += step) {
+      const ml = u / 100;
+      const mg = ml * c.concMgPerMl;
+      const isHit = Math.abs(u - c.units) < 0.25 || (u === closestU && bestDiff <= 2.5);
+      const eqLabel = st.unit === 'mcg'
+        ? `${formatInt(mg * 1000)} mcg (${formatNumber(mg, 2)} mg)`
+        : `${formatNumber(mg, 2)} mg`;
+      rows.push(`
+        <tr class="${isHit ? 'recon-table-active-row' : ''}">
+          <td><strong>${u} un.</strong>${Math.abs(u - c.units) < 0.25 ? ' ← alvo' : ''}</td>
+          <td>${formatNumber(ml, 2)} mL</td>
+          <td>${eqLabel}</td>
+        </tr>
+      `);
+    }
+    $('reconRefTableBody').innerHTML = rows.join('');
   }
 
   // =========================================================================
@@ -4703,6 +5001,96 @@
     $('voiceStopBtn')?.addEventListener('click', () => stopVoiceRecording(true));
 
     // --- VIEW: APLICAÇÃO ---
+    $('appSubTabs')?.addEventListener('click', (e) => {
+      const tabBtn = e.target.closest('[data-app-tab]');
+      if (!tabBtn) return;
+      switchApplicationTab(tabBtn.dataset.appTab);
+    });
+
+    // Eventos da Calculadora de Diluição (U-100)
+    const updateReconAndSave = (patch) => {
+      UI.reconState = { ...UI.reconState, ...patch };
+      persistReconState();
+      renderReconstitutionCalculator();
+    };
+
+    $('reconVialPresets')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-recon-vial]');
+      if (btn) updateReconAndSave({ vialMg: Number(btn.dataset.reconVial) });
+    });
+    $('reconVialMg')?.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      if (v > 0) updateReconAndSave({ vialMg: v });
+    });
+
+    $('reconWaterPresets')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-recon-water]');
+      if (btn) updateReconAndSave({ waterMl: Number(btn.dataset.reconWater) });
+    });
+    $('reconWaterMl')?.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      if (v > 0) updateReconAndSave({ waterMl: v });
+    });
+    $('reconWaterDecBtn')?.addEventListener('click', () => {
+      const next = Math.max(0.5, Number((Number(UI.reconState.waterMl) - 0.5).toFixed(2)));
+      updateReconAndSave({ waterMl: next });
+    });
+    $('reconWaterIncBtn')?.addEventListener('click', () => {
+      const next = Number((Number(UI.reconState.waterMl) + 0.5).toFixed(2));
+      updateReconAndSave({ waterMl: next });
+    });
+
+    $('reconUnitToggle')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-recon-unit]');
+      if (!btn) return;
+      const newUnit = btn.dataset.reconUnit;
+      if (newUnit === UI.reconState.unit) return;
+      const curVal = Number(UI.reconState.doseVal) || 0;
+      const converted = newUnit === 'mcg'
+        ? Number((curVal * 1000).toFixed(2))
+        : Number((curVal / 1000).toFixed(4));
+      updateReconAndSave({ unit: newUnit, doseVal: converted });
+    });
+    $('reconDoseVal')?.addEventListener('input', (e) => {
+      const v = Number(e.target.value);
+      if (v > 0) updateReconAndSave({ doseVal: v });
+    });
+    $('reconDoseDecBtn')?.addEventListener('click', () => {
+      const step = UI.reconState.unit === 'mg' ? 0.25 : 250;
+      const minVal = UI.reconState.unit === 'mg' ? 0.25 : 50;
+      const next = Math.max(minVal, Number((Number(UI.reconState.doseVal) - step).toFixed(3)));
+      updateReconAndSave({ doseVal: next });
+    });
+    $('reconDoseIncBtn')?.addEventListener('click', () => {
+      const step = UI.reconState.unit === 'mg' ? 0.25 : 250;
+      const next = Number((Number(UI.reconState.doseVal) + step).toFixed(3));
+      updateReconAndSave({ doseVal: next });
+    });
+
+    $('reconCapGroup')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-recon-cap]');
+      if (btn) updateReconAndSave({ cap: Number(btn.dataset.reconCap) });
+    });
+
+    $('reconFreqSelect')?.addEventListener('change', (e) => {
+      updateReconAndSave({ freq: e.target.value });
+    });
+
+    $('reconResetBtn')?.addEventListener('click', () => {
+      updateReconAndSave({ vialMg: 60, waterMl: 2, doseVal: 3, unit: 'mg', cap: 100, freq: 'semana:1' });
+      showToast('Valores da calculadora restaurados para o padrão.');
+    });
+
+    $('reconApplyToFormBtn')?.addEventListener('click', () => {
+      const c = calculateReconstitution(UI.reconState);
+      switchApplicationTab('records');
+      if ($('appDoseMg')) $('appDoseMg').value = Number(c.doseMg.toFixed(3));
+      if ($('appNotes')) {
+        $('appNotes').value = `${formatNumber(c.units, 1)} un. (${formatNumber(c.volumeMl, 2)} mL) • Frasco ${formatNumber(c.vialMg, 1)} mg em ${formatNumber(c.waterMl, 1)} mL`;
+      }
+      $('appDoseMg')?.focus();
+      showToast(`Dose de ${formatNumber(c.doseMg, 2)} mg (${formatNumber(c.units, 1)} un.) preenchida no formulário!`);
+    });
     const openAppVideoModal = () => {
       const modal = $('appVideoModal');
       const player = $('appGuideVideoPlayer');
@@ -5409,6 +5797,7 @@
 
   function bootstrap() {
     Store.init();
+    loadReconStateFromSettings();
     populateStaticSelects();
     applyTheme(Store.state.settings.theme || 'dark');
 

@@ -1388,7 +1388,7 @@
         <!-- =============================================================== -->
         <section class="view" id="view-applications">
           <!-- Banner de Vídeo de Ajuda -->
-          <div class="card app-video-help-banner mb-20">
+          <div class="card app-video-help-banner mb-16">
             <div class="app-video-help-info">
               <div class="app-video-help-icon" aria-hidden="true">🎬</div>
               <div>
@@ -1400,6 +1400,14 @@
             <button type="button" class="btn btn-primary" id="openAppGuideVideoBtn">▶️ Reproduzir vídeo</button>
           </div>
 
+          <!-- Sub-abas de Aplicação: Registros vs Calculadora de Diluição -->
+          <div class="tabs-bar mb-20" id="appSubTabs">
+            <button type="button" class="tab-btn active" data-app-tab="records">💉 Registros &amp; Histórico</button>
+            <button type="button" class="tab-btn" data-app-tab="calc">🧮 Calculadora de Diluição (U-100)</button>
+          </div>
+
+          <!-- SUB-ABA 1: REGISTROS & HISTÓRICO -->
+          <div id="appTabRecords">
           <!-- KPIs Resumo -->
           <div class="kpi-grid-4 mb-20">
             <div class="card kpi-card">
@@ -1517,6 +1525,210 @@
                 </thead>
                 <tbody id="applicationsHistoryTbody"></tbody>
               </table>
+            </div>
+          </div>
+          </div><!-- /#appTabRecords -->
+
+          <!-- SUB-ABA 2: CALCULADORA DE RECONSTITUIÇÃO / DILUIÇÃO (U-100) -->
+          <div id="appTabCalc" class="hidden">
+            <div class="two-col-layout recon-layout">
+              <!-- Coluna Esquerda: Configurações do Frasco, Diluente, Dose, Seringa e Frequência -->
+              <div class="stack-col">
+                <div class="card">
+                  <div class="card-header-inline">
+                    <div>
+                      <span class="eyebrow">Conversão Matemática (Escala U-100)</span>
+                      <h2>🧮 Calculadora de Diluição &amp; Seringa</h2>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-xs" id="reconResetBtn" title="Voltar valores padrão">↺ Padrão</button>
+                  </div>
+
+                  <!-- 1. Quantidade no frasco (mg) -->
+                  <div class="recon-step">
+                    <div class="recon-step-head">
+                      <span class="recon-step-num">1</span>
+                      <label for="reconVialMg"><strong>Quantidade total no frasco (mg)</strong></label>
+                    </div>
+                    <div class="recon-chips-row mb-8" id="reconVialPresets">
+                      <button type="button" class="btn-chip" data-recon-vial="5">5 mg</button>
+                      <button type="button" class="btn-chip" data-recon-vial="10">10 mg</button>
+                      <button type="button" class="btn-chip" data-recon-vial="15">15 mg</button>
+                      <button type="button" class="btn-chip" data-recon-vial="30">30 mg</button>
+                      <button type="button" class="btn-chip" data-recon-vial="40">40 mg</button>
+                      <button type="button" class="btn-chip" data-recon-vial="60">60 mg</button>
+                    </div>
+                    <div class="recon-input-unit">
+                      <input type="number" id="reconVialMg" class="input" min="0.1" step="any" value="60" />
+                      <span class="recon-unit-tag">mg</span>
+                    </div>
+                  </div>
+
+                  <!-- 2. Volume do diluente / água bacteriostática (mL) -->
+                  <div class="recon-step">
+                    <div class="recon-step-head">
+                      <span class="recon-step-num">2</span>
+                      <label for="reconWaterMl"><strong>Volume de diluente / água estéril (mL)</strong></label>
+                    </div>
+                    <div class="recon-chips-row mb-8" id="reconWaterPresets">
+                      <button type="button" class="btn-chip" data-recon-water="1">1 mL</button>
+                      <button type="button" class="btn-chip" data-recon-water="1.5">1,5 mL</button>
+                      <button type="button" class="btn-chip" data-recon-water="2">2 mL</button>
+                      <button type="button" class="btn-chip" data-recon-water="3">3 mL</button>
+                      <button type="button" class="btn-chip" data-recon-water="5">5 mL</button>
+                    </div>
+                    <div class="recon-stepper-row">
+                      <button type="button" class="btn btn-secondary btn-sm" id="reconWaterDecBtn" aria-label="Diminuir 0,5 mL">− 0,5</button>
+                      <div class="recon-input-unit flex-1">
+                        <input type="number" id="reconWaterMl" class="input" min="0.1" step="0.1" value="2" />
+                        <span class="recon-unit-tag">mL</span>
+                      </div>
+                      <button type="button" class="btn btn-secondary btn-sm" id="reconWaterIncBtn" aria-label="Aumentar 0,5 mL">+ 0,5</button>
+                    </div>
+                  </div>
+
+                  <!-- 3. Dose por aplicação (mg ou mcg) -->
+                  <div class="recon-step">
+                    <div class="recon-step-head">
+                      <span class="recon-step-num">3</span>
+                      <label for="reconDoseVal"><strong>Dose desejada por aplicação</strong></label>
+                      <div class="segmented-control recon-unit-seg" id="reconUnitToggle" style="margin-left:auto;">
+                        <button type="button" class="seg-btn active" data-recon-unit="mg">mg</button>
+                        <button type="button" class="seg-btn" data-recon-unit="mcg">mcg</button>
+                      </div>
+                    </div>
+                    <div class="recon-stepper-row">
+                      <button type="button" class="btn btn-secondary btn-sm" id="reconDoseDecBtn" aria-label="Diminuir dose">− 0,25</button>
+                      <div class="recon-input-unit flex-1">
+                        <input type="number" id="reconDoseVal" class="input" min="0.01" step="any" value="3" />
+                        <span class="recon-unit-tag" id="reconDoseUnitLabel">mg</span>
+                      </div>
+                      <button type="button" class="btn btn-secondary btn-sm" id="reconDoseIncBtn" aria-label="Aumentar dose">+ 0,25</button>
+                    </div>
+                  </div>
+
+                  <!-- 4. Capacidade da seringa U-100 -->
+                  <div class="recon-step">
+                    <div class="recon-step-head">
+                      <span class="recon-step-num">4</span>
+                      <strong>Seringa de insulina (escala U-100)</strong>
+                    </div>
+                    <div class="recon-syringe-grid" id="reconCapGroup">
+                      <button type="button" class="recon-cap-btn" data-recon-cap="30">
+                        <strong>0,3 mL</strong>
+                        <small>30 unidades</small>
+                      </button>
+                      <button type="button" class="recon-cap-btn" data-recon-cap="50">
+                        <strong>0,5 mL</strong>
+                        <small>50 unidades</small>
+                      </button>
+                      <button type="button" class="recon-cap-btn active" data-recon-cap="100">
+                        <strong>1,0 mL</strong>
+                        <small>100 unidades</small>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- 5. Frequência (rendimento estimado do frasco) -->
+                  <div class="recon-step" style="margin-bottom:0;">
+                    <div class="recon-step-head">
+                      <span class="recon-step-num">5</span>
+                      <label for="reconFreqSelect"><strong>Frequência de uso (rendimento do frasco)</strong></label>
+                    </div>
+                    <select id="reconFreqSelect" class="input">
+                      <option value="semana:1" selected>1× por semana</option>
+                      <option value="semana:2">2× por semana</option>
+                      <option value="semana:3">3× por semana</option>
+                      <option value="semana:5">5× por semana</option>
+                      <option value="dia:1">1× ao dia</option>
+                      <option value="dia:2">2× ao dia</option>
+                      <option value="dia:3">3× ao dia</option>
+                      <option value="uso:1">Sob demanda / eventual</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Como o cálculo é feito (fórmula passo a passo ao vivo) -->
+                <div class="card">
+                  <span class="eyebrow">Transparência Matemática</span>
+                  <h3 class="mb-8">Como o cálculo é feito</h3>
+                  <div id="reconFormulaBox" class="recon-formula-box"></div>
+                  <p class="muted small mt-12">
+                    ℹ️ Ferramenta estritamente matemática de conversão de concentração e volume na escala U-100 (100 UI = 1 mL). Este aplicativo não prescreve, recomenda ou ajusta doses — confira sempre o cálculo e siga orientação médica.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Coluna Direita: Resultado Visual + Seringa SVG + Métricas + Tabela -->
+              <div class="stack-col">
+                <div class="card recon-result-card">
+                  <div class="recon-hero-top">
+                    <span class="eyebrow">Volume na Seringa (U-100)</span>
+                    <div class="recon-hero-units" id="reconResultUnits">10 unidades</div>
+                    <p class="muted small" id="reconResultSummary">Para 3 mg com frasco de 60 mg diluído em 2 mL.</p>
+                  </div>
+
+                  <!-- Seringa Horizontal Interativa (SVG) -->
+                  <div class="recon-syringe-stage">
+                    <div id="reconSyringeSvgWrap" class="recon-syringe-svg-wrap" aria-label="Visualização da seringa graduada"></div>
+                    <div class="recon-syringe-meta">
+                      <span class="small muted" id="reconSyringeScaleLabel">U-100 · 100 UNIDADES</span>
+                      <div class="btn-inline-wrap">
+                        <span class="badge badge-accent" id="reconResultMlPill">0,10 mL</span>
+                        <span class="badge badge-neutral" id="reconResultDosePill">3 mg</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Avisos de Precisão / Capacidade -->
+                  <div id="reconWarningsBox" class="mt-12"></div>
+
+                  <!-- Grid 2x2 de Métricas -->
+                  <div class="recon-metrics-grid mt-16">
+                    <div class="recon-metric-box">
+                      <span class="small muted">Concentração</span>
+                      <strong id="reconMetricConc">30 mg/mL</strong>
+                    </div>
+                    <div class="recon-metric-box">
+                      <span class="small muted">1 unidade (UI) =</span>
+                      <strong id="reconMetricPerUnit">300 mcg</strong>
+                    </div>
+                    <div class="recon-metric-box">
+                      <span class="small muted">Doses por frasco</span>
+                      <strong id="reconMetricDoses">20 doses</strong>
+                    </div>
+                    <div class="recon-metric-box">
+                      <span class="small muted">Frasco dura</span>
+                      <strong id="reconMetricDuration">20 semanas</strong>
+                    </div>
+                  </div>
+
+                  <div class="form-actions mt-16">
+                    <button type="button" class="btn btn-primary btn-full" id="reconApplyToFormBtn">⬇️ Usar esta dose no registro de aplicação</button>
+                  </div>
+                </div>
+
+                <!-- Tabela Expansível Unidades -> mL -> Dose -->
+                <div class="card">
+                  <details id="reconRefTableDetails">
+                    <summary class="recon-table-summary">
+                      <span>📊 Tabela rápida: Unidades (UI) → mL → Dose</span>
+                      <span class="small muted">clique para abrir</span>
+                    </summary>
+                    <div class="table-wrap mt-12" style="max-height:300px;overflow-y:auto;">
+                      <table class="data-table compact-table">
+                        <thead>
+                          <tr>
+                            <th>Unidades (UI)</th>
+                            <th>Volume (mL)</th>
+                            <th>Dose Equivalente</th>
+                          </tr>
+                        </thead>
+                        <tbody id="reconRefTableBody"></tbody>
+                      </table>
+                    </div>
+                  </details>
+                </div>
+              </div>
             </div>
           </div>
         </section>

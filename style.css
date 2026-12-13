@@ -2473,6 +2473,224 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   }
 }
 
+/* ==========================================================================
+   CALCULADORA DE DILUIÇÃO / RECONSTITUIÇÃO (U-100) — ABA APLICAÇÃO
+   ========================================================================== */
+
+.recon-step {
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.recon-step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.recon-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.recon-chips-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.recon-chips-row .btn-chip.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.recon-stepper-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.recon-input-unit {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.recon-input-unit .input {
+  padding-right: 46px;
+  font-weight: 700;
+}
+
+.recon-unit-tag {
+  position: absolute;
+  right: 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.recon-syringe-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.recon-cap-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-radius: 10px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+.recon-cap-btn:hover {
+  border-color: var(--accent);
+}
+.recon-cap-btn.active {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.recon-cap-btn strong {
+  font-size: 14px;
+}
+.recon-cap-btn small {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.recon-result-card {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.recon-hero-top {
+  margin-bottom: 14px;
+}
+
+.recon-hero-units {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--accent);
+  margin: 4px 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.recon-hero-units.over {
+  color: var(--rose);
+}
+
+.recon-syringe-stage {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 12px 10px;
+}
+
+.recon-syringe-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.recon-syringe-svg-wrap svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.recon-syringe-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+
+.recon-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.recon-metric-box {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.recon-metric-box strong {
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.recon-formula-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.recon-formula-row {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 9px 11px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.recon-formula-row code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+
+.recon-table-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  user-select: none;
+}
+
+.recon-table-active-row {
+  background: rgba(16, 185, 129, 0.14);
+  font-weight: 700;
+}
+
 @media (max-width: 680px) {
   .workout-toggle-grid,
   .weight-goal-stats {
