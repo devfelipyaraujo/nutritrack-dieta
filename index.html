@@ -21,6 +21,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -99,6 +100,17 @@
           <div class="mini-goal-row">
             <span class="muted">Água</span>
             <strong id="sidebarWaterGoal">—</strong>
+          </div>
+          <div class="sidebar-cloud-box" id="sidebarCloudBox">
+            <div class="sidebar-cloud-status">
+              <span class="cloud-dot" id="sidebarCloudDot"></span>
+              <span class="small" id="sidebarCloudText">Nuvem não conectada</span>
+            </div>
+            <button type="button" class="btn btn-primary btn-xs btn-full" id="sidebarLoginBtn">🔐 Entrar / Sincronizar</button>
+            <div class="sidebar-cloud-logged hidden" id="sidebarCloudLoggedActions">
+              <button type="button" class="btn btn-secondary btn-xs" id="sidebarSyncNowBtn" title="Sincronizar agora com a nuvem">🔄 Sincronizar</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="sidebarLogoutBtn" title="Sair da conta">🚪 Sair</button>
+            </div>
           </div>
           <div class="sidebar-export-actions">
             <button type="button" class="btn btn-primary btn-xs btn-full" id="sidebarExportBtn" title="Exportar todos os seus dados, avaliações, refeições e configurações em JSON">⬇️ Exportar dados</button>
@@ -1413,8 +1425,31 @@
               </form>
             </div>
 
-            <!-- Coluna Direita: Aparência, APIs, Backup e Aviso -->
+            <!-- Coluna Direita: Conta em Nuvem, Aparência, APIs, Backup e Aviso -->
             <div class="stack-col">
+              <!-- Conta e Sincronização em Nuvem -->
+              <div class="card cloud-account-card">
+                <span class="eyebrow">Sincronização Automática</span>
+                <h2 class="mb-8">☁️ Conta &amp; Nuvem (E-mail)</h2>
+                <p class="muted small mb-12" id="settingsCloudDesc">
+                  Vincule seu e-mail para sincronizar automaticamente seu perfil, refeições, água, peso e avaliações físicas entre celular e computador — sem precisar exportar ou importar manualmente.
+                </p>
+
+                <div class="cloud-status-box mb-12" id="settingsCloudStatusBox">
+                  <div>
+                    <strong id="settingsCloudEmail">Não conectado</strong>
+                    <div class="small muted" id="settingsCloudMeta">Dados salvos apenas neste dispositivo</div>
+                  </div>
+                  <span class="badge badge-neutral" id="settingsCloudBadge">Local</span>
+                </div>
+
+                <div class="btn-inline-wrap">
+                  <button type="button" class="btn btn-primary btn-sm" id="settingsCloudLoginBtn">🔐 Entrar / Vincular E-mail</button>
+                  <button type="button" class="btn btn-secondary btn-sm hidden" id="settingsCloudSyncBtn">🔄 Sincronizar Agora</button>
+                  <button type="button" class="btn btn-danger-outline btn-sm hidden" id="settingsCloudLogoutBtn">🚪 Sair / Trocar Conta</button>
+                </div>
+              </div>
+
               <!-- Tema e APIs -->
               <div class="card">
                 <span class="eyebrow">Preferências e Integrações</span>
@@ -1534,8 +1569,16 @@
           <span class="eyebrow">Bem-vindo(a)!</span>
           <h2 id="obMainTitle">Vamos personalizar o seu acompanhamento nutricional</h2>
           <p class="muted">
-            Responda rapidamente esta anamnese corporal para calcularmos com mais precisão o seu metabolismo basal, gasto diário, metas de macronutrientes e a quantidade ideal de água por dia. Tudo fica salvo com privacidade no seu dispositivo.
+            Responda rapidamente esta anamnese corporal para calcularmos com mais precisão o seu metabolismo basal, gasto diário, metas de macronutrientes e a quantidade ideal de água por dia.
           </p>
+        </div>
+
+        <div class="ob-cloud-banner mb-16" id="obCloudBanner">
+          <div>
+            <strong id="obCloudBannerTitle">☁️ Sincronizar entre celular e PC com seu e-mail</strong>
+            <p class="small muted" id="obCloudBannerDesc">Já tem cadastro ou quer salvar seus dados na nuvem? Entre sem senha usando um código enviado para o seu e-mail.</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="obOpenLoginBtn">🔐 Entrar por E-mail</button>
         </div>
 
         <div class="form-grid-2">
@@ -1725,6 +1768,56 @@
     </div>
   </div>
 
+  <!-- MODAL: LOGIN SEM SENHA POR CÓDIGO NO E-MAIL (SUPABASE OTP) -->
+  <div class="modal-backdrop hidden" id="cloudAuthModal" role="dialog" aria-modal="true" aria-labelledby="cloudAuthModalTitle">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="card-header-inline">
+        <div>
+          <span class="eyebrow">Acesso Seguro sem Senha</span>
+          <h2 id="cloudAuthModalTitle">Entrar com E-mail</h2>
+        </div>
+        <button class="icon-btn" id="closeCloudAuthModalBtn" aria-label="Fechar">✕</button>
+      </div>
+
+      <!-- Passo 1: Digitar E-mail -->
+      <form id="cloudEmailStepForm">
+        <p class="muted small mb-16">
+          Digite seu e-mail abaixo. Enviaremos um <strong>código de verificação</strong> (e link de acesso) para vincular sua conta e sincronizar todos os seus dados automaticamente entre celular e computador.
+        </p>
+        <div class="form-group">
+          <label for="cloudEmailInput">Seu e-mail *</label>
+          <input type="email" id="cloudEmailInput" class="input" required placeholder="voce@gmail.com" autocomplete="email" />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-full" id="sendOtpBtn">📧 Enviar código por e-mail</button>
+        </div>
+      </form>
+
+      <!-- Passo 2: Digitar Código OTP -->
+      <form id="cloudOtpStepForm" class="hidden">
+        <div class="info-banner mb-12">
+          📧 Enviamos um e-mail para <strong id="cloudSentEmailLabel"></strong>.<br/>
+          Digite o <strong>código numérico</strong> recebido abaixo <em>ou</em> clique diretamente no link de acesso no seu e-mail.
+        </div>
+        <div class="form-group">
+          <label for="cloudOtpInput">Código de verificação *</label>
+          <input type="text" id="cloudOtpInput" class="input otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="000000" required />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-full" id="verifyOtpBtn">✅ Confirmar e Sincronizar</button>
+        </div>
+        <div class="otp-secondary-links">
+          <button type="button" class="btn-link" id="resendOtpBtn">Reenviar código</button>
+          <button type="button" class="btn-link" id="changeAuthEmailBtn">Trocar e-mail</button>
+        </div>
+      </form>
+
+      <p class="muted small mt-12" style="text-align:center;">
+        🔒 Protegido com criptografia e isolamento individual (RLS). Seus dados locais existentes serão preservados e enviados à sua conta no 1º acesso.
+      </p>
+    </div>
+  </div>
+
   <!-- MODAL: CADASTRO RÁPIDO DE ALIMENTO (A PARTIR DA TELA DE REFEIÇÃO) -->
   <div class="modal-backdrop hidden" id="quickFoodModal" role="dialog" aria-modal="true" aria-labelledby="quickFoodModalTitle">
     <div class="modal-card">
@@ -1814,6 +1907,7 @@
   <script src="api.js"></script>
   <script src="parser.js"></script>
   <script src="assessment.js"></script>
+  <script src="cloud.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

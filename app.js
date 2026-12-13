@@ -29,6 +29,7 @@
   const API = global.NutriAPI;
   const Parser = global.NutriParser;
   const Assessment = global.NutriAssessment;
+  const Cloud = global.NutriCloud;
 
   // =========================================================================
   // ESTADO DA INTERFACE
@@ -3499,6 +3500,236 @@
   }
 
   // =========================================================================
+  // NUVEM & AUTENTICAÇÃO POR CÓDIGO NO E-MAIL (SUPABASE OTP)
+  // =========================================================================
+
+  let authPendingEmail = '';
+
+  function openCloudAuthModal() {
+    authPendingEmail = '';
+    $('cloudEmailStepForm').classList.remove('hidden');
+    $('cloudOtpStepForm').classList.add('hidden');
+    $('cloudEmailInput').value = Store.state?.profile?.email || '';
+    $('cloudOtpInput').value = '';
+    $('cloudAuthModal').classList.remove('hidden');
+    $('cloudEmailInput').focus();
+  }
+
+  function closeCloudAuthModal() {
+    $('cloudAuthModal').classList.add('hidden');
+  }
+
+  function renderCloudStatusUI(snap) {
+    if (!Cloud) return;
+    const state = snap || {
+      user: Cloud.user,
+      status: Cloud.status,
+      lastSyncedAt: Cloud.lastSyncedAt,
+      lastError: Cloud.lastError
+    };
+    const loggedIn = Boolean(state.user);
+    const email = state.user?.email || '';
+
+    const statusLabels = {
+      synced: 'Sincronizado',
+      syncing: 'Sincronizando...',
+      offline: 'Offline (salvo local)',
+      error: 'Erro na nuvem',
+      disconnected: 'Local (não conectado)'
+    };
+
+    // 1. Sidebar footer
+    const dot = $('sidebarCloudDot');
+    const txt = $('sidebarCloudText');
+    const loginBtn = $('sidebarLoginBtn');
+    const loggedBox = $('sidebarCloudLoggedActions');
+    if (dot && txt && loginBtn && loggedBox) {
+      dot.className = `cloud-dot ${state.status}`;
+      if (loggedIn) {
+        txt.textContent = email;
+        txt.title = `${email} — ${statusLabels[state.status] || state.status}`;
+        loginBtn.classList.add('hidden');
+        loggedBox.classList.remove('hidden');
+      } else {
+        txt.textContent = state.status === 'offline' ? 'Modo offline (local)' : 'Nuvem não conectada';
+        txt.title = '';
+        loginBtn.classList.remove('hidden');
+        loggedBox.classList.add('hidden');
+      }
+    }
+
+    // 2. Perfil Corporal card
+    const setEmail = $('settingsCloudEmail');
+    const setMeta = $('settingsCloudMeta');
+    const setBadge = $('settingsCloudBadge');
+    const setLogin = $('settingsCloudLoginBtn');
+    const setSync = $('settingsCloudSyncBtn');
+    const setLogout = $('settingsCloudLogoutBtn');
+    if (setEmail && setMeta && setBadge) {
+      if (loggedIn) {
+        setEmail.textContent = email;
+        const timeStr = state.lastSyncedAt
+          ? new Date(state.lastSyncedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+          : '';
+        setMeta.textContent = state.status === 'synced' && timeStr
+          ? `Sincronização automática ativa • Última às ${timeStr}`
+          : (state.lastError || statusLabels[state.status] || 'Conectado');
+        setBadge.textContent = statusLabels[state.status] || 'Conectado';
+        setBadge.className = `badge ${state.status === 'synced' ? 'badge-accent' : (state.status === 'error' ? 'badge-danger' : 'badge-warn')}`;
+        setLogin?.classList.add('hidden');
+        setSync?.classList.remove('hidden');
+        setLogout?.classList.remove('hidden');
+      } else {
+        setEmail.textContent = 'Não conectado';
+        setMeta.textContent = 'Dados salvos apenas neste dispositivo';
+        setBadge.textContent = 'Local';
+        setBadge.className = 'badge badge-neutral';
+        setLogin?.classList.remove('hidden');
+        setSync?.classList.add('hidden');
+        setLogout?.classList.add('hidden');
+      }
+    }
+
+    // 3. Banner na tela de boas-vindas (Onboarding Step 1)
+    const obTitle = $('obCloudBannerTitle');
+    const obDesc = $('obCloudBannerDesc');
+    const obBtn = $('obOpenLoginBtn');
+    if (obTitle && obDesc && obBtn) {
+      if (loggedIn) {
+        obTitle.textContent = `✅ E-mail vinculado: ${email}`;
+        obDesc.textContent = 'Complete os passos abaixo que seu perfil e suas metas já serão salvos automaticamente na nuvem.';
+        obBtn.classList.add('hidden');
+      } else {
+        obTitle.textContent = '☁️ Sincronizar entre celular e PC com seu e-mail';
+        obDesc.textContent = 'Já tem cadastro ou quer salvar seus dados na nuvem? Entre sem senha usando um código enviado para o seu e-mail.';
+        obBtn.classList.remove('hidden');
+      }
+    }
+
+    if (snap?.eventType === 'remote_applied') {
+      applyTheme(Store.state.settings.theme || 'dark');
+      if (Store.state.onboardingCompleted) {
+        closeOnboarding();
+      }
+      renderActiveView();
+      showToast('Dados sincronizados da sua conta na nuvem!');
+    } else if (snap?.eventType === 'migrated_to_cloud') {
+      showToast('Seus dados locais foram salvos com segurança na sua conta!');
+    }
+  }
+
+  async function handleCloudLogout() {
+    if (!Cloud) return;
+    if (!confirm('Deseja sair desta conta?\n\nSeus dados já estão seguros na nuvem. Ao sair, os dados serão limpos deste navegador para permitir entrar com outra conta.')) {
+      return;
+    }
+    try {
+      await Cloud.signOut(true);
+      showToast('Você saiu da conta. Entre novamente quando quiser recuperar seus dados.');
+      renderActiveView();
+      openOnboarding(false);
+    } catch (err) {
+      showToast(err.message || 'Erro ao sair da conta.', 'error');
+    }
+  }
+
+  function bindCloudEvents() {
+    if (!Cloud) return;
+    Cloud.subscribe((snap) => renderCloudStatusUI(snap));
+
+    $('sidebarLoginBtn')?.addEventListener('click', openCloudAuthModal);
+    $('settingsCloudLoginBtn')?.addEventListener('click', openCloudAuthModal);
+    $('obOpenLoginBtn')?.addEventListener('click', openCloudAuthModal);
+    $('closeCloudAuthModalBtn')?.addEventListener('click', closeCloudAuthModal);
+    $('cloudAuthModal')?.addEventListener('click', (e) => {
+      if (e.target === $('cloudAuthModal')) closeCloudAuthModal();
+    });
+
+    const triggerManualSync = async () => {
+      try {
+        const res = await Cloud.syncWithCloud({ silent: false });
+        if (res.action === 'pulled') {
+          showToast('Dados atualizados a partir da nuvem!');
+        } else if (res.action === 'pushed_initial' || res.action === 'pushed_newer') {
+          showToast('Alterações enviadas para a nuvem!');
+        } else if (res.action === 'offline') {
+          showToast('Você está offline. A sincronização ocorrerá quando a internet voltar.', 'warn');
+        } else {
+          showToast('Tudo já está sincronizado com a nuvem!');
+        }
+      } catch (err) {
+        showToast(err.message || 'Não foi possível sincronizar agora.', 'error');
+      }
+    };
+
+    $('sidebarSyncNowBtn')?.addEventListener('click', triggerManualSync);
+    $('settingsCloudSyncBtn')?.addEventListener('click', triggerManualSync);
+    $('sidebarLogoutBtn')?.addEventListener('click', handleCloudLogout);
+    $('settingsCloudLogoutBtn')?.addEventListener('click', handleCloudLogout);
+
+    $('cloudEmailStepForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = $('cloudEmailInput').value.trim();
+      const btn = $('sendOtpBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Enviando código...';
+      try {
+        const res = await Cloud.sendEmailOtp(email);
+        authPendingEmail = res.email;
+        $('cloudSentEmailLabel').textContent = res.email;
+        $('cloudEmailStepForm').classList.add('hidden');
+        $('cloudOtpStepForm').classList.remove('hidden');
+        $('cloudOtpInput').value = '';
+        $('cloudOtpInput').focus();
+        showToast(`Código enviado para ${res.email}! Verifique sua caixa de entrada (e spam).`);
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '📧 Enviar código por e-mail';
+      }
+    });
+
+    $('cloudOtpStepForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = $('cloudOtpInput').value.trim();
+      const btn = $('verifyOtpBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Validando...';
+      try {
+        await Cloud.verifyEmailOtp(authPendingEmail, code);
+        closeCloudAuthModal();
+        showToast(`Bem-vindo(a)! Conta ${authPendingEmail} conectada e sincronizada.`);
+        if (Store.state.onboardingCompleted) {
+          closeOnboarding();
+        }
+        renderActiveView();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✅ Confirmar e Sincronizar';
+      }
+    });
+
+    $('resendOtpBtn')?.addEventListener('click', async () => {
+      if (!authPendingEmail) return;
+      try {
+        await Cloud.sendEmailOtp(authPendingEmail);
+        showToast(`Novo código enviado para ${authPendingEmail}!`);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    $('changeAuthEmailBtn')?.addEventListener('click', () => {
+      $('cloudOtpStepForm').classList.add('hidden');
+      $('cloudEmailStepForm').classList.remove('hidden');
+      $('cloudEmailInput').focus();
+    });
+  }
+
+  // =========================================================================
   // PWA: SERVICE WORKER (OFFLINE) E BOTÃO DE INSTALAÇÃO
   // =========================================================================
 
@@ -3556,8 +3787,13 @@
     $('weightDate').value = UI.activeDate;
 
     bindEvents();
+    bindCloudEvents();
     renderActiveView();
+    renderCloudStatusUI();
     initPWA();
+    if (Cloud) {
+      Cloud.init(Store);
+    }
 
     // Primeiro acesso / novo dispositivo: abre tela de boas-vindas + anamnese em branco
     if (!Store.state.onboardingCompleted) {

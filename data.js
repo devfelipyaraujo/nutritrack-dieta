@@ -1185,6 +1185,7 @@
   function createBlankProfile() {
     return {
       name: '',
+      email: '',
       sex: '',
       age: null,
       weight: null,
