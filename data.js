@@ -697,8 +697,24 @@
       sourceDetail: 'Receita caseira padrão (batata inglesa, leite e pouca manteiga) — ajuste se sua receita variar'
     },
     {
+      id: 'food_tapioca_sem_manteiga',
+      name: 'Tapioca sem manteiga (pronta na frigideira)',
+      category: 'Grãos, Pães e Massas',
+      refQty: 100,
+      unit: 'g',
+      calories: 288,
+      protein: 0.4,
+      carbs: 71.9,
+      fat: 0.0,
+      saturatedFat: 0.0,
+      fiber: 0.2,
+      sodium: 1,
+      sourceType: 'manual',
+      sourceDetail: 'Referência nutricional (tapioca simples pronta na frigideira, sem manteiga/recheio)'
+    },
+    {
       id: 'food_tapioca',
-      name: 'Goma de tapioca hidratada',
+      name: 'Goma de tapioca hidratada (sem manteiga, pesada crua)',
       category: 'Grãos, Pães e Massas',
       refQty: 100,
       unit: 'g',
@@ -706,10 +722,11 @@
       protein: 0.0,
       carbs: 60.0,
       fat: 0.0,
+      saturatedFat: 0.0,
       fiber: 0.0,
       sodium: 0,
-      sourceType: 'reference_taco',
-      sourceDetail: 'Referência padrão (goma de tapioca pronta)'
+      sourceType: 'manual',
+      sourceDetail: 'Referência padrão de rótulo (goma de tapioca hidratada pronta de pacote, sem manteiga)'
     },
     {
       id: 'food_aveia_flocos',

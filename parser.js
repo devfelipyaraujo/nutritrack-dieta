@@ -289,6 +289,9 @@
       add('colher de sopa', 'Colher de sopa', 30);
       add('colher de sobremesa', 'Colher de sobremesa', 18);
       add('colher de chá', 'Colher de chá', 10);
+    } else if (/tapioca|beiju/.test(name)) {
+      add('colher de sopa', 'Colher de sopa (goma)', 20);
+      add('unidade', 'Unidade média (tapioca)', 70);
     } else if (/maionese|manteiga|margarina|pasta de amendoim|mel|geleia|doce de leite|leite condensado|achocolatado|nescau|toddy/.test(name)) {
       add('colher de sopa', 'Colher de sopa', 15);
       add('colher de chá', 'Colher de chá', 5);
@@ -668,6 +671,14 @@
         if (foodPrep === 'cru') score -= 0.12;
       }
 
+      // Respeita explicitamente "sem <ingrediente>" vs "com <ingrediente>" (ex.: "tapioca sem manteiga" vs "Tapioca, com manteiga")
+      const semMatch = qNorm.match(/\bsem\s+([a-z0-9]+)/);
+      if (semMatch) {
+        const excluded = semMatch[1];
+        if (fNorm.includes(`sem ${excluded}`)) score += 0.25;
+        else if (fNorm.includes(`com ${excluded}`)) score -= 0.45;
+      }
+
       // Pequena preferência por itens cadastrados/usados pelo próprio usuário em caso de empate
       if (food.sourceType === 'manual' || food.sourceType === 'api_openfoodfacts') {
         score += 0.04;
@@ -747,6 +758,14 @@
       }
       if (qTokens.includes('arroz') && !qTokens.includes('integral') && fTokens.includes('branco')) {
         stapleAdjust += 0.04;
+      }
+
+      // Respeita explicitamente "sem <ingrediente>" vs "com <ingrediente>"
+      const semMatch = qNorm.match(/\bsem\s+([a-z0-9]+)/);
+      if (semMatch) {
+        const excluded = semMatch[1];
+        if (fNorm.includes(`sem ${excluded}`)) stapleAdjust += 0.25;
+        else if (fNorm.includes(`com ${excluded}`)) stapleAdjust -= 0.45;
       }
 
       const score = (queryCoverage * 0.78) + (candidatePrecision * 0.22) + unitBonus + prepAdjust + stapleAdjust;
