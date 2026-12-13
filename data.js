@@ -418,6 +418,14 @@
     torrado: 'Torrado'
   };
 
+  const MEDICATION_FREQUENCIES = [
+    { id: 'daily_24h', label: 'Diário — 24 em 24 horas (1× ao dia)', shortLabel: 'Diário (24/24h)', intervalHours: 24 },
+    { id: 'every_12h', label: 'De 12 em 12 horas (2× ao dia)', shortLabel: '12 em 12h', intervalHours: 12 },
+    { id: 'every_8h', label: 'De 8 em 8 horas (3× ao dia)', shortLabel: '8 em 8h', intervalHours: 8 },
+    { id: 'every_6h', label: 'De 6 em 6 horas (4× ao dia)', shortLabel: '6 em 6h', intervalHours: 6 },
+    { id: 'alternate_days', label: 'Um dia sim, um dia não (dias alternados)', shortLabel: 'Dia sim, dia não', intervalHours: 48 }
+  ];
+
   // =========================================================================
   // BANCO UNIVERSAL DE ALIMENTOS BRASILEIROS (REFERÊNCIA TACO / PADRÃO)
   // 100% transparente por fonte e editável pelo usuário.
@@ -1260,6 +1268,8 @@
       assessments: [],
       applications: [],
       workouts: {},
+      medications: [],
+      medicationLogs: {},
       settings: {
         theme: 'dark',
         usdaApiKey: '',
@@ -1332,6 +1342,8 @@
         assessments: Array.isArray(data.assessments) ? data.assessments : [],
         applications: Array.isArray(data.applications) ? data.applications : [],
         workouts: data.workouts && typeof data.workouts === 'object' ? data.workouts : {},
+        medications: Array.isArray(data.medications) ? data.medications : [],
+        medicationLogs: data.medicationLogs && typeof data.medicationLogs === 'object' ? data.medicationLogs : {},
         settings: { ...defaults.settings, ...(data.settings || {}) }
       };
     },
@@ -1940,6 +1952,149 @@
       this.save();
     },
 
+    // --- MEDICAÇÃO (PROJEÇÃO AUTOMÁTICA E CONTROLE DE TOMADAS) ---
+    getMedications() {
+      return Array.isArray(this.state.medications) ? [...this.state.medications] : [];
+    },
+
+    computeMedicationDailyTimes(frequency, startTime) {
+      const safeTime = /^\d{2}:\d{2}$/.test(String(startTime || '')) ? startTime : '08:00';
+      const [h0, m0] = safeTime.split(':').map(Number);
+      const startMins = (h0 * 60) + m0;
+      let stepHours = 24;
+      if (frequency === 'every_12h') stepHours = 12;
+      else if (frequency === 'every_8h') stepHours = 8;
+      else if (frequency === 'every_6h') stepHours = 6;
+
+      if (stepHours >= 24) return [safeTime];
+
+      const times = [];
+      const count = Math.round(24 / stepHours);
+      for (let i = 0; i < count; i++) {
+        const mins = (startMins + i * stepHours * 60) % (24 * 60);
+        const hh = String(Math.floor(mins / 60)).padStart(2, '0');
+        const mm = String(mins % 60).padStart(2, '0');
+        const formatted = `${hh}:${mm}`;
+        if (!times.includes(formatted)) times.push(formatted);
+      }
+      return times.sort();
+    },
+
+    getMedicationLogKey(isoDate, medId, timeStr) {
+      return `${isoDate}|${medId}|${timeStr}`;
+    },
+
+    getMedicationsForDate(isoDate) {
+      const meds = this.getMedications().filter((m) => m.active !== false);
+      const logs = this.state.medicationLogs && typeof this.state.medicationLogs === 'object'
+        ? this.state.medicationLogs
+        : {};
+      const targetDateObj = parseISODate(isoDate);
+      if (!targetDateObj) return [];
+
+      const schedule = [];
+      for (const med of meds) {
+        const startIso = med.startDate || getTodayISO();
+        const startObj = parseISODate(startIso);
+        if (!startObj) continue;
+
+        const diffDays = Math.round((targetDateObj.getTime() - startObj.getTime()) / (1000 * 60 * 60 * 24));
+        if (diffDays < 0) continue;
+        if (med.frequency === 'alternate_days' && (diffDays % 2 !== 0)) continue;
+
+        let times = this.computeMedicationDailyTimes(med.frequency, med.startTime);
+        // No 1º dia de início, só agenda horários >= startTime (evita marcar doses anteriores do dia como atrasadas)
+        if (diffDays === 0) {
+          times = times.filter((t) => t >= (med.startTime || '00:00'));
+          if (times.length === 0) times = [med.startTime || '08:00'];
+        }
+
+        for (const timeStr of times) {
+          const logKey = this.getMedicationLogKey(isoDate, med.id, timeStr);
+          const logEntry = logs[logKey] || null;
+          schedule.push({
+            key: logKey,
+            date: isoDate,
+            time: timeStr,
+            medId: med.id,
+            name: med.name,
+            dosage: med.dosage || '',
+            frequency: med.frequency,
+            notes: med.notes || '',
+            taken: Boolean(logEntry && logEntry.takenAt),
+            takenAt: logEntry?.takenAt || null
+          });
+        }
+      }
+
+      return schedule.sort((a, b) => a.time.localeCompare(b.time) || a.name.localeCompare(b.name));
+    },
+
+    saveMedication({ id, name, dosage, frequency, startDate, startTime, notes, active = true }) {
+      if (!Array.isArray(this.state.medications)) {
+        this.state.medications = [];
+      }
+      const cleanName = String(name || '').trim();
+      if (!cleanName) throw new Error('Informe o nome do medicamento.');
+      const validFreq = MEDICATION_FREQUENCIES.some((f) => f.id === frequency) ? frequency : 'daily_24h';
+      const cleanStart = startDate || getTodayISO();
+      const cleanTime = /^\d{2}:\d{2}$/.test(String(startTime || '')) ? startTime : '08:00';
+
+      const record = {
+        id: id || generateId('med'),
+        name: cleanName,
+        dosage: String(dosage || '').trim(),
+        frequency: validFreq,
+        startDate: cleanStart,
+        startTime: cleanTime,
+        notes: String(notes || '').trim(),
+        active: Boolean(active),
+        updatedAt: new Date().toISOString()
+      };
+
+      const existingIdx = id ? this.state.medications.findIndex((m) => m.id === id) : -1;
+      if (existingIdx !== -1) {
+        record.createdAt = this.state.medications[existingIdx].createdAt || record.updatedAt;
+        this.state.medications[existingIdx] = record;
+      } else {
+        record.createdAt = record.updatedAt;
+        this.state.medications.push(record);
+      }
+
+      this.save();
+      return record;
+    },
+
+    toggleMedicationActive(id) {
+      if (!Array.isArray(this.state.medications)) return;
+      const item = this.state.medications.find((m) => m.id === id);
+      if (!item) return;
+      item.active = item.active === false ? true : false;
+      item.updatedAt = new Date().toISOString();
+      this.save();
+      return item;
+    },
+
+    deleteMedication(id) {
+      if (!Array.isArray(this.state.medications)) return;
+      this.state.medications = this.state.medications.filter((m) => m.id !== id);
+      this.save();
+    },
+
+    markMedicationDoseTaken(isoDate, medId, timeStr, isTaken = true) {
+      if (!this.state.medicationLogs || typeof this.state.medicationLogs !== 'object') {
+        this.state.medicationLogs = {};
+      }
+      const key = this.getMedicationLogKey(isoDate, medId, timeStr);
+      if (isTaken) {
+        this.state.medicationLogs[key] = { takenAt: new Date().toISOString() };
+      } else {
+        delete this.state.medicationLogs[key];
+      }
+      this.save();
+      return Boolean(isTaken);
+    },
+
     // --- CHECK-IN DE TREINO DIÁRIO ---
     getWorkout(isoDate) {
       const map = this.state.workouts && typeof this.state.workouts === 'object' ? this.state.workouts : {};
@@ -2298,6 +2453,7 @@
       this.state.assessments = [];
       this.state.applications = [];
       this.state.workouts = {};
+      this.state.medicationLogs = {};
       this.save();
     },
 
@@ -2326,6 +2482,7 @@
     UNITS,
     SOURCE_LABELS,
     PREPARATION_LABELS,
+    MEDICATION_FREQUENCIES,
     Calc,
     Store,
     FutureIntegrations,

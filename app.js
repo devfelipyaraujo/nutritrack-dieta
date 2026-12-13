@@ -12,6 +12,7 @@
     UNITS,
     SOURCE_LABELS,
     PREPARATION_LABELS,
+    MEDICATION_FREQUENCIES,
     Calc,
     Store,
     toISODate,
@@ -75,6 +76,9 @@
     // Aplicações
     editingApplicationId: null,
 
+    // Medicação
+    editingMedicationId: null,
+
     // Instâncias Chart.js
     charts: {
       weight: null,
@@ -96,6 +100,7 @@
     evolution: { title: 'Evolução e Hidratação', subtitle: 'Peso corporal, tendências e ingestão de água' },
     assessment: { title: 'Avaliação Física', subtitle: 'Importe PDF/DOCX e acompanhe IMC, composição, circunferências e dobras' },
     applications: { title: 'Aplicação', subtitle: 'Controle de datas, horários, doses (mg) e peso na hora da aplicação' },
+    medications: { title: 'Medicação', subtitle: 'Projeção automática de horários e lembretes a cada 30 minutos até confirmar' },
     reports: { title: 'Relatórios e Análises', subtitle: 'Médias, aderência às metas e exportação' },
     settings: { title: 'Perfil Corporal', subtitle: 'Anamnese, rotina de treinos, metas e backup' }
   };
@@ -274,6 +279,7 @@
       case 'evolution': renderEvolution(); break;
       case 'assessment': renderAssessmentView(); break;
       case 'applications': renderApplicationsView(); break;
+      case 'medications': renderMedicationsView(); break;
       case 'reports': renderReports(); break;
       case 'settings': renderSettingsView(); break;
     }
@@ -3303,6 +3309,499 @@
   }
 
   // =========================================================================
+  // 5D. MEDICAÇÃO (PROJEÇÃO AUTOMÁTICA + ALERTAS A CADA 30 MINUTOS)
+  // =========================================================================
+
+  const MED_ALERT_STORAGE_KEY = 'nutritrack_med_alert_state_v1';
+  const MED_REPEAT_INTERVAL_MS = 30 * 60 * 1000; // 30 minutos
+  let medReminderTimerId = null;
+
+  function loadMedAlertState() {
+    try {
+      const raw = global.localStorage.getItem(MED_ALERT_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      // Mantém somente chaves de hoje para não acumular lixo
+      const todayPrefix = `${getTodayISO()}|`;
+      const cleaned = {};
+      Object.keys(parsed || {}).forEach((k) => {
+        if (k.startsWith(todayPrefix)) cleaned[k] = parsed[k];
+      });
+      return cleaned;
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveMedAlertState(stateObj) {
+    try {
+      global.localStorage.setItem(MED_ALERT_STORAGE_KEY, JSON.stringify(stateObj));
+    } catch (e) {}
+  }
+
+  function clearMedAlertForDose(doseKey) {
+    const st = loadMedAlertState();
+    if (st[doseKey]) {
+      delete st[doseKey];
+      saveMedAlertState(st);
+    }
+  }
+
+  function playMedicationChime() {
+    try {
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const notes = [880, 1174.66, 1318.51]; // A5 -> D6 -> E6
+      const now = ctx.currentTime;
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.16 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.28);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.16);
+        osc.stop(now + idx * 0.16 + 0.30);
+      });
+      setTimeout(() => { try { ctx.close(); } catch (e) {} }, 1000);
+    } catch (e) {
+      // Alguns navegadores exigem 1ª interação do usuário antes de tocar áudio
+    }
+  }
+
+  function getFrequencyLabel(freqId, short = false) {
+    const found = (MEDICATION_FREQUENCIES || []).find((f) => f.id === freqId);
+    if (!found) return freqId;
+    return short ? found.shortLabel : found.label;
+  }
+
+  function isDoseDueNow(dose) {
+    if (!dose || dose.taken) return false;
+    if (dose.date !== getTodayISO()) return false;
+    const now = new Date();
+    const [hh, mm] = (dose.time || '00:00').split(':').map(Number);
+    const sched = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0);
+    return now.getTime() >= sched.getTime();
+  }
+
+  async function fireSystemMedicationNotification(dose, attemptNum = 1) {
+    if (!('Notification' in global) || Notification.permission !== 'granted') return;
+    const title = `💊 Hora da medicação: ${dose.name}`;
+    const body = [
+      dose.dosage ? `Dose: ${dose.dosage}` : null,
+      `Horário: ${dose.time}`,
+      attemptNum > 1 ? `Lembrete #${attemptNum} (repete a cada 30 min até confirmar)` : 'Confirme "Já tomei" no aplicativo para encerrar o alerta.'
+    ].filter(Boolean).join(' • ');
+
+    const options = {
+      body,
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
+      tag: dose.key,
+      renotify: true,
+      requireInteraction: true,
+      vibrate: [220, 100, 220, 100, 280],
+      data: { date: dose.date, medId: dose.medId, time: dose.time, key: dose.key, name: dose.name },
+      actions: [{ action: 'take', title: '✅ Já tomei' }]
+    };
+
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification(title, options);
+          return;
+        }
+      }
+      const n = new Notification(title, { body, icon: './icons/icon-192.png', tag: dose.key, requireInteraction: true });
+      n.onclick = () => {
+        global.focus();
+        navigateTo('medications');
+        n.close();
+      };
+    } catch (e) {
+      console.warn('Falha ao disparar notificação:', e);
+    }
+  }
+
+  function updateMedNotificationBannerUI() {
+    const titleEl = $('medNotifStatusTitle');
+    const descEl = $('medNotifStatusDesc');
+    const btn = $('enableMedNotifBtn');
+    if (!titleEl || !btn) return;
+
+    if (!('Notification' in global)) {
+      titleEl.textContent = 'Alertas visuais e sonoros ativos dentro do app';
+      descEl.textContent = 'Este navegador não suporta notificações do sistema; os alertas continuam tocando e piscando no app a cada 30 min (ou exporte para o Calendário .ics).';
+      btn.classList.add('hidden');
+      return;
+    }
+
+    if (Notification.permission === 'granted') {
+      titleEl.textContent = '✅ Notificações e lembretes a cada 30 min ativados!';
+      descEl.innerHTML = 'No horário de cada dose você receberá notificação + alerta sonoro repetindo a cada <strong>30 minutos</strong> até clicar em <strong>✅ Já tomei</strong>. <em>Dica: no celular, use também "📅 Calendário (.ics)" se quiser alerta nativo mesmo com o navegador fechado.</em>';
+      btn.textContent = '✅ Notificações Ativas';
+      btn.className = 'btn btn-secondary btn-sm';
+    } else if (Notification.permission === 'denied') {
+      titleEl.textContent = '⚠️ Notificações bloqueadas no navegador';
+      descEl.textContent = 'Libere a permissão de Notificações nas configurações do site no navegador. Enquanto isso, o alerta visual e sonoro dentro do app continua funcionando normalmente.';
+      btn.textContent = '🔔 Tentar ativar novamente';
+      btn.className = 'btn btn-secondary btn-sm';
+    } else {
+      titleEl.textContent = 'Ative as notificações para não esquecer sua medicação';
+      descEl.innerHTML = 'No horário programado o app dispara notificação + alerta sonoro e repete a cada <strong>30 minutos</strong> até você clicar em <strong>✅ Já tomei</strong>.';
+      btn.textContent = '🔔 Ativar Notificações';
+      btn.className = 'btn btn-primary btn-sm';
+    }
+  }
+
+  function renderGlobalMedicationAlertBar(dueDoses, alertState) {
+    const bar = $('medGlobalAlertBar');
+    const badge = $('navMedPendingBadge');
+    const count = dueDoses.length;
+
+    if (badge) {
+      badge.textContent = String(count);
+      badge.classList.toggle('hidden', count === 0);
+    }
+    if (!bar) return;
+
+    if (count === 0) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+
+    const nowMs = Date.now();
+    bar.classList.remove('hidden');
+    bar.innerHTML = dueDoses.map((d) => {
+      const st = alertState[d.key];
+      const minsUntilNext = st
+        ? Math.max(1, Math.ceil((MED_REPEAT_INTERVAL_MS - (nowMs - st.lastAlertMs)) / 60000))
+        : 30;
+      const attemptTxt = st && st.alertCount > 1 ? ` • Lembrete #${st.alertCount}` : '';
+      return `
+        <div class="med-alert-item">
+          <div class="med-alert-main">
+            <span class="med-alert-bell">🔔</span>
+            <div>
+              <strong>Hora da medicação: ${escapeHtml(d.name)}${d.dosage ? ` (${escapeHtml(d.dosage)})` : ''}</strong>
+              <div class="small muted">Programado para <strong>${escapeHtml(d.time)}</strong>${attemptTxt} • Repete em ~${minsUntilNext} min até confirmar</div>
+            </div>
+          </div>
+          <div class="btn-inline-wrap">
+            <button type="button" class="btn btn-primary btn-sm" data-confirm-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">✅ Já tomei (OK)</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-nav-goto="medications">Ver lista</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function checkMedicationReminders(allowSoundAndNotif = true) {
+    const todayIso = getTodayISO();
+    const todaySchedule = Store.getMedicationsForDate(todayIso);
+    const dueDoses = todaySchedule.filter(isDoseDueNow);
+    const alertState = loadMedAlertState();
+    const nowMs = Date.now();
+    let stateChanged = false;
+    let shouldPlaySound = false;
+
+    for (const dose of dueDoses) {
+      const prev = alertState[dose.key];
+      const elapsed = prev ? (nowMs - prev.lastAlertMs) : Infinity;
+      if (allowSoundAndNotif && elapsed >= MED_REPEAT_INTERVAL_MS) {
+        const nextCount = (prev?.alertCount || 0) + 1;
+        alertState[dose.key] = { lastAlertMs: nowMs, alertCount: nextCount };
+        stateChanged = true;
+        shouldPlaySound = true;
+        fireSystemMedicationNotification(dose, nextCount);
+      }
+    }
+
+    if (stateChanged) {
+      saveMedAlertState(alertState);
+    }
+    if (shouldPlaySound) {
+      playMedicationChime();
+    }
+
+    renderGlobalMedicationAlertBar(dueDoses, alertState);
+    if (UI.activeView === 'medications') {
+      renderMedicationsView();
+    }
+  }
+
+  function startMedicationReminderEngine() {
+    if (medReminderTimerId) clearInterval(medReminderTimerId);
+    checkMedicationReminders(true);
+    medReminderTimerId = setInterval(() => {
+      checkMedicationReminders(true);
+    }, 20000);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        checkMedicationReminders(true);
+      }
+    });
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        const msg = event.data;
+        if (msg && msg.type === 'MED_NOTIFICATION_ACTION') {
+          if (msg.action === 'take' && msg.dose?.date && msg.dose?.medId && msg.dose?.time) {
+            Store.markMedicationDoseTaken(msg.dose.date, msg.dose.medId, msg.dose.time, true);
+            clearMedAlertForDose(msg.dose.key);
+            checkMedicationReminders(false);
+            showToast(`✅ ${msg.dose.name || 'Medicação'} confirmada como tomada!`);
+          } else {
+            navigateTo('medications');
+          }
+        }
+      });
+    }
+  }
+
+  function updateMedicationProjectionPreview() {
+    const previewEl = $('medProjectionPreview');
+    if (!previewEl) return;
+    const freq = $('medFrequency')?.value || 'daily_24h';
+    const startDate = $('medStartDate')?.value || getTodayISO();
+    const startTime = $('medStartTime')?.value || '08:00';
+    const times = Store.computeMedicationDailyTimes(freq, startTime);
+
+    if (freq === 'alternate_days') {
+      const d1 = formatDateBR(startDate).slice(0, 5);
+      const d2 = formatDateBR(shiftISODate(startDate, 2)).slice(0, 5);
+      const d3 = formatDateBR(shiftISODate(startDate, 4)).slice(0, 5);
+      previewEl.innerHTML = `📅 <strong>Projeção automática:</strong> Um dia sim, um dia não às <strong>${escapeHtml(startTime)}</strong> (ex.: ${d1}, ${d2}, ${d3}...)`;
+    } else {
+      previewEl.innerHTML = `📅 <strong>Projeção diária:</strong> ${times.map((t) => `<strong>${escapeHtml(t)}</strong>`).join(' • ')} (todos os dias a partir de ${formatDateBR(startDate)})`;
+    }
+  }
+
+  function resetMedicationForm() {
+    UI.editingMedicationId = null;
+    if ($('medEditId')) $('medEditId').value = '';
+    if ($('medName')) $('medName').value = '';
+    if ($('medDosage')) $('medDosage').value = '';
+    if ($('medFrequency')) $('medFrequency').value = 'daily_24h';
+    if ($('medStartDate')) $('medStartDate').value = getTodayISO();
+    if ($('medStartTime')) $('medStartTime').value = '08:00';
+    if ($('medNotes')) $('medNotes').value = '';
+    if ($('medFormTitle')) $('medFormTitle').textContent = '➕ Cadastrar Medicamento';
+    if ($('saveMedBtn')) $('saveMedBtn').textContent = '💊 Salvar Medicamento';
+    $('cancelMedEditBtn')?.classList.add('hidden');
+    updateMedicationProjectionPreview();
+  }
+
+  function openEditMedication(id) {
+    const med = Store.getMedications().find((m) => m.id === id);
+    if (!med) return;
+    UI.editingMedicationId = med.id;
+    $('medEditId').value = med.id;
+    $('medName').value = med.name || '';
+    $('medDosage').value = med.dosage || '';
+    $('medFrequency').value = med.frequency || 'daily_24h';
+    $('medStartDate').value = med.startDate || getTodayISO();
+    $('medStartTime').value = med.startTime || '08:00';
+    $('medNotes').value = med.notes || '';
+    $('medFormTitle').textContent = '✏️ Editar Medicamento';
+    $('saveMedBtn').textContent = '💾 Atualizar Medicamento';
+    $('cancelMedEditBtn').classList.remove('hidden');
+    updateMedicationProjectionPreview();
+    $('medName').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function exportMedicationsICS() {
+    const activeMeds = Store.getMedications().filter((m) => m.active !== false);
+    if (activeMeds.length === 0) {
+      showToast('Cadastre ao menos um medicamento ativo antes de exportar para o calendário.', 'warn');
+      return;
+    }
+
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//NutriTrack Pro//Medicacao//PT-BR',
+      'CALSCALE:GREGORIAN'
+    ];
+
+    const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+    for (const med of activeMeds) {
+      const times = Store.computeMedicationDailyTimes(med.frequency, med.startTime);
+      const rrule = med.frequency === 'alternate_days'
+        ? 'RRULE:FREQ=DAILY;INTERVAL=2'
+        : 'RRULE:FREQ=DAILY';
+      const dateCompact = (med.startDate || getTodayISO()).replace(/-/g, '');
+
+      for (const t of times) {
+        const timeCompact = t.replace(':', '') + '00';
+        const uid = `${med.id}-${t.replace(':', '')}@nutritrack.local`;
+        lines.push(
+          'BEGIN:VEVENT',
+          `UID:${uid}`,
+          `DTSTAMP:${nowStamp}`,
+          `DTSTART:${dateCompact}T${timeCompact}`,
+          'DURATION:PT10M',
+          rrule,
+          `SUMMARY:💊 ${med.name}${med.dosage ? ` (${med.dosage})` : ''}`,
+          `DESCRIPTION:Lembrete NutriTrack Pro${med.notes ? ` — ${med.notes}` : ''}. Confirme no app após tomar.`,
+          'BEGIN:VALARM',
+          'ACTION:DISPLAY',
+          `DESCRIPTION:Hora de tomar ${med.name}`,
+          'TRIGGER:PT0M',
+          'REPEAT:6',
+          'DURATION:PT30M',
+          'END:VALARM',
+          'END:VEVENT'
+        );
+      }
+    }
+
+    lines.push('END:VCALENDAR');
+    downloadFile(`nutritrack-medicacao-${getTodayISO()}.ics`, lines.join('\r\n'), 'text/calendar;charset=utf-8');
+    showToast('📅 Arquivo .ics gerado! Abra-o no celular para importar os alarmes recorrentes no Calendário.');
+  }
+
+  function renderMedicationsView() {
+    updateMedNotificationBannerUI();
+    if (!UI.editingMedicationId && $('medStartDate') && !$('medStartDate').value) {
+      $('medStartDate').value = getTodayISO();
+      updateMedicationProjectionPreview();
+    }
+
+    const activeDate = UI.activeDate || getTodayISO();
+    const todayIso = getTodayISO();
+    const daySchedule = Store.getMedicationsForDate(activeDate);
+    const allMeds = Store.getMedications();
+    const activeMeds = allMeds.filter((m) => m.active !== false);
+
+    // KPIs
+    const takenCount = daySchedule.filter((d) => d.taken).length;
+    const dueNow = Store.getMedicationsForDate(todayIso).filter(isDoseDueNow);
+    const nowHHMM = getCurrentTimeHHMM();
+    const nextToday = Store.getMedicationsForDate(todayIso).find((d) => !d.taken && d.time >= nowHHMM);
+
+    $('medKpiTodayTaken').textContent = `${takenCount} / ${daySchedule.length}`;
+    $('medKpiTodayDate').textContent = activeDate === todayIso ? 'Hoje' : formatDateBR(activeDate);
+    $('medKpiOverdue').textContent = formatInt(dueNow.length);
+    $('medKpiOverdue').style.color = dueNow.length > 0 ? 'var(--rose)' : 'var(--accent)';
+    $('medKpiOverdueHint').textContent = dueNow.length > 0 ? 'Lembrete ativo a cada 30 min' : 'Tudo em dia agora';
+    $('medKpiNextTime').textContent = nextToday ? nextToday.time : '—';
+    $('medKpiNextName').textContent = nextToday ? nextToday.name : (dueNow.length > 0 ? 'Confirme as atrasadas' : 'Nenhuma pendente hoje');
+    $('medKpiActiveCount').textContent = formatInt(activeMeds.length);
+
+    // Título da agenda do dia
+    $('medDayScheduleTitle').textContent = activeDate === todayIso
+      ? `💊 Cronograma de Hoje (${formatDateBR(activeDate)})`
+      : `💊 Cronograma de ${formatDateBR(activeDate)}`;
+    $('medDayCountBadge').textContent = `${daySchedule.length} ${daySchedule.length === 1 ? 'dose' : 'doses'}`;
+
+    // Lista de doses do dia
+    const schedEl = $('medDayScheduleList');
+    if (daySchedule.length === 0) {
+      schedEl.innerHTML = `
+        <div class="empty-state">
+          <span class="empty-state-icon">💊</span>
+          <p><strong>Nenhuma medicação projetada para ${activeDate === todayIso ? 'hoje' : formatDateBR(activeDate)}.</strong></p>
+          <p class="small muted mt-4">Cadastre seus medicamentos no formulário ao lado que o app gera toda a agenda automaticamente.</p>
+        </div>
+      `;
+    } else {
+      schedEl.innerHTML = daySchedule.map((d) => {
+        const overdue = isDoseDueNow(d);
+        const cls = d.taken ? 'taken' : (overdue ? 'overdue' : '');
+        const takenTimeStr = d.takenAt
+          ? new Date(d.takenAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+          : '';
+        const statusLine = d.taken
+          ? `✅ Tomado às ${takenTimeStr}`
+          : (overdue ? '🔔 Horário vencido — alerta ativo a cada 30 min' : `⏰ Programado • ${getFrequencyLabel(d.frequency, true)}`);
+
+        return `
+          <div class="med-dose-card ${cls}">
+            <div class="med-dose-left">
+              <span class="med-time-pill">${escapeHtml(d.time)}</span>
+              <div style="min-width:0;">
+                <strong>${escapeHtml(d.name)}</strong>${d.dosage ? ` <span class="badge badge-neutral">${escapeHtml(d.dosage)}</span>` : ''}
+                <div class="small muted">${statusLine}${d.notes ? ` • ${escapeHtml(d.notes)}` : ''}</div>
+              </div>
+            </div>
+            <div>
+              ${d.taken
+                ? `<button type="button" class="btn btn-ghost btn-xs" data-undo-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">↩️ Desfazer</button>`
+                : `<button type="button" class="btn btn-primary btn-sm" data-confirm-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">✅ Já tomei</button>`
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Projeção dos próximos 7 dias
+    const projEl = $('medNext7DaysGrid');
+    const weekdays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+    const projCards = [];
+    for (let i = 0; i < 7; i++) {
+      const iso = shiftISODate(todayIso, i);
+      const dObj = parseISODate(iso);
+      const wd = i === 0 ? 'Hoje' : (i === 1 ? 'Amanhã' : weekdays[dObj.getDay()]);
+      const doses = Store.getMedicationsForDate(iso);
+      projCards.push(`
+        <div class="med-proj-day ${i === 0 ? 'today' : ''}">
+          <div class="med-proj-head">
+            <strong>${wd}</strong>
+            <span class="muted">${formatDateBR(iso).slice(0, 5)}</span>
+          </div>
+          ${doses.length === 0
+            ? '<span class="small muted" style="padding:4px 0;">Sem doses</span>'
+            : doses.map((d) => `
+              <div class="med-proj-chip ${d.taken ? 'taken' : ''}">
+                <strong>${escapeHtml(d.time)}</strong> ${escapeHtml(d.name)}${d.taken ? ' ✓' : ''}
+              </div>
+            `).join('')
+          }
+        </div>
+      `);
+    }
+    projEl.innerHTML = projCards.join('');
+
+    // Tabela de medicamentos cadastrados
+    $('medCatalogCountBadge').textContent = `${allMeds.length} ${allMeds.length === 1 ? 'cadastrado' : 'cadastrados'}`;
+    const tbody = $('medicationsCatalogTbody');
+    if (allMeds.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">Nenhum medicamento cadastrado ainda.</td></tr>';
+    } else {
+      tbody.innerHTML = allMeds.map((m) => {
+        const times = Store.computeMedicationDailyTimes(m.frequency, m.startTime);
+        const isActive = m.active !== false;
+        return `
+          <tr>
+            <td>
+              <strong>${escapeHtml(m.name)}</strong>
+              ${m.notes ? `<div class="small muted">${escapeHtml(m.notes)}</div>` : ''}
+            </td>
+            <td>${m.dosage ? escapeHtml(m.dosage) : '<span class="muted">—</span>'}</td>
+            <td><span class="badge badge-neutral">${escapeHtml(getFrequencyLabel(m.frequency, true))}</span></td>
+            <td class="small"><strong>${times.map(escapeHtml).join(' • ')}</strong></td>
+            <td class="small muted">${formatDateBR(m.startDate || todayIso)}</td>
+            <td><span class="badge ${isActive ? 'badge-accent' : 'badge-warn'}">${isActive ? 'Ativo' : 'Pausado'}</span></td>
+            <td class="text-right" style="white-space:nowrap;">
+              <button type="button" class="icon-btn" data-toggle-med="${m.id}" title="${isActive ? 'Pausar' : 'Ativar'}">${isActive ? '⏸️' : '▶️'}</button>
+              <button type="button" class="icon-btn" data-edit-med="${m.id}" title="Editar">✏️</button>
+              <button type="button" class="icon-btn" data-del-med="${m.id}" title="Excluir">🗑️</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+  }
+
+  // =========================================================================
   // INICIALIZAÇÃO DE SELECTS E EVENTOS
   // =========================================================================
 
@@ -4277,6 +4776,125 @@
       }
     });
 
+    // --- VIEW: MEDICAÇÃO & ALERTAS ---
+    const handleConfirmMedicationClick = (btn, isTaken) => {
+      const date = btn.dataset.medDate;
+      const medId = btn.dataset.medId;
+      const time = btn.dataset.medTime;
+      const key = btn.dataset.confirmMedKey || btn.dataset.undoMedKey;
+      Store.markMedicationDoseTaken(date, medId, time, isTaken);
+      if (isTaken && key) {
+        clearMedAlertForDose(key);
+      }
+      checkMedicationReminders(false);
+      renderMedicationsView();
+      showToast(isTaken ? '✅ Medicação confirmada! Lembretes desta dose encerrados.' : 'Marcação desfeita.');
+    };
+
+    document.addEventListener('click', (e) => {
+      const confirmBtn = e.target.closest('[data-confirm-med-key]');
+      if (confirmBtn) {
+        handleConfirmMedicationClick(confirmBtn, true);
+        return;
+      }
+      const undoBtn = e.target.closest('[data-undo-med-key]');
+      if (undoBtn) {
+        handleConfirmMedicationClick(undoBtn, false);
+      }
+    });
+
+    $('medFrequency')?.addEventListener('change', updateMedicationProjectionPreview);
+    $('medStartDate')?.addEventListener('change', updateMedicationProjectionPreview);
+    $('medStartTime')?.addEventListener('input', updateMedicationProjectionPreview);
+
+    $('medicationForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const editId = $('medEditId').value || null;
+        Store.saveMedication({
+          id: editId,
+          name: $('medName').value,
+          dosage: $('medDosage').value,
+          frequency: $('medFrequency').value,
+          startDate: $('medStartDate').value,
+          startTime: $('medStartTime').value,
+          notes: $('medNotes').value,
+          active: true
+        });
+        resetMedicationForm();
+        renderMedicationsView();
+        checkMedicationReminders(true);
+        showToast(editId ? 'Medicamento atualizado com sucesso!' : '💊 Medicamento cadastrado com projeção automática!');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    $('cancelMedEditBtn')?.addEventListener('click', resetMedicationForm);
+
+    $('medicationsCatalogTbody')?.addEventListener('click', (e) => {
+      const toggleBtn = e.target.closest('[data-toggle-med]');
+      if (toggleBtn) {
+        const updated = Store.toggleMedicationActive(toggleBtn.dataset.toggleMed);
+        renderMedicationsView();
+        checkMedicationReminders(false);
+        showToast(updated?.active ? 'Medicamento reativado!' : 'Medicamento pausado.');
+        return;
+      }
+      const editBtn = e.target.closest('[data-edit-med]');
+      if (editBtn) {
+        openEditMedication(editBtn.dataset.editMed);
+        return;
+      }
+      const delBtn = e.target.closest('[data-del-med]');
+      if (delBtn) {
+        if (!confirm('Deseja excluir este medicamento e remover sua projeção futura?')) return;
+        const id = delBtn.dataset.delMed;
+        Store.deleteMedication(id);
+        if (UI.editingMedicationId === id) resetMedicationForm();
+        renderMedicationsView();
+        checkMedicationReminders(false);
+        showToast('Medicamento excluído.');
+      }
+    });
+
+    $('enableMedNotifBtn')?.addEventListener('click', async () => {
+      if (!('Notification' in global)) {
+        showToast('Seu navegador não suporta notificações do sistema; os alertas visuais e sonoros dentro do app continuam ativos.', 'warn');
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        updateMedNotificationBannerUI();
+        if (perm === 'granted') {
+          playMedicationChime();
+          showToast('🔔 Notificações ativadas! Você será avisado no horário e a cada 30 min até confirmar.');
+          checkMedicationReminders(true);
+        } else {
+          showToast('Permissão não concedida. O alerta visual/sonoro dentro do app continua funcionando.', 'warn');
+        }
+      } catch (err) {
+        showToast('Não foi possível solicitar permissão de notificação.', 'error');
+      }
+    });
+
+    $('testMedAlertBtn')?.addEventListener('click', () => {
+      playMedicationChime();
+      if ('Notification' in global && Notification.permission === 'granted') {
+        fireSystemMedicationNotification({
+          key: `test_${Date.now()}`,
+          date: getTodayISO(),
+          medId: 'test',
+          time: getCurrentTimeHHMM(),
+          name: 'Teste de Lembrete',
+          dosage: 'Som + Notificação funcionando!'
+        }, 1);
+      }
+      showToast('🔊 Alerta de teste disparado! É assim que você será avisado a cada 30 min até clicar em "Já tomei".');
+    });
+
+    $('exportMedIcsBtn')?.addEventListener('click', exportMedicationsICS);
+
     // --- VIEW: PERFIL CORPORAL & ANAMNESE ---
     $('reopenAnamnesisBtn').addEventListener('click', () => openOnboarding(true));
     $('recalcProfileBtn').addEventListener('click', recalculateProfileEstimates);
@@ -4803,6 +5421,7 @@
     renderActiveView();
     renderCloudStatusUI();
     initPWA();
+    startMedicationReminderEngine();
     if (Cloud) {
       Cloud.init(Store);
     }

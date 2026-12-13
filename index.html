@@ -77,6 +77,11 @@
           <span class="nav-icon" aria-hidden="true">💉</span>
           <span>Aplicação</span>
         </button>
+        <button class="nav-item" data-view="medications">
+          <span class="nav-icon" aria-hidden="true">💊</span>
+          <span>Medicação</span>
+          <span class="nav-badge hidden" id="navMedPendingBadge">0</span>
+        </button>
         <button class="nav-item" data-view="reports">
           <span class="nav-icon" aria-hidden="true">📈</span>
           <span>Relatórios</span>
@@ -157,6 +162,8 @@
 
       <!-- CONTEÚDO DAS VIEWS -->
       <main class="content-wrap">
+        <!-- ALERTA GLOBAL DE MEDICAÇÃO (VISÍVEL EM QUALQUER ABA ATÉ CONFIRMAR "JÁ TOMEI") -->
+        <div id="medGlobalAlertBar" class="med-global-alert hidden" role="alert" aria-live="assertive"></div>
 
         <!-- =============================================================== -->
         <!-- 1. VIEW: DASHBOARD                                              -->
@@ -1509,6 +1516,172 @@
                   </tr>
                 </thead>
                 <tbody id="applicationsHistoryTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
+        <!-- 5D. VIEW: MEDICAÇÃO (PROJEÇÃO AUTOMÁTICA E ALERTAS A CADA 30M)  -->
+        <!-- =============================================================== -->
+        <section class="view" id="view-medications">
+          <!-- Banner de Notificações e Alerta Sonoro -->
+          <div class="card med-notif-banner mb-20">
+            <div class="med-notif-info">
+              <div class="med-notif-icon" aria-hidden="true">🔔</div>
+              <div>
+                <span class="eyebrow">Lembretes Automáticos (Repete a cada 30 min)</span>
+                <h3 id="medNotifStatusTitle">Ative as notificações para não esquecer sua medicação</h3>
+                <p class="muted small" id="medNotifStatusDesc">
+                  No horário programado o app dispara notificação + alerta sonoro e repete a cada <strong>30 minutos</strong> até você clicar em <strong>✅ Já tomei</strong>.
+                </p>
+              </div>
+            </div>
+            <div class="btn-inline-wrap">
+              <button type="button" class="btn btn-primary btn-sm" id="enableMedNotifBtn">🔔 Ativar Notificações</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="testMedAlertBtn">🔊 Testar Alerta</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="exportMedIcsBtn" title="Baixar lembretes recorrentes para importar no Calendário do iPhone ou Android">📅 Calendário (.ics)</button>
+            </div>
+          </div>
+
+          <!-- KPIs de Medicação -->
+          <div class="kpi-grid-4 mb-20">
+            <div class="card kpi-card">
+              <span class="kpi-label">Doses no Dia</span>
+              <strong class="kpi-big" id="medKpiTodayTaken">0 / 0</strong>
+              <span class="muted small" id="medKpiTodayDate">Hoje</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Atrasadas / Pendentes Agora</span>
+              <strong class="kpi-big" id="medKpiOverdue">0</strong>
+              <span class="muted small" id="medKpiOverdueHint">Tudo em dia</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Próxima Dose</span>
+              <strong class="kpi-big" id="medKpiNextTime">—</strong>
+              <span class="muted small" id="medKpiNextName">Nenhuma pendente hoje</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="kpi-label">Medicamentos Ativos</span>
+              <strong class="kpi-big" id="medKpiActiveCount">0</strong>
+              <span class="muted small">Com projeção automática</span>
+            </div>
+          </div>
+
+          <div class="two-col-layout">
+            <!-- Esquerda: Cronograma do Dia Selecionado -->
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Agenda Projetada</span>
+                  <h2 id="medDayScheduleTitle">💊 Cronograma de Hoje</h2>
+                </div>
+                <span class="badge badge-neutral" id="medDayCountBadge">0 doses</span>
+              </div>
+              <div id="medDayScheduleList" class="med-schedule-list"></div>
+            </div>
+
+            <!-- Direita: Cadastro / Edição de Medicamento -->
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Cadastro com Projeção Automática</span>
+                  <h2 id="medFormTitle">➕ Cadastrar Medicamento</h2>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelMedEditBtn">Cancelar edição</button>
+              </div>
+
+              <form id="medicationForm">
+                <input type="hidden" id="medEditId" value="" />
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="medName">Nome do medicamento *</label>
+                    <input type="text" id="medName" class="input" required placeholder="Ex.: Vitamina D3, Ômega 3..." />
+                  </div>
+                  <div class="form-group">
+                    <label for="medDosage">Dosagem / Quantidade</label>
+                    <input type="text" id="medDosage" class="input" placeholder="Ex.: 1 comprimido, 500 mg..." />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="medFrequency">Frequência (projeção automática) *</label>
+                  <select id="medFrequency" class="input" required>
+                    <option value="daily_24h">Diário — 24 em 24 horas (1× ao dia)</option>
+                    <option value="every_12h">De 12 em 12 horas (2× ao dia)</option>
+                    <option value="every_8h">De 8 em 8 horas (3× ao dia)</option>
+                    <option value="every_6h">De 6 em 6 horas (4× ao dia)</option>
+                    <option value="alternate_days">Um dia sim, um dia não (dias alternados)</option>
+                  </select>
+                </div>
+
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="medStartDate">Data de início *</label>
+                    <input type="date" id="medStartDate" class="input" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="medStartTime">Horário da 1ª dose *</label>
+                    <input type="time" id="medStartTime" class="input" required value="08:00" />
+                  </div>
+                </div>
+
+                <div class="info-banner mb-12" id="medProjectionPreview" style="margin-bottom:12px;">
+                  📅 Projeção automática: todos os dias às 08:00
+                </div>
+
+                <div class="form-group">
+                  <label for="medNotes">Observações (opcional)</label>
+                  <input type="text" id="medNotes" class="input" placeholder="Ex.: tomar em jejum, após o almoço..." />
+                </div>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary btn-full" id="saveMedBtn">💊 Salvar Medicamento</button>
+                </div>
+              </form>
+
+              <p class="muted small mt-12">
+                ℹ️ Controle pessoal de horários e lembretes. Este aplicativo não prescreve nem altera medicações — siga sempre a orientação do seu médico.
+              </p>
+            </div>
+          </div>
+
+          <!-- Projeção dos Próximos 7 Dias -->
+          <div class="card mt-20">
+            <div class="card-header-inline">
+              <div>
+                <span class="eyebrow">Visão Semanal Automática</span>
+                <h2>📅 Projeção dos Próximos 7 Dias</h2>
+              </div>
+              <span class="muted small">Inclui frequências diárias, 12/12h, 8/8h, 6/6h e dia sim, dia não</span>
+            </div>
+            <div class="med-7day-grid" id="medNext7DaysGrid"></div>
+          </div>
+
+          <!-- Lista de Medicamentos Cadastrados -->
+          <div class="card mt-20">
+            <div class="card-header-inline">
+              <div>
+                <span class="eyebrow">Seus Cadastros</span>
+                <h2>Medicamentos Cadastrados</h2>
+              </div>
+              <span class="badge badge-neutral" id="medCatalogCountBadge">0 cadastrados</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Medicamento</th>
+                    <th>Dosagem</th>
+                    <th>Frequência</th>
+                    <th>Horários Projetados</th>
+                    <th>Início</th>
+                    <th>Status</th>
+                    <th class="text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="medicationsCatalogTbody"></tbody>
               </table>
             </div>
           </div>

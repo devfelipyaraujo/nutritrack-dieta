@@ -5,7 +5,7 @@
  *  - Bibliotecas CDN (Chart.js, PDF.js, Mammoth.js, Google Fonts): Stale-While-Revalidate.
  *  - APIs nutricionais (Open Food Facts / USDA): sempre rede direta (sem cache obsoleto).
  */
-const CACHE_NAME = 'nutritrack-pro-v16';
+const CACHE_NAME = 'nutritrack-pro-v17';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -94,4 +94,29 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+// Clique em notificação de medicação (incluindo botão "✅ Já tomei")
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const data = event.notification.data || {};
+  const action = event.action || 'open';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
+      if (clientsList.length > 0) {
+        const client = clientsList[0];
+        client.focus();
+        client.postMessage({
+          type: 'MED_NOTIFICATION_ACTION',
+          action,
+          dose: data
+        });
+        return;
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow('./index.html');
+      }
+    })
+  );
 });

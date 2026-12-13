@@ -2269,6 +2269,210 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 .ec-delta.warn { color: var(--rose); }
 .ec-delta.neutral { color: var(--text-secondary); }
 
+/* ==========================================================================
+   MEDICAÇÃO & ALERTAS RECORRENTES (A CADA 30 MIN)
+   ========================================================================== */
+
+.nav-badge {
+  margin-left: auto;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--rose);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.med-global-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.med-alert-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.16), rgba(245, 158, 11, 0.14));
+  border: 1.5px solid rgba(244, 63, 94, 0.65);
+  box-shadow: 0 6px 24px rgba(244, 63, 94, 0.18);
+  animation: pulseMedAlert 2s ease-in-out infinite;
+}
+
+@keyframes pulseMedAlert {
+  0%, 100% { border-color: rgba(244, 63, 94, 0.65); }
+  50% { border-color: rgba(245, 158, 11, 0.95); }
+}
+
+.med-alert-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.med-alert-bell {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.med-notif-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-color: rgba(245, 158, 11, 0.35);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), rgba(16, 185, 129, 0.06));
+}
+
+.med-notif-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 280px;
+}
+
+.med-notif-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 21px;
+  flex-shrink: 0;
+}
+
+.med-notif-banner h3 {
+  font-size: 15px;
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+
+.med-schedule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.med-dose-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  transition: all var(--transition);
+}
+
+.med-dose-card.overdue {
+  border-color: rgba(244, 63, 94, 0.65);
+  background: rgba(244, 63, 94, 0.08);
+}
+
+.med-dose-card.taken {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.07);
+}
+
+.med-dose-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.med-time-pill {
+  font-size: 14px;
+  font-weight: 800;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.med-dose-card.overdue .med-time-pill {
+  color: var(--rose);
+  border-color: rgba(244, 63, 94, 0.5);
+}
+
+.med-dose-card.taken .med-time-pill {
+  color: var(--accent);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.med-7day-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+
+.med-proj-day {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.med-proj-day.today {
+  border-color: var(--accent);
+  background: rgba(16, 185, 129, 0.06);
+}
+
+.med-proj-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.med-proj-chip {
+  font-size: 11px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.med-proj-chip.taken {
+  border-color: rgba(16, 185, 129, 0.45);
+  color: var(--accent);
+}
+
+@media (max-width: 980px) {
+  .med-7day-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
 @media (max-width: 680px) {
   .workout-toggle-grid,
   .weight-goal-stats {
