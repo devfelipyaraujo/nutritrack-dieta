@@ -53,7 +53,8 @@
     tomates: 'tomate',
     pepinos: 'pepino',
     cenouras: 'cenoura',
-    ameixas: 'ameixa'
+    ameixas: 'ameixa',
+    picoles: 'picole'
   };
 
   const NUMBER_WORDS = {
@@ -289,6 +290,8 @@
       add('colher de sopa', 'Colher de sopa (rótulo)', 10);
       add('colher de chá', 'Colher de chá', 4);
       add('porção', 'Pacote (50 g)', 50);
+    } else if (/\bpicole\b/.test(name)) {
+      add('unidade', 'Unidade (rótulo)', 60);
     } else if (/requeijao|cream cheese|creme de ricota|ricota|cottage/.test(name)) {
       add('colher de sopa', 'Colher de sopa', 30);
       add('colher de sobremesa', 'Colher de sobremesa', 18);

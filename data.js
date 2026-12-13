@@ -1216,6 +1216,22 @@
       sodium: 1812,
       sourceType: 'manual',
       sourceDetail: 'Soma exata: 1 pão hambúrguer + 280g patinho + alface + tomate + 15g maionese + 250g batata frita + 50g cheddar + 50g bacon'
+    },
+    {
+      id: 'food_picole',
+      name: 'Picolé',
+      category: 'Lanches e Outros',
+      refQty: 60,
+      unit: 'g',
+      calories: 105,
+      protein: 0.3,
+      carbs: 14,
+      fat: 5.4,
+      saturatedFat: 0.9,
+      fiber: 1.3,
+      sodium: 5.3,
+      sourceType: 'manual',
+      sourceDetail: 'Rótulo oficial do produto (Porção: 60 g = 1 unidade = 105 kcal | 100 g = 175 kcal)'
     }
   ];
 
