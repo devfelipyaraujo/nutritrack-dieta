@@ -302,6 +302,121 @@
             </div>
           </div>
 
+          <!-- Check-in de Treino + Sequência de Consistência (Streak) -->
+          <div class="two-col-layout mb-20">
+            <!-- 🏋️ Check-in de Treino do Dia -->
+            <div class="card workout-checkin-card">
+              <div class="card-header-inline compact">
+                <div>
+                  <span class="eyebrow">Rotina de Treinos</span>
+                  <h2>🏋️ Check-in de Treino</h2>
+                </div>
+                <span class="badge badge-accent hidden" id="dashWorkoutKcalBadge">+0 kcal hoje</span>
+              </div>
+
+              <div class="workout-toggle-grid">
+                <button type="button" class="workout-toggle-btn" id="dashToggleStrengthBtn">
+                  <span class="wt-icon">🏋️</span>
+                  <div class="wt-text">
+                    <strong>Musculação</strong>
+                    <small id="dashStrengthSub">Toque para marcar hoje</small>
+                  </div>
+                  <span class="wt-check" id="dashStrengthCheck">○</span>
+                </button>
+
+                <button type="button" class="workout-toggle-btn" id="dashToggleCardioBtn">
+                  <span class="wt-icon">🏃</span>
+                  <div class="wt-text">
+                    <strong>Corrida / Cardio</strong>
+                    <small id="dashCardioSub">Toque para marcar hoje</small>
+                  </div>
+                  <span class="wt-check" id="dashCardioCheck">○</span>
+                </button>
+              </div>
+
+              <!-- Detalhes rápidos do cardio/musculação quando marcados -->
+              <div class="workout-quick-details hidden" id="dashWorkoutDetailsRow">
+                <div class="workout-detail-field hidden" id="dashStrengthMinWrap">
+                  <label for="dashWorkoutStrengthMin">Musculação (min)</label>
+                  <input type="number" id="dashWorkoutStrengthMin" class="input input-xs" min="10" max="240" step="5" placeholder="60" />
+                </div>
+                <div class="workout-detail-field hidden" id="dashCardioKmWrap">
+                  <label for="dashWorkoutCardioKm">Distância (km)</label>
+                  <input type="number" id="dashWorkoutCardioKm" class="input input-xs" min="0.5" max="60" step="0.1" placeholder="5.0" />
+                </div>
+                <div class="workout-detail-field hidden" id="dashCardioPaceWrap">
+                  <label for="dashWorkoutCardioPace">Pace (min/km)</label>
+                  <input type="text" id="dashWorkoutCardioPace" class="input input-xs" placeholder="6:00" />
+                </div>
+              </div>
+
+              <!-- Frequência Real da Semana -->
+              <div class="workout-week-bars mt-12">
+                <div class="workout-week-row">
+                  <div class="workout-week-head">
+                    <span class="small">Musculação na semana</span>
+                    <strong class="small" id="dashWeekStrengthText">0 / 4</strong>
+                  </div>
+                  <div class="progress-track progress-sm"><div class="progress-fill fill-protein" id="dashWeekStrengthBar" style="width:0%"></div></div>
+                </div>
+                <div class="workout-week-row">
+                  <div class="workout-week-head">
+                    <span class="small">Cardio / Corrida na semana</span>
+                    <strong class="small" id="dashWeekCardioText">0 / 3</strong>
+                  </div>
+                  <div class="progress-track progress-sm"><div class="progress-fill fill-water" id="dashWeekCardioBar" style="width:0%"></div></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 🔥 Sequência de Consistência (Streak) -->
+            <div class="card streak-card">
+              <div class="card-header-inline compact">
+                <div>
+                  <span class="eyebrow">Consistência Diária</span>
+                  <h2>🔥 Sequência (Streak)</h2>
+                </div>
+                <span class="badge badge-neutral" id="dashStreakBestBadge">Últimos 7 dias</span>
+              </div>
+
+              <div class="streak-metrics-grid">
+                <div class="streak-pill">
+                  <span class="streak-emoji">🍽️</span>
+                  <strong id="streakLoggingCount">0</strong>
+                  <small>dias registrando</small>
+                </div>
+                <div class="streak-pill">
+                  <span class="streak-emoji">🥩</span>
+                  <strong id="streakProteinCount">0</strong>
+                  <small>dias batendo prot.</small>
+                </div>
+                <div class="streak-pill">
+                  <span class="streak-emoji">💧</span>
+                  <strong id="streakWaterCount">0</strong>
+                  <small>dias batendo água</small>
+                </div>
+              </div>
+
+              <div class="streak-7day-wrap mt-12">
+                <div class="streak-7day-grid" id="dashStreak7DayGrid"></div>
+                <p class="muted small mt-8" id="dashStreakHint">Complete registros, ≥90% da proteína e ≥90% da água para aumentar sua sequência.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 📉 Balanço Calórico Semanal (7 dias) -->
+          <div class="card weekly-balance-card mb-20">
+            <div class="card-header-inline compact">
+              <div>
+                <span class="eyebrow">Saldo Acumulado (Últimos 7 dias)</span>
+                <h2>📉 Balanço Calórico Semanal</h2>
+              </div>
+              <span class="badge badge-accent" id="dashWeeklyBalanceBadge">Sem dados</span>
+            </div>
+            <div class="weekly-balance-summary" id="dashWeeklyBalanceSummary"></div>
+            <div class="weekly-bars-grid mt-12" id="dashWeeklyBarsGrid"></div>
+          </div>
+
           <!-- Lista de Refeições do Dia -->
           <div class="card">
             <div class="card-header-inline">
@@ -321,24 +436,37 @@
         <section class="view" id="view-meals">
           <div class="tabs-bar" id="mealModeTabs">
             <button class="tab-btn active" data-meal-mode="manual">🔍 Pesquisa Inteligente (TACO + API)</button>
-            <button class="tab-btn" data-meal-mode="text">📋 Colar Texto (Automático)</button>
+            <button class="tab-btn" data-meal-mode="text">📋🎙️ Colar Texto / Ditar por Voz</button>
           </div>
 
           <div class="two-col-layout">
             <!-- Coluna Esquerda: Colar Texto OU Montar Manualmente -->
             <div class="stack-col">
-              <!-- MODO 1: IMPORTAR POR TEXTO -->
+              <!-- MODO 1: IMPORTAR POR TEXTO OU VOZ -->
               <div class="card meal-mode-panel" id="meal-mode-text">
                 <div class="card-header-inline">
                   <div>
-                    <span class="eyebrow">Registro Inteligente em Lote</span>
-                    <h2>Colar Texto das Refeições</h2>
+                    <span class="eyebrow">Registro Inteligente por Voz ou Texto</span>
+                    <h2>Ditar ou Colar Refeições</h2>
                   </div>
-                  <button type="button" class="btn btn-ghost btn-sm" id="fillSampleTextBtn">Inserir exemplo</button>
+                  <div class="btn-inline-wrap">
+                    <button type="button" class="btn btn-primary btn-sm voice-record-btn" id="voiceRecordBtn">🎙️ Ditar por Voz</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="fillSampleTextBtn">Exemplo</button>
+                  </div>
+                </div>
+
+                <!-- Barra de Status do Reconhecimento de Voz -->
+                <div id="voiceStatusBar" class="voice-status-bar hidden">
+                  <span class="voice-pulse-dot"></span>
+                  <div class="flex-1">
+                    <strong id="voiceStatusTitle">Ouvindo... fale naturalmente!</strong>
+                    <div class="small muted" id="voiceInterimText">Ex.: "almocei 180g de frango grelhado, 100g de arroz e uma colher de requeijão"</div>
+                  </div>
+                  <button type="button" class="btn btn-danger-outline btn-xs" id="voiceStopBtn">⏹️ Parar</button>
                 </div>
 
                 <p class="muted small mb-12">
-                  Cole suas anotações abaixo (com data opcional, horários e alimentos). A classificação segue seus horários automaticamente:
+                  Clique em <strong>🎙️ Ditar por Voz</strong> e fale naturalmente (ex.: <em>"almocei 180g de frango grelhado, 100g de arroz e uma colher de requeijão"</em>) ou cole suas anotações com horários:
                 </p>
                 <div class="time-rules-strip mb-12">
                   <span class="badge badge-neutral">☀️ Até 11h: Café da manhã</span>
@@ -772,6 +900,54 @@
             </div>
           </div>
 
+          <!-- 🎯 Meta de Peso + Barra de Progresso (com Média Móvel de 7 dias) -->
+          <div class="card weight-goal-card mb-16">
+            <div class="card-header-inline compact">
+              <div>
+                <span class="eyebrow">Objetivo Corporal (Média Móvel de 7 Dias)</span>
+                <h2>🎯 Meta de Peso &amp; Progresso Real</h2>
+              </div>
+              <form id="evoTargetWeightForm" class="target-weight-inline-form">
+                <label for="evoTargetWeightInput" class="small muted">Meta (kg):</label>
+                <input type="number" id="evoTargetWeightInput" class="input input-xs" step="0.1" min="30" max="300" placeholder="Ex.: 82,0" style="width:92px;" />
+                <button type="submit" class="btn btn-primary btn-xs">Salvar meta</button>
+              </form>
+            </div>
+
+            <div id="evoGoalEmptyState" class="muted small">
+              Defina seu <strong>peso-alvo (kg)</strong> acima para acompanhar sua barra de progresso baseada na <strong>média móvel de 7 dias</strong> (sem sustos com oscilações diárias).
+            </div>
+
+            <div id="evoGoalProgressBody" class="hidden">
+              <div class="weight-goal-stats">
+                <div class="wg-stat">
+                  <span class="small muted">Peso Inicial</span>
+                  <strong id="wgStartVal">—</strong>
+                </div>
+                <div class="wg-stat wg-stat-main">
+                  <span class="small muted" id="wgCurrentLabel">Média Móvel 7d</span>
+                  <strong id="wgCurrentVal">—</strong>
+                </div>
+                <div class="wg-stat">
+                  <span class="small muted">Meta de Peso</span>
+                  <strong id="wgTargetVal" style="color:var(--accent);">—</strong>
+                </div>
+                <div class="wg-stat">
+                  <span class="small muted">Falta para a meta</span>
+                  <strong id="wgRemainingVal">—</strong>
+                </div>
+              </div>
+
+              <div class="weight-goal-bar-head mt-12">
+                <span class="small" id="wgAchievedText">Progresso</span>
+                <strong class="small" id="wgPctText" style="color:var(--accent);">0%</strong>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill fill-protein" id="wgProgressFill" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+
           <div class="info-banner">
             ℹ️ <strong>Nota sobre balança:</strong> oscilações diárias de 0,5 kg a 1,5 kg costumam refletir retenção hídrica, sódio, glicogênio muscular ou trânsito intestinal — não perda ou ganho real de gordura. Priorize sempre a <strong>média semanal</strong> e a tendência ao longo de 2 a 3 semanas.
           </div>
@@ -1136,6 +1312,53 @@
                   <canvas id="evalSkinfoldChart"></canvas>
                 </div>
                 <div id="evalSkinfoldDisplayTable"></div>
+              </div>
+            </div>
+
+            <!-- 📏 Comparativo de Avaliações Físicas (Antes × Depois) -->
+            <div class="card mb-16" id="evalCompareCard">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Evolução Corporal Comparada</span>
+                  <h2>📏 Comparativo Antes × Depois</h2>
+                </div>
+                <div class="eval-compare-selectors hidden" id="evalCompareSelectors">
+                  <select id="evalCompareBeforeSel" class="input input-sm" aria-label="Avaliação Antes"></select>
+                  <span class="muted small">→</span>
+                  <select id="evalCompareAfterSel" class="input input-sm" aria-label="Avaliação Depois"></select>
+                </div>
+              </div>
+
+              <div id="evalCompareEmptyNote" class="info-banner" style="margin-bottom:0;">
+                📥 Quando você importar sua <strong>2ª avaliação física</strong> (PDF, DOCX ou manual), este painel gera automaticamente gráficos e deltas comparando <strong>% de Gordura, Massa Magra, Cintura e Soma das Dobras</strong>!
+              </div>
+
+              <div id="evalCompareBody" class="hidden">
+                <div class="eval-compare-kpis mb-16" id="evalCompareKpis"></div>
+                <div class="two-col-layout">
+                  <div>
+                    <h4 class="small muted mb-8">Gráfico Comparativo (Antes × Depois)</h4>
+                    <div class="chart-box chart-sm">
+                      <canvas id="evalCompareChart"></canvas>
+                    </div>
+                  </div>
+                  <div>
+                    <h4 class="small muted mb-8">Diferenças Detalhadas (Medidas &amp; Dobras)</h4>
+                    <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
+                      <table class="data-table compact-table">
+                        <thead>
+                          <tr>
+                            <th>Métrica</th>
+                            <th>Antes</th>
+                            <th>Depois</th>
+                            <th>Diferença</th>
+                          </tr>
+                        </thead>
+                        <tbody id="evalCompareTbody"></tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 

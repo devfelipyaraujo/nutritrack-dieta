@@ -327,6 +327,7 @@
         (state.weights && state.weights.length > 0) ||
         (state.assessments && state.assessments.length > 0) ||
         (state.applications && state.applications.length > 0) ||
+        (state.workouts && Object.keys(state.workouts).length > 0) ||
         (state.hydration && Object.keys(state.hydration).length > 0)
       );
     },
@@ -344,6 +345,7 @@
         weights: Array.isArray(state.weights) ? state.weights : [],
         assessments: Array.isArray(state.assessments) ? state.assessments : [],
         applications: Array.isArray(state.applications) ? state.applications : [],
+        workouts: state.workouts && typeof state.workouts === 'object' ? state.workouts : {},
         settings: state.settings && typeof state.settings === 'object' ? state.settings : {},
         client_updated_at: state.updatedAt || new Date().toISOString()
       };
@@ -363,6 +365,7 @@
           weights: row.weights,
           assessments: row.assessments,
           applications: row.applications,
+          workouts: row.workouts,
           settings: row.settings
         });
         this._store.state = merged;
@@ -464,6 +467,7 @@
           (Array.isArray(row.meals) && row.meals.length > 0) ||
           (Array.isArray(row.assessments) && row.assessments.length > 0) ||
           (Array.isArray(row.applications) && row.applications.length > 0) ||
+          (row.workouts && Object.keys(row.workouts).length > 0) ||
           (Array.isArray(row.weights) && row.weights.length > 0)
         );
 

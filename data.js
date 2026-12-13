@@ -1189,6 +1189,7 @@
       sex: '',
       age: null,
       weight: null,
+      targetWeight: null,
       height: null,
       goal: '',
       activityLevel: '',
@@ -1225,6 +1226,7 @@
       weights: [],
       assessments: [],
       applications: [],
+      workouts: {},
       settings: {
         theme: 'dark',
         usdaApiKey: '',
@@ -1296,6 +1298,7 @@
         weights: Array.isArray(data.weights) ? data.weights : [],
         assessments: Array.isArray(data.assessments) ? data.assessments : [],
         applications: Array.isArray(data.applications) ? data.applications : [],
+        workouts: data.workouts && typeof data.workouts === 'object' ? data.workouts : {},
         settings: { ...defaults.settings, ...(data.settings || {}) }
       };
     },
@@ -1904,6 +1907,257 @@
       this.save();
     },
 
+    // --- CHECK-IN DE TREINO DIÁRIO ---
+    getWorkout(isoDate) {
+      const map = this.state.workouts && typeof this.state.workouts === 'object' ? this.state.workouts : {};
+      const entry = map[isoDate];
+      if (!entry) {
+        return {
+          strength: false,
+          strengthMin: this.state.profile.strengthDurationMin || null,
+          cardio: false,
+          cardioKm: this.state.profile.cardioDistanceKm || null,
+          cardioPace: this.state.profile.cardioPace || ''
+        };
+      }
+      return {
+        strength: Boolean(entry.strength),
+        strengthMin: entry.strengthMin ?? (this.state.profile.strengthDurationMin || null),
+        cardio: Boolean(entry.cardio),
+        cardioKm: entry.cardioKm ?? (this.state.profile.cardioDistanceKm || null),
+        cardioPace: entry.cardioPace ?? (this.state.profile.cardioPace || '')
+      };
+    },
+
+    saveWorkout(isoDate, patch) {
+      if (!isoDate) return;
+      if (!this.state.workouts || typeof this.state.workouts !== 'object') {
+        this.state.workouts = {};
+      }
+      const prev = this.getWorkout(isoDate);
+      const next = {
+        strength: patch.strength !== undefined ? Boolean(patch.strength) : prev.strength,
+        strengthMin: patch.strengthMin !== undefined
+          ? (patch.strengthMin === '' || patch.strengthMin === null ? null : Number(patch.strengthMin))
+          : prev.strengthMin,
+        cardio: patch.cardio !== undefined ? Boolean(patch.cardio) : prev.cardio,
+        cardioKm: patch.cardioKm !== undefined
+          ? (patch.cardioKm === '' || patch.cardioKm === null ? null : Number(patch.cardioKm))
+          : prev.cardioKm,
+        cardioPace: patch.cardioPace !== undefined ? String(patch.cardioPace || '').trim() : prev.cardioPace,
+        updatedAt: new Date().toISOString()
+      };
+      if (!next.strength && !next.cardio) {
+        delete this.state.workouts[isoDate];
+      } else {
+        this.state.workouts[isoDate] = next;
+      }
+      this.save();
+      return next;
+    },
+
+    getWeeklyWorkoutsSummary(anchorIsoDate) {
+      const d = parseISODate(anchorIsoDate || getTodayISO());
+      // Semana segunda-feira -> domingo
+      const dow = d.getDay(); // 0=Dom..6=Sab
+      const diffToMon = dow === 0 ? -6 : (1 - dow);
+      const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() + diffToMon);
+      const days = [];
+      let strengthCount = 0;
+      let cardioCount = 0;
+      let totalCardioKm = 0;
+
+      for (let i = 0; i < 7; i++) {
+        const cur = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
+        const iso = toISODate(cur);
+        const w = (this.state.workouts && this.state.workouts[iso]) || null;
+        const hasStr = Boolean(w && w.strength);
+        const hasCar = Boolean(w && w.cardio);
+        if (hasStr) strengthCount++;
+        if (hasCar) {
+          cardioCount++;
+          totalCardioKm += Number(w.cardioKm) || Number(this.state.profile.cardioDistanceKm) || 0;
+        }
+        days.push({ date: iso, strength: hasStr, cardio: hasCar });
+      }
+
+      const todayWorkout = this.getWorkout(anchorIsoDate || getTodayISO());
+      const p = this.state.profile;
+      const strengthKcalToday = todayWorkout.strength
+        ? Calc.estimateStrengthSessionKcal({ weight: p.weight, strengthDurationMin: todayWorkout.strengthMin || p.strengthDurationMin || 60 })
+        : 0;
+      const cardioKcalToday = todayWorkout.cardio
+        ? Calc.estimateCardioSessionKcal({ weight: p.weight, cardioDistanceKm: todayWorkout.cardioKm || p.cardioDistanceKm || 5, cardioPace: todayWorkout.cardioPace || p.cardioPace })
+        : 0;
+
+      return {
+        days,
+        strengthCount,
+        strengthGoal: Number(p.strengthFrequency) || 0,
+        cardioCount,
+        cardioGoal: Number(p.cardioFrequency) || 0,
+        totalCardioKm: Number(totalCardioKm.toFixed(1)),
+        todayWorkout,
+        todayEstimatedKcal: strengthKcalToday + cardioKcalToday
+      };
+    },
+
+    // --- BALANÇO CALÓRICO SEMANAL (JANELA DE 7 DIAS) ---
+    getWeeklyCalorieBalance(anchorIsoDate) {
+      const anchor = anchorIsoDate || getTodayISO();
+      const goal = Math.max(1, Number(this.state.profile.caloriesGoal) || 2000);
+      const days = [];
+      let loggedDays = 0;
+      let totalConsumed = 0;
+      let totalLoggedGoal = 0;
+
+      for (let offset = -6; offset <= 0; offset++) {
+        const iso = shiftISODate(anchor, offset);
+        const totals = this.getDayTotals(iso);
+        const hasMeals = totals.mealCount > 0;
+        if (hasMeals) {
+          loggedDays++;
+          totalConsumed += totals.calories;
+          totalLoggedGoal += goal;
+        }
+        const dObj = parseISODate(iso);
+        const wd = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'][dObj.getDay()];
+        days.push({
+          date: iso,
+          weekday: wd,
+          consumed: Math.round(totals.calories),
+          goal: Math.round(goal),
+          diff: hasMeals ? Math.round(totals.calories - goal) : null,
+          hasMeals
+        });
+      }
+
+      const balanceVsGoal = Math.round(totalConsumed - totalLoggedGoal); // negativo = folga/abaixo da meta, positivo = acima
+      const avgConsumed = loggedDays > 0 ? Math.round(totalConsumed / loggedDays) : 0;
+
+      return {
+        days,
+        loggedDays,
+        dailyGoal: Math.round(goal),
+        totalConsumed: Math.round(totalConsumed),
+        totalLoggedGoal: Math.round(totalLoggedGoal),
+        balanceVsGoal,
+        avgConsumed
+      };
+    },
+
+    // --- SEQUÊNCIA DE CONSISTÊNCIA (STREAKS) ---
+    getConsistencyStreaks(anchorIsoDate) {
+      const anchor = anchorIsoDate || getTodayISO();
+      const p = this.state.profile;
+      const protTarget = Math.max(1, Number(p.proteinGoal) || 140) * 0.90;
+      const waterTargetMl = Math.max(500, (Number(p.waterGoalLiters) || 2.5) * 1000) * 0.90;
+
+      const evalDay = (iso) => {
+        const totals = this.getDayTotals(iso);
+        const waterMl = this.getHydrationTotalMl(iso);
+        return {
+          hasMeals: totals.mealCount > 0,
+          hitProtein: totals.protein >= protTarget,
+          hitWater: waterMl >= waterTargetMl
+        };
+      };
+
+      const computeStreak = (predicateKey) => {
+        let streak = 0;
+        const todayEval = evalDay(anchor);
+        // Se hoje ainda não bateu, começa contando a partir de ontem (para não zerar logo de manhã)
+        let cursorOffset = todayEval[predicateKey] ? 0 : -1;
+        for (let step = 0; step < 365; step++) {
+          const iso = shiftISODate(anchor, cursorOffset - step);
+          const res = evalDay(iso);
+          if (res[predicateKey]) {
+            streak++;
+          } else {
+            break;
+          }
+        }
+        return streak;
+      };
+
+      const last7Days = [];
+      for (let offset = -6; offset <= 0; offset++) {
+        const iso = shiftISODate(anchor, offset);
+        const dObj = parseISODate(iso);
+        const wd = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'][dObj.getDay()];
+        const res = evalDay(iso);
+        last7Days.push({ date: iso, shortDay: wd, ...res });
+      }
+
+      return {
+        loggingStreak: computeStreak('hasMeals'),
+        proteinStreak: computeStreak('hitProtein'),
+        waterStreak: computeStreak('hitWater'),
+        last7Days
+      };
+    },
+
+    // --- META DE PESO & MÉDIA MÓVEL DE 7 DIAS ---
+    getWeightGoalProgress() {
+      const sorted = this.getWeightsSorted();
+      const targetWeight = this.state.profile.targetWeight ? Number(this.state.profile.targetWeight) : null;
+      const startWeight = sorted.length > 0 ? sorted[0].weight : (Number(this.state.profile.weight) || null);
+      const latestWeight = sorted.length > 0 ? sorted[sorted.length - 1].weight : (Number(this.state.profile.weight) || null);
+
+      // Média móvel dos últimos 7 dias a partir do registro mais recente
+      let movingAvg7d = null;
+      let movingAvgCount = 0;
+      if (sorted.length > 0) {
+        const latestIso = sorted[sorted.length - 1].date;
+        const cutoffIso = shiftISODate(latestIso, -6);
+        const windowEntries = sorted.filter((w) => w.date >= cutoffIso && w.date <= latestIso);
+        movingAvgCount = windowEntries.length;
+        if (windowEntries.length >= 2) {
+          movingAvg7d = Number((windowEntries.reduce((s, w) => s + w.weight, 0) / windowEntries.length).toFixed(2));
+        }
+      }
+
+      const effectiveCurrent = movingAvg7d !== null ? movingAvg7d : latestWeight;
+      let pct = 0;
+      let remainingKg = null;
+      let achievedKg = null;
+      let direction = 'loss'; // loss | gain | maintain
+
+      if (targetWeight && startWeight && effectiveCurrent) {
+        const totalDelta = targetWeight - startWeight;
+        if (Math.abs(totalDelta) < 0.1) {
+          direction = 'maintain';
+          remainingKg = Number((effectiveCurrent - targetWeight).toFixed(1));
+          pct = Math.abs(remainingKg) <= 0.5 ? 100 : Math.max(0, Math.round(100 - Math.abs(remainingKg) * 15));
+        } else if (totalDelta < 0) {
+          // Emagrecimento (meta menor que peso inicial)
+          direction = 'loss';
+          achievedKg = Number((startWeight - effectiveCurrent).toFixed(2));
+          remainingKg = Number(Math.max(0, effectiveCurrent - targetWeight).toFixed(2));
+          pct = Math.max(0, Math.min(100, Math.round((achievedKg / (startWeight - targetWeight)) * 100)));
+        } else {
+          // Ganho de peso (meta maior que peso inicial)
+          direction = 'gain';
+          achievedKg = Number((effectiveCurrent - startWeight).toFixed(2));
+          remainingKg = Number(Math.max(0, targetWeight - effectiveCurrent).toFixed(2));
+          pct = Math.max(0, Math.min(100, Math.round((achievedKg / (targetWeight - startWeight)) * 100)));
+        }
+      }
+
+      return {
+        startWeight,
+        latestWeight,
+        movingAvg7d,
+        movingAvgCount,
+        effectiveCurrent,
+        targetWeight,
+        achievedKg,
+        remainingKg,
+        pct,
+        direction
+      };
+    },
+
     // --- BACKUP, IMPORTAÇÃO E EXPORTAÇÃO ---
     exportJSON() {
       return JSON.stringify(
@@ -2010,6 +2264,7 @@
       this.state.weights = [];
       this.state.assessments = [];
       this.state.applications = [];
+      this.state.workouts = {};
       this.save();
     },
 

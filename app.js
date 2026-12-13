@@ -80,6 +80,7 @@
       weight: null,
       hydration: null,
       evalSkinfolds: null,
+      evalCompare: null,
       applications: null,
       repCalories: null,
       repProtein: null,
@@ -397,8 +398,162 @@
     // Alertas inteligentes (Regra 13)
     renderDashboardAlerts(date, totals, waterL, p);
 
+    // Check-in de Treino, Sequência (Streak) e Balanço Calórico Semanal
+    renderDashboardWorkoutCheckin(date);
+    renderDashboardStreaks(date);
+    renderDashboardWeeklyBalance(date);
+
     // Lista de refeições do dia
     renderMealsListContainer($('dashMealsList'), meals, { emptyDate: date });
+  }
+
+  function renderDashboardWorkoutCheckin(date) {
+    const summary = Store.getWeeklyWorkoutsSummary(date);
+    const w = summary.todayWorkout;
+
+    const strBtn = $('dashToggleStrengthBtn');
+    const carBtn = $('dashToggleCardioBtn');
+    if (!strBtn || !carBtn) return;
+
+    strBtn.classList.toggle('active', w.strength);
+    $('dashStrengthCheck').textContent = w.strength ? '✓' : '○';
+    $('dashStrengthSub').textContent = w.strength
+      ? `Concluído${w.strengthMin ? ` • ${w.strengthMin} min` : ''}`
+      : 'Toque para marcar hoje';
+
+    carBtn.classList.toggle('active', w.cardio);
+    $('dashCardioCheck').textContent = w.cardio ? '✓' : '○';
+    $('dashCardioSub').textContent = w.cardio
+      ? `Concluído${w.cardioKm ? ` • ${formatNumber(w.cardioKm, 1)} km` : ''}${w.cardioPace ? ` (${w.cardioPace})` : ''}`
+      : 'Toque para marcar hoje';
+
+    const detailsRow = $('dashWorkoutDetailsRow');
+    const anyActive = w.strength || w.cardio;
+    detailsRow?.classList.toggle('hidden', !anyActive);
+    $('dashStrengthMinWrap')?.classList.toggle('hidden', !w.strength);
+    $('dashCardioKmWrap')?.classList.toggle('hidden', !w.cardio);
+    $('dashCardioPaceWrap')?.classList.toggle('hidden', !w.cardio);
+
+    if ($('dashWorkoutStrengthMin') && document.activeElement !== $('dashWorkoutStrengthMin')) {
+      $('dashWorkoutStrengthMin').value = w.strengthMin ?? '';
+    }
+    if ($('dashWorkoutCardioKm') && document.activeElement !== $('dashWorkoutCardioKm')) {
+      $('dashWorkoutCardioKm').value = w.cardioKm ?? '';
+    }
+    if ($('dashWorkoutCardioPace') && document.activeElement !== $('dashWorkoutCardioPace')) {
+      $('dashWorkoutCardioPace').value = w.cardioPace || '';
+    }
+
+    const kcalBadge = $('dashWorkoutKcalBadge');
+    if (kcalBadge) {
+      if (summary.todayEstimatedKcal > 0) {
+        kcalBadge.textContent = `~${formatInt(summary.todayEstimatedKcal)} kcal treino`;
+        kcalBadge.classList.remove('hidden');
+      } else {
+        kcalBadge.classList.add('hidden');
+      }
+    }
+
+    const strGoal = summary.strengthGoal;
+    const carGoal = summary.cardioGoal;
+    $('dashWeekStrengthText').textContent = strGoal > 0 ? `${summary.strengthCount} / ${strGoal}` : `${summary.strengthCount}x`;
+    $('dashWeekStrengthBar').style.width = `${Math.min(100, strGoal > 0 ? (summary.strengthCount / strGoal) * 100 : (summary.strengthCount > 0 ? 100 : 0))}%`;
+
+    const kmTag = summary.totalCardioKm > 0 ? ` (${formatNumber(summary.totalCardioKm, 1)} km)` : '';
+    $('dashWeekCardioText').textContent = (carGoal > 0 ? `${summary.cardioCount} / ${carGoal}` : `${summary.cardioCount}x`) + kmTag;
+    $('dashWeekCardioBar').style.width = `${Math.min(100, carGoal > 0 ? (summary.cardioCount / carGoal) * 100 : (summary.cardioCount > 0 ? 100 : 0))}%`;
+  }
+
+  function renderDashboardStreaks(date) {
+    const s = Store.getConsistencyStreaks(date);
+    if (!$('streakLoggingCount')) return;
+
+    $('streakLoggingCount').textContent = formatInt(s.loggingStreak);
+    $('streakProteinCount').textContent = formatInt(s.proteinStreak);
+    $('streakWaterCount').textContent = formatInt(s.waterStreak);
+
+    const best = Math.max(s.loggingStreak, s.proteinStreak, s.waterStreak);
+    $('dashStreakBestBadge').textContent = best > 0 ? `🔥 Melhor: ${best} ${best === 1 ? 'dia' : 'dias'}` : 'Comece hoje!';
+
+    const todayIso = getTodayISO();
+    $('dashStreak7DayGrid').innerHTML = s.last7Days.map((d) => {
+      const tip = `${formatDateBR(d.date)}: ${d.hasMeals ? 'Refeições ✓' : 'Sem refeições'} | ${d.hitProtein ? 'Proteína ✓' : 'Proteína —'} | ${d.hitWater ? 'Água ✓' : 'Água —'}`;
+      return `
+        <div class="streak-day-cell ${d.date === todayIso ? 'today' : ''}" title="${escapeHtml(tip)}">
+          <span class="sday-lbl">${d.shortDay}</span>
+          <div class="streak-dots-row">
+            <span class="sdot meal ${d.hasMeals ? 'on' : ''}"></span>
+            <span class="sdot prot ${d.hitProtein ? 'on' : ''}"></span>
+            <span class="sdot water ${d.hitWater ? 'on' : ''}"></span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderDashboardWeeklyBalance(date) {
+    const wb = Store.getWeeklyCalorieBalance(date);
+    const summaryEl = $('dashWeeklyBalanceSummary');
+    const barsEl = $('dashWeeklyBarsGrid');
+    const badgeEl = $('dashWeeklyBalanceBadge');
+    if (!summaryEl || !barsEl || !badgeEl) return;
+
+    if (wb.loggedDays === 0) {
+      badgeEl.textContent = 'Sem registros nos últimos 7 dias';
+      badgeEl.className = 'badge badge-neutral';
+      summaryEl.innerHTML = `<p class="muted small">Registre suas refeições para acompanhar o saldo acumulado da semana (ideal para equilibrar dias mais livres).</p>`;
+    } else {
+      const diff = wb.balanceVsGoal;
+      if (diff <= 0) {
+        badgeEl.textContent = `${formatInt(Math.abs(diff))} kcal de margem acumulada`;
+        badgeEl.className = 'badge badge-accent';
+      } else {
+        badgeEl.textContent = `+${formatInt(diff)} kcal acima da meta`;
+        badgeEl.className = 'badge badge-danger';
+      }
+
+      summaryEl.innerHTML = `
+        <div class="wb-stat-box">
+          <span>Dias registrados (7d)</span>
+          <strong>${wb.loggedDays} / 7 dias</strong>
+        </div>
+        <div class="wb-stat-box">
+          <span>Média diária</span>
+          <strong>${formatInt(wb.avgConsumed)} kcal</strong>
+        </div>
+        <div class="wb-stat-box">
+          <span>Total consumido</span>
+          <strong>${formatInt(wb.totalConsumed)} kcal</strong>
+        </div>
+        <div class="wb-stat-box">
+          <span>Saldo vs Meta (${formatInt(wb.totalLoggedGoal)} kcal)</span>
+          <strong style="color:${diff <= 0 ? 'var(--accent)' : 'var(--rose)'};">${diff > 0 ? '+' : ''}${formatInt(diff)} kcal</strong>
+        </div>
+      `;
+    }
+
+    const maxKcal = Math.max(wb.dailyGoal * 1.15, ...wb.days.map((d) => d.consumed), 100);
+    const todayIso = getTodayISO();
+    barsEl.innerHTML = wb.days.map((d) => {
+      const pctH = d.hasMeals ? Math.max(8, Math.min(100, Math.round((d.consumed / maxKcal) * 100))) : 0;
+      let cls = 'empty';
+      if (d.hasMeals) {
+        const ratio = d.consumed / wb.dailyGoal;
+        cls = ratio > 1.08 ? 'high' : (ratio < 0.85 ? 'low' : 'ok');
+      }
+      const title = d.hasMeals
+        ? `${formatDateBR(d.date)}: ${formatInt(d.consumed)} / ${formatInt(d.goal)} kcal (${d.diff > 0 ? '+' : ''}${formatInt(d.diff)} kcal)`
+        : `${formatDateBR(d.date)}: Sem registros`;
+      return `
+        <div class="wb-day-col ${d.date === todayIso ? 'today' : ''}" title="${escapeHtml(title)}">
+          <span class="wb-day-kcal">${d.hasMeals ? formatInt(d.consumed) : '—'}</span>
+          <div class="wb-bar-track">
+            <div class="wb-bar-fill ${cls}" style="height:${pctH}%"></div>
+          </div>
+          <span class="wb-day-wd">${d.weekday}</span>
+        </div>
+      `;
+    }).join('');
   }
 
   function renderDashboardAlerts(date, totals, waterL, profile) {
@@ -1566,8 +1721,58 @@
       `).join('');
     }
 
+    renderWeightGoalCard();
     renderWeightChart(weights);
     renderHydrationSection();
+  }
+
+  function renderWeightGoalCard() {
+    const g = Store.getWeightGoalProgress();
+    const input = $('evoTargetWeightInput');
+    if (input && document.activeElement !== input) {
+      input.value = g.targetWeight ? g.targetWeight : '';
+    }
+    const emptyEl = $('evoGoalEmptyState');
+    const bodyEl = $('evoGoalProgressBody');
+    if (!emptyEl || !bodyEl) return;
+
+    if (!g.targetWeight || !g.startWeight || !g.effectiveCurrent) {
+      emptyEl.classList.remove('hidden');
+      bodyEl.classList.add('hidden');
+      return;
+    }
+
+    emptyEl.classList.add('hidden');
+    bodyEl.classList.remove('hidden');
+
+    $('wgStartVal').textContent = `${formatNumber(g.startWeight, 1)} kg`;
+    $('wgCurrentLabel').textContent = g.movingAvg7d !== null
+      ? `Média Móvel 7d (${g.movingAvgCount}x)`
+      : 'Peso Mais Recente';
+    $('wgCurrentVal').textContent = `${formatNumber(g.effectiveCurrent, 2)} kg`;
+    $('wgTargetVal').textContent = `${formatNumber(g.targetWeight, 1)} kg`;
+
+    if (g.direction === 'maintain') {
+      $('wgRemainingVal').textContent = `${g.remainingKg > 0 ? '+' : ''}${formatNumber(g.remainingKg, 1)} kg`;
+      $('wgAchievedText').textContent = Math.abs(g.remainingKg) <= 0.5
+        ? '✅ Dentro da faixa de manutenção!'
+        : `Diferença atual para manutenção: ${formatNumber(Math.abs(g.remainingKg), 1)} kg`;
+    } else if (g.direction === 'loss') {
+      $('wgRemainingVal').textContent = g.remainingKg <= 0 ? '🎉 Meta atingida!' : `${formatNumber(g.remainingKg, 1)} kg`;
+      const achieved = g.achievedKg || 0;
+      $('wgAchievedText').textContent = achieved >= 0
+        ? `Eliminados até agora: ${formatNumber(achieved, 1)} kg (base ${g.movingAvg7d !== null ? 'média 7d' : 'peso atual'})`
+        : `Variação atual: +${formatNumber(Math.abs(achieved), 1)} kg em relação ao inicial`;
+    } else {
+      $('wgRemainingVal').textContent = g.remainingKg <= 0 ? '🎉 Meta atingida!' : `${formatNumber(g.remainingKg, 1)} kg`;
+      const achieved = g.achievedKg || 0;
+      $('wgAchievedText').textContent = achieved >= 0
+        ? `Ganho até agora: +${formatNumber(achieved, 1)} kg (base ${g.movingAvg7d !== null ? 'média 7d' : 'peso atual'})`
+        : `Variação atual: ${formatNumber(achieved, 1)} kg em relação ao inicial`;
+    }
+
+    $('wgPctText').textContent = `${g.pct}%`;
+    $('wgProgressFill').style.width = `${g.pct}%`;
   }
 
   function groupWeightsByPeriod(weights, mode) {
@@ -1615,23 +1820,37 @@
     const labels = series.labels.length > 0 ? series.labels : ['Sem registros'];
     const values = series.values.length > 0 ? series.values : [Store.state.profile.weight];
 
+    const targetW = Store.state.profile.targetWeight ? Number(Store.state.profile.targetWeight) : null;
+    const allY = targetW ? [...values, targetW] : [...values];
+
+    const datasets = [{
+      label: UI.weightChartMode === 'daily' ? 'Peso (kg)' : 'Peso médio (kg)',
+      data: values,
+      borderColor: '#10b981',
+      backgroundColor: 'rgba(16, 185, 129, 0.16)',
+      borderWidth: 2.5,
+      tension: 0.3,
+      fill: true,
+      pointRadius: 5,
+      pointHoverRadius: 7,
+      pointBackgroundColor: '#10b981'
+    }];
+
+    if (targetW) {
+      datasets.push({
+        label: `Meta (${formatNumber(targetW, 1)} kg)`,
+        data: labels.map(() => targetW),
+        borderColor: '#f59e0b',
+        borderDash: [6, 5],
+        borderWidth: 2,
+        pointRadius: 0,
+        fill: false
+      });
+    }
+
     UI.charts.weight = new global.Chart(canvas, {
       type: 'line',
-      data: {
-        labels,
-        datasets: [{
-          label: UI.weightChartMode === 'daily' ? 'Peso (kg)' : 'Peso médio (kg)',
-          data: values,
-          borderColor: '#10b981',
-          backgroundColor: 'rgba(16, 185, 129, 0.16)',
-          borderWidth: 2.5,
-          tension: 0.3,
-          fill: true,
-          pointRadius: 5,
-          pointHoverRadius: 7,
-          pointBackgroundColor: '#10b981'
-        }]
-      },
+      data: { labels, datasets },
       options: {
         responsive: true,
         maintainAspectRatio: false,
@@ -1643,8 +1862,8 @@
           y: {
             ticks: { color: colors.text },
             grid: { color: colors.grid },
-            suggestedMin: Math.floor(Math.min(...values) - 2),
-            suggestedMax: Math.ceil(Math.max(...values) + 2)
+            suggestedMin: Math.floor(Math.min(...allY) - 2),
+            suggestedMax: Math.ceil(Math.max(...allY) + 2)
           }
         }
       }
@@ -2063,6 +2282,9 @@
       sfChartWrap.classList.add('hidden');
     }
 
+    // Comparativo Antes x Depois (quando houver 2+ avaliações)
+    renderAssessmentComparison();
+
     // Todas as tabelas extraídas do documento
     const tablesCard = $('evalAllTablesCard');
     const tables = Array.isArray(active.extractedTables) ? active.extractedTables : [];
@@ -2073,6 +2295,189 @@
     } else {
       tablesCard.classList.add('hidden');
     }
+  }
+
+  function renderAssessmentComparison() {
+    const list = Store.getAssessmentsSorted(); // mais recente primeiro
+    const emptyNote = $('evalCompareEmptyNote');
+    const bodyEl = $('evalCompareBody');
+    const selWrap = $('evalCompareSelectors');
+    const beforeSel = $('evalCompareBeforeSel');
+    const afterSel = $('evalCompareAfterSel');
+    if (!emptyNote || !bodyEl || !selWrap) return;
+
+    if (list.length < 2) {
+      emptyNote.classList.remove('hidden');
+      bodyEl.classList.add('hidden');
+      selWrap.classList.add('hidden');
+      destroyChart('evalCompare');
+      return;
+    }
+
+    emptyNote.classList.add('hidden');
+    bodyEl.classList.remove('hidden');
+    selWrap.classList.remove('hidden');
+
+    // Ordena cronologicamente para os seletores
+    const chrono = [...list].reverse();
+    const prevBefore = beforeSel.value;
+    const prevAfter = afterSel.value;
+
+    const optsHtml = chrono.map((a, idx) =>
+      `<option value="${a.id}">${formatDateBR(a.date)}${a.weight ? ` (${formatNumber(a.weight, 1)} kg)` : ` (#${idx + 1})`}</option>`
+    ).join('');
+    beforeSel.innerHTML = optsHtml;
+    afterSel.innerHTML = optsHtml;
+
+    const ids = new Set(chrono.map((a) => a.id));
+    beforeSel.value = ids.has(prevBefore) ? prevBefore : chrono[chrono.length - 2].id;
+    afterSel.value = ids.has(prevAfter) ? prevAfter : chrono[chrono.length - 1].id;
+    if (beforeSel.value === afterSel.value && chrono.length >= 2) {
+      beforeSel.value = chrono[0].id;
+      afterSel.value = chrono[chrono.length - 1].id;
+    }
+
+    updateAssessmentComparisonView();
+  }
+
+  function updateAssessmentComparisonView() {
+    const list = Store.getAssessmentsSorted();
+    const before = list.find((a) => a.id === $('evalCompareBeforeSel')?.value);
+    const after = list.find((a) => a.id === $('evalCompareAfterSel')?.value);
+    if (!before || !after) return;
+
+    const getVal = (obj, path) => {
+      const parts = path.split('.');
+      let cur = obj;
+      for (const p of parts) {
+        if (!cur || cur[p] === undefined || cur[p] === null || cur[p] === '') return null;
+        cur = cur[p];
+      }
+      const n = Number(cur);
+      return Number.isFinite(n) ? n : null;
+    };
+
+    const kpiSpecs = [
+      { label: 'Peso Corporal', path: 'weight', unit: 'kg', lowerBetter: true },
+      { label: '% de Gordura', path: 'bodyFatPct', unit: '%', lowerBetter: true },
+      { label: 'Massa de Gordura', path: 'fatMassKg', unit: 'kg', lowerBetter: true },
+      { label: 'Massa Magra', path: 'leanMassKg', unit: 'kg', lowerBetter: false },
+      { label: 'Cintura', path: 'circumferences.cintura', unit: 'cm', lowerBetter: true },
+      { label: 'Soma das Dobras', path: 'skinfoldsSum', unit: 'mm', lowerBetter: true }
+    ];
+
+    $('evalCompareKpis').innerHTML = kpiSpecs.map((spec) => {
+      const v1 = getVal(before, spec.path);
+      const v2 = getVal(after, spec.path);
+      let deltaHtml = '<span class="ec-delta neutral">—</span>';
+      if (v1 !== null && v2 !== null) {
+        const diff = Number((v2 - v1).toFixed(2));
+        const sign = diff > 0 ? '+' : '';
+        const isGood = Math.abs(diff) < 0.05 ? null : (spec.lowerBetter ? diff < 0 : diff > 0);
+        const cls = isGood === null ? 'neutral' : (isGood ? 'good' : 'warn');
+        deltaHtml = `<span class="ec-delta ${cls}">${sign}${formatNumber(diff, 1)} ${spec.unit}</span>`;
+      }
+      return `
+        <div class="ec-kpi-box">
+          <span class="ec-lbl">${spec.label}</span>
+          <span class="ec-vals">${v1 !== null ? formatNumber(v1, 1) : '—'} → <strong>${v2 !== null ? formatNumber(v2, 1) : '—'}</strong> ${spec.unit}</span>
+          ${deltaHtml}
+        </div>
+      `;
+    }).join('');
+
+    // Gráfico comparativo Antes x Depois
+    destroyChart('evalCompare');
+    if (global.Chart && $('evalCompareChart')) {
+      const colors = getThemeChartColors();
+      const chartSpecs = [
+        { label: '% Gordura', path: 'bodyFatPct' },
+        { label: 'M. Gorda (kg)', path: 'fatMassKg' },
+        { label: 'M. Magra (kg)', path: 'leanMassKg' },
+        { label: 'Cintura (cm)', path: 'circumferences.cintura' },
+        { label: 'Σ Dobras (mm)', path: 'skinfoldsSum' }
+      ].filter((s) => getVal(before, s.path) !== null || getVal(after, s.path) !== null);
+
+      UI.charts.evalCompare = new global.Chart($('evalCompareChart'), {
+        type: 'bar',
+        data: {
+          labels: chartSpecs.map((s) => s.label),
+          datasets: [
+            {
+              label: `Antes (${formatDateBR(before.date)})`,
+              data: chartSpecs.map((s) => getVal(before, s.path) ?? 0),
+              backgroundColor: 'rgba(148, 163, 184, 0.55)',
+              borderColor: '#94a3b8',
+              borderWidth: 1,
+              borderRadius: 5
+            },
+            {
+              label: `Depois (${formatDateBR(after.date)})`,
+              data: chartSpecs.map((s) => getVal(after, s.path) ?? 0),
+              backgroundColor: 'rgba(16, 185, 129, 0.78)',
+              borderColor: '#10b981',
+              borderWidth: 1,
+              borderRadius: 5
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: colors.text } } },
+          scales: {
+            x: { ticks: { color: colors.text }, grid: { display: false } },
+            y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+          }
+        }
+      });
+    }
+
+    // Tabela completa de diferenças (Composição, Circunferências e Dobras)
+    const tableMetrics = [
+      { label: 'Peso (kg)', path: 'weight', lowerBetter: true },
+      { label: 'IMC (kg/m²)', path: 'bmi', lowerBetter: true },
+      { label: '% de Gordura', path: 'bodyFatPct', lowerBetter: true },
+      { label: 'Massa de Gordura (kg)', path: 'fatMassKg', lowerBetter: true },
+      { label: 'Massa Magra (kg)', path: 'leanMassKg', lowerBetter: false },
+      { label: 'Massa Muscular (kg)', path: 'muscleMassKg', lowerBetter: false },
+      { label: 'Cintura (cm)', path: 'circumferences.cintura', lowerBetter: true },
+      { label: 'Abdômen (cm)', path: 'circumferences.abdomen', lowerBetter: true },
+      { label: 'Quadril (cm)', path: 'circumferences.quadril', lowerBetter: true },
+      { label: 'Tórax / Peito (cm)', path: 'circumferences.torax', lowerBetter: false },
+      { label: 'Braço Direito (cm)', path: 'circumferences.bracoDireito', lowerBetter: false },
+      { label: 'Braço Esquerdo (cm)', path: 'circumferences.bracoEsquerdo', lowerBetter: false },
+      { label: 'Coxa Direita (cm)', path: 'circumferences.coxaDireita', lowerBetter: false },
+      { label: 'Panturrilha Dir. (cm)', path: 'circumferences.panturrilhaDireita', lowerBetter: false },
+      { label: 'Soma das Dobras (mm)', path: 'skinfoldsSum', lowerBetter: true },
+      { label: 'Dobra Abdominal (mm)', path: 'skinfolds.abdominal', lowerBetter: true },
+      { label: 'Dobra Suprailíaca (mm)', path: 'skinfolds.suprailiaca', lowerBetter: true },
+      { label: 'Dobra Subescapular (mm)', path: 'skinfolds.subescapular', lowerBetter: true },
+      { label: 'Dobra Peitoral (mm)', path: 'skinfolds.peitoral', lowerBetter: true },
+      { label: 'Dobra Tricipital (mm)', path: 'skinfolds.tricipital', lowerBetter: true },
+      { label: 'Dobra Coxa (mm)', path: 'skinfolds.coxa', lowerBetter: true }
+    ].filter((m) => getVal(before, m.path) !== null || getVal(after, m.path) !== null);
+
+    $('evalCompareTbody').innerHTML = tableMetrics.map((m) => {
+      const v1 = getVal(before, m.path);
+      const v2 = getVal(after, m.path);
+      let deltaCell = '<span class="muted">—</span>';
+      if (v1 !== null && v2 !== null) {
+        const diff = Number((v2 - v1).toFixed(2));
+        const sign = diff > 0 ? '+' : '';
+        const isGood = Math.abs(diff) < 0.05 ? null : (m.lowerBetter ? diff < 0 : diff > 0);
+        const cls = isGood === null ? 'delta-flat' : (isGood ? 'delta-down' : 'delta-up');
+        deltaCell = `<span class="delta-pill ${cls}" style="margin-left:0;">${sign}${formatNumber(diff, 1)}</span>`;
+      }
+      return `
+        <tr>
+          <td>${m.label}</td>
+          <td>${v1 !== null ? formatNumber(v1, 1) : '—'}</td>
+          <td><strong>${v2 !== null ? formatNumber(v2, 1) : '—'}</strong></td>
+          <td>${deltaCell}</td>
+        </tr>
+      `;
+    }).join('');
   }
 
   // =========================================================================
@@ -3650,6 +4055,153 @@
       reader.readAsText(file);
     };
     $('sidebarImportJsonInput').addEventListener('change', handleSidebarOrSettingsImport);
+
+    // --- DASHBOARD: CHECK-IN DE TREINO ---
+    const saveTodayWorkoutPatch = (patch) => {
+      Store.saveWorkout(UI.activeDate, patch);
+      renderDashboardWorkoutCheckin(UI.activeDate);
+    };
+
+    $('dashToggleStrengthBtn')?.addEventListener('click', () => {
+      const cur = Store.getWorkout(UI.activeDate);
+      saveTodayWorkoutPatch({ strength: !cur.strength });
+      showToast(!cur.strength ? '🏋️ Musculação marcada para este dia!' : 'Musculação desmarcada.');
+    });
+
+    $('dashToggleCardioBtn')?.addEventListener('click', () => {
+      const cur = Store.getWorkout(UI.activeDate);
+      saveTodayWorkoutPatch({ cardio: !cur.cardio });
+      showToast(!cur.cardio ? '🏃 Corrida/Cardio marcado para este dia!' : 'Corrida/Cardio desmarcado.');
+    });
+
+    $('dashWorkoutStrengthMin')?.addEventListener('change', (e) => {
+      saveTodayWorkoutPatch({ strengthMin: e.target.value });
+    });
+    $('dashWorkoutCardioKm')?.addEventListener('change', (e) => {
+      saveTodayWorkoutPatch({ cardioKm: e.target.value });
+    });
+    $('dashWorkoutCardioPace')?.addEventListener('change', (e) => {
+      saveTodayWorkoutPatch({ cardioPace: e.target.value });
+    });
+
+    // --- EVOLUÇÃO: META DE PESO ---
+    $('evoTargetWeightForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const raw = $('evoTargetWeightInput').value.trim();
+      if (!raw) {
+        Store.updateProfile({ targetWeight: null });
+        renderEvolution();
+        showToast('Meta de peso removida.');
+        return;
+      }
+      const val = Number(raw);
+      if (Number.isNaN(val) || val < 30 || val > 300) {
+        showToast('Informe um peso-alvo realista entre 30 e 300 kg.', 'warn');
+        return;
+      }
+      Store.updateProfile({ targetWeight: Number(val.toFixed(1)) });
+      renderEvolution();
+      showToast(`🎯 Meta de peso definida em ${formatNumber(val, 1)} kg!`);
+    });
+
+    // --- AVALIAÇÃO FÍSICA: COMPARATIVO ANTES x DEPOIS ---
+    $('evalCompareBeforeSel')?.addEventListener('change', updateAssessmentComparisonView);
+    $('evalCompareAfterSel')?.addEventListener('change', updateAssessmentComparisonView);
+
+    // --- REGISTRO POR VOZ (WEB SPEECH API pt-BR) ---
+    let speechRec = null;
+    let isListeningVoice = false;
+    let voiceTranscriptBuffer = '';
+
+    const stopVoiceRecording = (autoAnalyze = false) => {
+      isListeningVoice = false;
+      const btn = $('voiceRecordBtn');
+      const bar = $('voiceStatusBar');
+      if (btn) {
+        btn.classList.remove('recording');
+        btn.textContent = '🎙️ Ditar por Voz';
+      }
+      bar?.classList.add('hidden');
+      if (speechRec) {
+        try { speechRec.stop(); } catch (e) {}
+      }
+      if (autoAnalyze && $('mealPasteInput')?.value.trim()) {
+        handleAnalyzeText(false);
+      }
+    };
+
+    const startVoiceRecording = () => {
+      const SpeechRecognitionCtor = global.SpeechRecognition || global.webkitSpeechRecognition;
+      if (!SpeechRecognitionCtor) {
+        showToast('Seu navegador não suporta ditado por voz nativo. Use Chrome, Edge ou Safari (ou o microfone do teclado do celular).', 'warn');
+        return;
+      }
+      if (isListeningVoice) {
+        stopVoiceRecording(true);
+        return;
+      }
+
+      speechRec = new SpeechRecognitionCtor();
+      speechRec.lang = 'pt-BR';
+      speechRec.continuous = true;
+      speechRec.interimResults = true;
+
+      voiceTranscriptBuffer = $('mealPasteInput').value.trim();
+      isListeningVoice = true;
+
+      const btn = $('voiceRecordBtn');
+      const bar = $('voiceStatusBar');
+      if (btn) {
+        btn.classList.add('recording');
+        btn.textContent = '⏹️ Parar ditado';
+      }
+      bar?.classList.remove('hidden');
+      if ($('voiceStatusTitle')) $('voiceStatusTitle').textContent = 'Ouvindo em português... fale sua refeição!';
+      if ($('voiceInterimText')) $('voiceInterimText').textContent = 'Ex.: "almocei 180g de frango grelhado, 100g de arroz e uma colher de requeijão"';
+
+      let sessionFinal = '';
+      speechRec.onresult = (event) => {
+        let interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const piece = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            sessionFinal += (sessionFinal ? '\n' : '') + piece.trim();
+          } else {
+            interim += piece;
+          }
+        }
+        if ($('voiceInterimText') && (interim || sessionFinal)) {
+          $('voiceInterimText').textContent = interim || sessionFinal;
+        }
+        const combined = [voiceTranscriptBuffer, sessionFinal].filter(Boolean).join('\n');
+        $('mealPasteInput').value = combined;
+      };
+
+      speechRec.onerror = (event) => {
+        if (event.error === 'not-allowed') {
+          showToast('Permissão do microfone negada. Libere o microfone no navegador para ditar por voz.', 'error');
+        } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          showToast(`Erro no reconhecimento de voz: ${event.error}`, 'error');
+        }
+        stopVoiceRecording(false);
+      };
+
+      speechRec.onend = () => {
+        if (isListeningVoice) {
+          stopVoiceRecording(true);
+        }
+      };
+
+      try {
+        speechRec.start();
+      } catch (err) {
+        showToast('Não foi possível iniciar o microfone agora.', 'error');
+        stopVoiceRecording(false);
+      }
+    };
+
+    $('voiceRecordBtn')?.addEventListener('click', startVoiceRecording);
+    $('voiceStopBtn')?.addEventListener('click', () => stopVoiceRecording(true));
 
     // --- VIEW: APLICAÇÃO ---
     const openAppVideoModal = () => {

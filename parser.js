@@ -158,10 +158,64 @@
    * Mantém intacto: "100g de frango com creme de milho", "100g de tomate com pepino"
    */
   function splitCompoundFoodLine(line) {
-    const cleaned = String(line || '').replace(/^[-•*]\s*/, '').trim();
+    const cleaned = String(line || '')
+      .replace(/^[-•*]\s*/, '')
+      .replace(/[.!?]+$/, '')
+      .trim();
     if (!cleaned) return [];
-    const parts = cleaned.split(/\s+(?:com|e)\s+(?=(?:\d+(?:[.,]\d+)?|um|uma|dois|duas|tres|três|meio|meia)\b)/i);
-    return parts.map((p) => p.trim()).filter(Boolean);
+    // Divide por vírgula/ponto-e-vírgula (preservando decimais como "2,5") e depois por "e / com / mais" antes de quantidades
+    const commaChunks = cleaned.split(/(?:,\s+|;\s*)/);
+    const result = [];
+    for (const chunk of commaChunks) {
+      const subParts = chunk.split(/\s+(?:com|e|mais)\s+(?=(?:\d+(?:[.,]\d+)?|um|uma|dois|duas|tres|três|quatro|cinco|seis|sete|oito|nove|dez|meio|meia)\b)/i);
+      for (const p of subParts) {
+        const trimmed = p.replace(/^(?:e|com|mais)\s+/i, '').trim();
+        if (trimmed) result.push(trimmed);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * Detecta frases naturais faladas por voz (ex.: "almocei 180g de frango...", "jantei 2 ovos...")
+   * Retorna { category, time, remainder } ou null se não houver prefixo de refeição.
+   */
+  function parseSpokenMealPrefix(line) {
+    const original = String(line || '').trim();
+    if (!original) return null;
+    const norm = normalizeText(original);
+
+    const patterns = [
+      { re: /^(?:hoje\s+)?(?:eu\s+)?(?:tomei\s+)?(?:no\s+)?cafe\s+da\s+manha(?:\s+(?:com|foi|comi|tomei))?(?:\s*[:\-]\s*|\s+|$)/i, category: 'cafe_manha', time: '08:30' },
+      { re: /^(?:hoje\s+)?(?:eu\s+)?(?:no\s+)?lanche\s+da\s+manha(?:\s+(?:com|foi|comi|tomei))?(?:\s*[:\-]\s*|\s+|$)/i, category: 'lanche_manha', time: '10:00' },
+      { re: /^(?:hoje\s+)?(?:eu\s+)?(?:almoc(?:ei|o)|no\s+almoco)(?:\s+(?:foi|com|comi|tomei))?(?:\s*[:\-]\s*|\s+|$)/i, category: 'almoco', time: '12:30' },
+      { re: /^(?:hoje\s+)?(?:eu\s+)?(?:lanch(?:ei|e)|no\s+lanche(?:\s+da\s+tarde)?|lanche\s+da\s+tarde)(?:\s+(?:foi|com|comi|tomei))?(?:\s*[:\-]\s*|\s+|$)/i, category: 'lanche_tarde', time: '15:30' },
+      { re: /^(?:hoje\s+)?(?:eu\s+)?(?:jant(?:ei|ar|a)|no\s+jantar|na\s+janta)(?:\s+(?:foi|com|comi|tomei))?(?:\s*[:\-]\s*|\s+|$)/i, category: 'jantar', time: '19:30' },
+      { re: /^(?:hoje\s+)?(?:eu\s+)?(?:ce(?:ei|ia)|na\s+ceia)(?:\s+(?:foi|com|comi|tomei))?(?:\s*[:\-]\s*|\s+|$)/i, category: 'ceia', time: '22:00' }
+    ];
+
+    for (const p of patterns) {
+      const m = norm.match(p.re);
+      if (m) {
+        // Remove o mesmo comprimento aproximado do início (usando regex equivalente acento-tolerante no texto original)
+        const tokenCount = m[0].trim().split(/\s+/).filter(Boolean).length;
+        const origWords = original.split(/\s+/);
+        const remainder = origWords.slice(tokenCount).join(' ').replace(/^[:\-,\s]+/, '').trim();
+        return { category: p.category, time: p.time, remainder };
+      }
+    }
+
+    // Remove verbos genéricos falados ("comi ...", "tomei ...", "bebi ...") mantendo o horário atual
+    const genericVerb = norm.match(/^(?:hoje\s+)?(?:eu\s+)?(?:comi|tomei|bebi|consumi)\s+/i);
+    if (genericVerb) {
+      const tokenCount = genericVerb[0].trim().split(/\s+/).filter(Boolean).length;
+      const remainder = original.split(/\s+/).slice(tokenCount).join(' ').trim();
+      if (remainder) {
+        return { category: null, time: null, remainder };
+      }
+    }
+
+    return null;
   }
 
   function mapUnitToken(rawUnit) {
@@ -682,7 +736,18 @@
         if (food.preparation === 'cru') prepAdjust = -0.08;
       }
 
-      const score = (queryCoverage * 0.78) + (candidatePrecision * 0.22) + unitBonus + prepAdjust;
+      // Desempate inteligente para cortes comuns do dia a dia (ex.: "frango grelhado" -> Peito de frango grelhado, "arroz" -> Arroz branco cozido)
+      let stapleAdjust = 0;
+      if (fNorm.includes(qNorm)) stapleAdjust += 0.08;
+      const offalWords = ['coracao', 'figado', 'moela', 'miudos', 'pescoco', 'asa'];
+      if (offalWords.some((w) => fTokens.includes(w) && !qTokens.includes(w))) {
+        stapleAdjust -= 0.14;
+      }
+      if (qTokens.includes('arroz') && !qTokens.includes('integral') && fTokens.includes('branco')) {
+        stapleAdjust += 0.04;
+      }
+
+      const score = (queryCoverage * 0.78) + (candidatePrecision * 0.22) + unitBonus + prepAdjust + stapleAdjust;
 
       if (score > bestScore) {
         bestScore = score;
@@ -717,8 +782,8 @@
     const meals = [];
     const waterEntries = [];
 
-    const ensureMeal = (time = '12:00') => {
-      const category = classifyCategoryByTime(time);
+    const ensureMeal = (time = '12:00', explicitCategory = null) => {
+      const category = explicitCategory || classifyCategoryByTime(time);
       const meal = {
         tempId: generateId('pmeal'),
         date: currentDate,
@@ -732,7 +797,7 @@
     };
 
     for (const rawLine of lines) {
-      const line = rawLine.trim();
+      let line = rawLine.trim();
       if (isSeparatorLine(line)) continue;
 
       // 1. Data? (ex.: DIA 11/12)
@@ -759,6 +824,16 @@
       if (parsedTime) {
         ensureMeal(parsedTime);
         continue;
+      }
+
+      // 3B. Frase falada com nome da refeição? (ex.: "almocei 180g de frango, 100g de arroz e uma colher de requeijão")
+      const spokenPrefix = parseSpokenMealPrefix(line);
+      if (spokenPrefix) {
+        if (spokenPrefix.category) {
+          ensureMeal(spokenPrefix.time, spokenPrefix.category);
+        }
+        line = spokenPrefix.remainder;
+        if (!line) continue;
       }
 
       // 4. Itens alimentares

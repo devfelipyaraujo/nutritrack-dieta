@@ -1934,6 +1934,357 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   background: #000;
 }
 
+/* ==========================================================================
+   NOVAS FUNCIONALIDADES: VOZ, TREINO, STREAK, BALANÇO SEMANAL, META DE PESO,
+   COMPARATIVO DE AVALIAÇÕES FÍSICAS
+   ========================================================================== */
+
+.input-xs {
+  padding: 6px 9px;
+  font-size: 13px;
+}
+
+/* Check-in de Treino */
+.workout-toggle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.workout-toggle-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+.workout-toggle-btn:hover {
+  border-color: var(--accent);
+}
+.workout-toggle-btn.active {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: var(--accent);
+}
+.workout-toggle-btn .wt-icon {
+  font-size: 20px;
+  flex-shrink: 0;
+}
+.workout-toggle-btn .wt-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.workout-toggle-btn .wt-text strong {
+  font-size: 13.5px;
+}
+.workout-toggle-btn .wt-text small {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.workout-toggle-btn .wt-check {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.workout-toggle-btn.active .wt-check {
+  color: var(--accent);
+}
+
+.workout-quick-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+.workout-detail-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.workout-detail-field label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.workout-week-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.workout-week-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+/* Sequência de Consistência (Streak) */
+.streak-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.streak-pill {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.streak-pill .streak-emoji {
+  font-size: 18px;
+}
+.streak-pill strong {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--accent);
+}
+.streak-pill small {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.streak-7day-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+.streak-day-cell {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 6px 4px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.streak-day-cell.today {
+  border-color: var(--blue);
+}
+.streak-day-cell .sday-lbl {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.streak-dots-row {
+  display: flex;
+  gap: 3px;
+}
+.sdot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.sdot.meal.on { background: var(--accent); }
+.sdot.prot.on { background: var(--amber); }
+.sdot.water.on { background: var(--blue); }
+
+/* Balanço Calórico Semanal */
+.weekly-balance-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.wb-stat-box {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wb-stat-box span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.wb-stat-box strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.weekly-bars-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+.wb-day-col {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.wb-day-col.today {
+  border-color: var(--blue);
+}
+.wb-bar-track {
+  width: 100%;
+  max-width: 24px;
+  height: 54px;
+  border-radius: 6px;
+  background: var(--ring-track);
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+.wb-bar-fill {
+  width: 100%;
+  border-radius: 6px;
+  transition: height 280ms ease;
+}
+.wb-bar-fill.ok { background: var(--accent); }
+.wb-bar-fill.low { background: var(--amber); }
+.wb-bar-fill.high { background: var(--rose); }
+.wb-bar-fill.empty { background: transparent; }
+.wb-day-kcal {
+  font-size: 11px;
+  font-weight: 700;
+}
+.wb-day-wd {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Registro por Voz */
+.voice-record-btn.recording {
+  background: var(--rose);
+  border-color: var(--rose);
+  animation: pulseVoice 1.2s infinite;
+}
+
+.voice-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.4);
+  margin-bottom: 12px;
+}
+.voice-pulse-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--rose);
+  flex-shrink: 0;
+  animation: pulseVoice 1s infinite;
+}
+@keyframes pulseVoice {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.55); }
+  50% { box-shadow: 0 0 0 8px rgba(244, 63, 94, 0); }
+}
+
+/* Meta de Peso */
+.target-weight-inline-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.weight-goal-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.wg-stat {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wg-stat strong {
+  font-size: 17px;
+  font-weight: 800;
+}
+.wg-stat-main {
+  border-color: rgba(16, 185, 129, 0.4);
+}
+.weight-goal-bar-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+/* Comparativo de Avaliações Físicas */
+.eval-compare-selectors {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.eval-compare-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+.ec-kpi-box {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ec-kpi-box .ec-lbl {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.ec-kpi-box .ec-vals {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.ec-kpi-box .ec-delta {
+  font-size: 15px;
+  font-weight: 800;
+}
+.ec-delta.good { color: var(--accent); }
+.ec-delta.warn { color: var(--rose); }
+.ec-delta.neutral { color: var(--text-secondary); }
+
+@media (max-width: 680px) {
+  .workout-toggle-grid,
+  .weight-goal-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .weekly-bars-grid {
+    gap: 4px;
+  }
+  .wb-day-col {
+    padding: 6px 2px;
+  }
+  .wb-day-kcal {
+    font-size: 10px;
+  }
+}
+
 .toast-container {
   position: fixed;
   bottom: 22px;
