@@ -653,18 +653,19 @@
       }
 
       // Separação rigorosa entre alimentos crus e preparados:
+      const foodPrep = food.preparation || detectRequestedPreparation(fTokens);
       if (requestedPrep) {
-        if (food.preparation === requestedPrep) {
+        if (foodPrep === requestedPrep) {
           score += 0.22;
-        } else if (requestedPrep === 'cru' && food.preparation && food.preparation !== 'cru') {
+        } else if (requestedPrep === 'cru' && foodPrep && foodPrep !== 'cru') {
           score -= 0.45; // usuário pediu cru -> derruba preparados
-        } else if (requestedPrep !== 'cru' && food.preparation === 'cru') {
+        } else if (requestedPrep !== 'cru' && foodPrep === 'cru') {
           score -= 0.45; // usuário pediu cozido/grelhado/assado/frito -> derruba crus!
         }
       } else {
         // Sem especificação de preparo: alimentos preparados prontos para consumo sobem acima de crus
-        if (food.preparation && food.preparation !== 'cru') score += 0.08;
-        if (food.preparation === 'cru') score -= 0.12;
+        if (foodPrep && foodPrep !== 'cru') score += 0.08;
+        if (foodPrep === 'cru') score -= 0.12;
       }
 
       // Pequena preferência por itens cadastrados/usados pelo próprio usuário em caso de empate
@@ -726,14 +727,15 @@
       else if (parsedUnit && parsedUnit !== food.unit) unitBonus = -0.04;
 
       // Não mistura cru com preparado no parser automático
+      const foodPrep = food.preparation || detectRequestedPreparation(fTokens);
       let prepAdjust = 0;
       if (requestedPrep) {
-        if (food.preparation === requestedPrep) prepAdjust = 0.14;
-        else if (requestedPrep !== 'cru' && food.preparation === 'cru') prepAdjust = -0.35;
-        else if (requestedPrep === 'cru' && food.preparation && food.preparation !== 'cru') prepAdjust = -0.35;
+        if (foodPrep === requestedPrep) prepAdjust = 0.14;
+        else if (requestedPrep !== 'cru' && foodPrep === 'cru') prepAdjust = -0.35;
+        else if (requestedPrep === 'cru' && foodPrep && foodPrep !== 'cru') prepAdjust = -0.35;
       } else {
-        if (food.preparation && food.preparation !== 'cru') prepAdjust = 0.04;
-        if (food.preparation === 'cru') prepAdjust = -0.08;
+        if (foodPrep && foodPrep !== 'cru') prepAdjust = 0.04;
+        if (foodPrep === 'cru') prepAdjust = -0.08;
       }
 
       // Desempate inteligente para cortes comuns do dia a dia (ex.: "frango grelhado" -> Peito de frango grelhado, "arroz" -> Arroz branco cozido)
