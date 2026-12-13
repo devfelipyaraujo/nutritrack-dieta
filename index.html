@@ -1779,10 +1779,67 @@
         <button class="icon-btn" id="closeCloudAuthModalBtn" aria-label="Fechar">✕</button>
       </div>
 
-      <!-- Passo 1: Digitar E-mail -->
-      <form id="cloudEmailStepForm">
-        <p class="muted small mb-16">
-          Digite seu e-mail abaixo. Enviaremos um <strong>link de acesso seguro</strong> (sem senha) para vincular sua conta e sincronizar todos os seus dados automaticamente entre celular e computador.
+      <!-- Abas: Entrar / Criar conta -->
+      <div class="auth-mode-tabs mb-16" role="tablist">
+        <button type="button" class="auth-tab-btn active" id="authTabLoginBtn" data-auth-tab="login" role="tab" aria-selected="true">Entrar</button>
+        <button type="button" class="auth-tab-btn" id="authTabSignupBtn" data-auth-tab="signup" role="tab" aria-selected="false">Criar conta</button>
+      </div>
+
+      <!-- Modo 1: Entrar com E-mail e Senha -->
+      <form id="cloudPasswordLoginForm">
+        <p class="muted small mb-12">
+          Entre com seu e-mail e senha para carregar e sincronizar seus dados automaticamente entre celular e computador.
+        </p>
+        <div class="form-group">
+          <label for="cloudLoginEmail">Seu e-mail *</label>
+          <input type="email" id="cloudLoginEmail" class="input" required placeholder="voce@gmail.com" autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="cloudLoginPassword">Senha *</label>
+          <div class="password-input-wrap">
+            <input type="password" id="cloudLoginPassword" class="input" required minlength="6" placeholder="Digite sua senha" autocomplete="current-password" />
+            <button type="button" class="btn-pass-toggle" data-toggle-pass="cloudLoginPassword" aria-label="Mostrar ou ocultar senha">👁️</button>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-full" id="cloudLoginSubmitBtn">🔑 Entrar e Sincronizar</button>
+        </div>
+      </form>
+
+      <!-- Modo 2: Criar conta com E-mail e Senha -->
+      <form id="cloudPasswordSignupForm" class="hidden">
+        <p class="muted small mb-12">
+          Crie sua conta gratuita com e-mail e senha. Seus dados já preenchidos neste dispositivo serão enviados automaticamente para a nuvem!
+        </p>
+        <div class="form-group">
+          <label for="cloudSignupEmail">Seu e-mail *</label>
+          <input type="email" id="cloudSignupEmail" class="input" required placeholder="voce@gmail.com" autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="cloudSignupPassword">Crie uma senha (mín. 6 caracteres) *</label>
+          <div class="password-input-wrap">
+            <input type="password" id="cloudSignupPassword" class="input" required minlength="6" placeholder="Mínimo 6 caracteres" autocomplete="new-password" />
+            <button type="button" class="btn-pass-toggle" data-toggle-pass="cloudSignupPassword" aria-label="Mostrar ou ocultar senha">👁️</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="cloudSignupPasswordConfirm">Confirmar senha *</label>
+          <input type="password" id="cloudSignupPasswordConfirm" class="input" required minlength="6" placeholder="Repita a senha" autocomplete="new-password" />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-full" id="cloudSignupSubmitBtn">✨ Criar conta e Sincronizar</button>
+        </div>
+      </form>
+
+      <!-- Alternativa opcional: Link de acesso por e-mail -->
+      <div class="otp-secondary-links mt-12" id="cloudMagicLinkToggleWrap">
+        <button type="button" class="btn-link" id="toggleMagicLinkModeBtn">Ou entrar por link no e-mail (sem senha)</button>
+      </div>
+
+      <!-- Modo 3 (opcional): Digitar E-mail para Link Mágico -->
+      <form id="cloudEmailStepForm" class="hidden">
+        <p class="muted small mb-12">
+          Enviaremos um <strong>link de acesso</strong> para o seu e-mail. <em>(Obs.: o envio gratuito tem limite de 2 e-mails/hora.)</em>
         </p>
         <div class="form-group">
           <label for="cloudEmailInput">Seu e-mail *</label>
@@ -1791,13 +1848,16 @@
         <div class="form-actions">
           <button type="submit" class="btn btn-primary btn-full" id="sendOtpBtn">📧 Enviar link de acesso</button>
         </div>
+        <div class="otp-secondary-links">
+          <button type="button" class="btn-link" id="backToPasswordModeBtn">← Voltar para e-mail e senha</button>
+        </div>
       </form>
 
-      <!-- Passo 2: Confirmação de Envio (Link Mágico + Código OTP opcional) -->
+      <!-- Passo 2 do Link Mágico (opcional) -->
       <form id="cloudOtpStepForm" class="hidden">
         <div class="info-banner mb-12">
           <strong>✅ E-mail enviado para <span id="cloudSentEmailLabel"></span>!</strong><br/>
-          Abra sua caixa de entrada (ou pasta Spam) e clique no botão <strong>Entrar</strong> (ou <em>Log In</em> / <em>Confirm your mail</em>). Você voltará ao NutriTrack Pro já conectado e sincronizado automaticamente!
+          Abra sua caixa de entrada (ou pasta Spam) e clique no botão <strong>Entrar</strong>.
         </div>
         <details class="mt-12 mb-12">
           <summary class="muted small" style="cursor:pointer; user-select:none;">Recebeu um código numérico? Clique aqui para digitar</summary>

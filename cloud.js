@@ -150,7 +150,83 @@
     },
 
     // =========================================================================
-    // AUTENTICAÇÃO POR CÓDIGO NO E-MAIL (OTP / LINK MÁGICO)
+    // AUTENTICAÇÃO POR E-MAIL E SENHA (INSTANTÂNEA, SEM LIMITE DE E-MAILS)
+    // =========================================================================
+
+    async signUpWithPassword(rawEmail, password) {
+      if (!this.client) throw new Error('Conexão com a nuvem indisponível no momento (verifique sua internet).');
+      const email = String(rawEmail || '').trim().toLowerCase();
+      const pwd = String(password || '');
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new Error('Informe um endereço de e-mail válido.');
+      }
+      if (pwd.length < 6) {
+        throw new Error('A senha deve ter pelo menos 6 caracteres.');
+      }
+
+      const { data, error } = await this.client.auth.signUp({
+        email,
+        password: pwd
+      });
+
+      if (error) {
+        if (/already registered|already exists/i.test(error.message)) {
+          throw new Error('Este e-mail já está cadastrado. Use a aba "Entrar" para acessar com sua senha.');
+        }
+        if (/rate limit/i.test(error.message)) {
+          throw new Error('Muitas tentativas em seguida. Aguarde um instante e tente novamente.');
+        }
+        if (/password/i.test(error.message)) {
+          throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+        }
+        throw new Error(error.message || 'Não foi possível criar sua conta agora.');
+      }
+
+      const signedUser = data?.session?.user || null;
+      if (signedUser) {
+        this.user = signedUser;
+        await this.syncWithCloud({ silent: false });
+        return { user: this.user, needsConfirmation: false };
+      }
+
+      return { user: data?.user || null, needsConfirmation: true };
+    },
+
+    async signInWithPassword(rawEmail, password) {
+      if (!this.client) throw new Error('Conexão com a nuvem indisponível no momento (verifique sua internet).');
+      const email = String(rawEmail || '').trim().toLowerCase();
+      const pwd = String(password || '');
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new Error('Informe um endereço de e-mail válido.');
+      }
+      if (!pwd) {
+        throw new Error('Digite sua senha.');
+      }
+
+      const { data, error } = await this.client.auth.signInWithPassword({
+        email,
+        password: pwd
+      });
+
+      if (error) {
+        if (/invalid login credentials/i.test(error.message)) {
+          throw new Error('E-mail ou senha incorretos. Confira seus dados ou clique em "Criar conta".');
+        }
+        if (/email not confirmed/i.test(error.message)) {
+          throw new Error('Este e-mail ainda aguarda confirmação na caixa de entrada.');
+        }
+        throw new Error(error.message || 'Não foi possível entrar agora.');
+      }
+
+      this.user = data?.user || data?.session?.user || null;
+      if (this.user) {
+        await this.syncWithCloud({ silent: false });
+      }
+      return { user: this.user };
+    },
+
+    // =========================================================================
+    // AUTENTICAÇÃO POR LINK / CÓDIGO NO E-MAIL (OPCIONAL)
     // =========================================================================
 
     async sendEmailOtp(rawEmail) {

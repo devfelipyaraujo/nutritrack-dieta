@@ -3505,14 +3505,58 @@
 
   let authPendingEmail = '';
 
-  function openCloudAuthModal() {
+  function switchCloudAuthMode(mode = 'login') {
+    const loginTab = $('authTabLoginBtn');
+    const signupTab = $('authTabSignupBtn');
+    const tabsWrap = loginTab?.parentElement;
+    const loginForm = $('cloudPasswordLoginForm');
+    const signupForm = $('cloudPasswordSignupForm');
+    const magicForm = $('cloudEmailStepForm');
+    const otpForm = $('cloudOtpStepForm');
+    const magicToggle = $('cloudMagicLinkToggleWrap');
+
+    loginForm?.classList.add('hidden');
+    signupForm?.classList.add('hidden');
+    magicForm?.classList.add('hidden');
+    otpForm?.classList.add('hidden');
+
+    if (mode === 'magic') {
+      tabsWrap?.classList.add('hidden');
+      magicToggle?.classList.add('hidden');
+      magicForm?.classList.remove('hidden');
+      $('cloudEmailInput')?.focus();
+      return;
+    }
+
+    tabsWrap?.classList.remove('hidden');
+    magicToggle?.classList.remove('hidden');
+    const isSignup = mode === 'signup';
+    loginTab?.classList.toggle('active', !isSignup);
+    loginTab?.setAttribute('aria-selected', String(!isSignup));
+    signupTab?.classList.toggle('active', isSignup);
+    signupTab?.setAttribute('aria-selected', String(isSignup));
+
+    if (isSignup) {
+      signupForm?.classList.remove('hidden');
+      $('cloudSignupEmail')?.focus();
+    } else {
+      loginForm?.classList.remove('hidden');
+      $('cloudLoginEmail')?.focus();
+    }
+  }
+
+  function openCloudAuthModal(defaultMode = 'login') {
     authPendingEmail = '';
-    $('cloudEmailStepForm').classList.remove('hidden');
-    $('cloudOtpStepForm').classList.add('hidden');
-    $('cloudEmailInput').value = Store.state?.profile?.email || '';
-    $('cloudOtpInput').value = '';
+    const savedEmail = Store.state?.profile?.email || '';
+    if ($('cloudLoginEmail')) $('cloudLoginEmail').value = savedEmail;
+    if ($('cloudSignupEmail')) $('cloudSignupEmail').value = savedEmail;
+    if ($('cloudEmailInput')) $('cloudEmailInput').value = savedEmail;
+    if ($('cloudLoginPassword')) $('cloudLoginPassword').value = '';
+    if ($('cloudSignupPassword')) $('cloudSignupPassword').value = '';
+    if ($('cloudSignupPasswordConfirm')) $('cloudSignupPasswordConfirm').value = '';
+    if ($('cloudOtpInput')) $('cloudOtpInput').value = '';
     $('cloudAuthModal').classList.remove('hidden');
-    $('cloudEmailInput').focus();
+    switchCloudAuthMode(defaultMode);
   }
 
   function closeCloudAuthModal() {
@@ -3601,7 +3645,7 @@
         obBtn.classList.add('hidden');
       } else {
         obTitle.textContent = '☁️ Sincronizar entre celular e PC com seu e-mail';
-        obDesc.textContent = 'Já tem cadastro ou quer salvar seus dados na nuvem? Entre sem senha usando um link de acesso enviado para o seu e-mail.';
+        obDesc.textContent = 'Já tem cadastro ou quer salvar seus dados na nuvem? Crie sua conta com e-mail e senha (sem limite de envios) para acessar de qualquer aparelho.';
         obBtn.classList.remove('hidden');
       }
     }
@@ -3644,12 +3688,84 @@
     if (!Cloud) return;
     Cloud.subscribe((snap) => renderCloudStatusUI(snap));
 
-    $('sidebarLoginBtn')?.addEventListener('click', openCloudAuthModal);
-    $('settingsCloudLoginBtn')?.addEventListener('click', openCloudAuthModal);
-    $('obOpenLoginBtn')?.addEventListener('click', openCloudAuthModal);
+    $('sidebarLoginBtn')?.addEventListener('click', () => openCloudAuthModal('login'));
+    $('settingsCloudLoginBtn')?.addEventListener('click', () => openCloudAuthModal('login'));
+    $('obOpenLoginBtn')?.addEventListener('click', () => openCloudAuthModal('signup'));
     $('closeCloudAuthModalBtn')?.addEventListener('click', closeCloudAuthModal);
     $('cloudAuthModal')?.addEventListener('click', (e) => {
       if (e.target === $('cloudAuthModal')) closeCloudAuthModal();
+    });
+
+    $('authTabLoginBtn')?.addEventListener('click', () => switchCloudAuthMode('login'));
+    $('authTabSignupBtn')?.addEventListener('click', () => switchCloudAuthMode('signup'));
+    $('toggleMagicLinkModeBtn')?.addEventListener('click', () => switchCloudAuthMode('magic'));
+    $('backToPasswordModeBtn')?.addEventListener('click', () => switchCloudAuthMode('login'));
+
+    document.querySelectorAll('[data-toggle-pass]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = $(btn.dataset.togglePass);
+        if (!target) return;
+        const showing = target.type === 'text';
+        target.type = showing ? 'password' : 'text';
+        btn.textContent = showing ? '👁️' : '🙈';
+      });
+    });
+
+    $('cloudPasswordLoginForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = $('cloudLoginEmail').value.trim();
+      const pwd = $('cloudLoginPassword').value;
+      const btn = $('cloudLoginSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Entrando...';
+      try {
+        await Cloud.signInWithPassword(email, pwd);
+        closeCloudAuthModal();
+        showToast(`Bem-vindo(a)! Conta ${email} conectada e sincronizada.`);
+        if (Store.state.onboardingCompleted) {
+          closeOnboarding();
+        }
+        renderActiveView();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔑 Entrar e Sincronizar';
+      }
+    });
+
+    $('cloudPasswordSignupForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = $('cloudSignupEmail').value.trim();
+      const pwd = $('cloudSignupPassword').value;
+      const confirmPwd = $('cloudSignupPasswordConfirm').value;
+      if (pwd !== confirmPwd) {
+        showToast('As senhas digitadas não conferem.', 'warn');
+        $('cloudSignupPasswordConfirm').focus();
+        return;
+      }
+      const btn = $('cloudSignupSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = '⏳ Criando conta...';
+      try {
+        const res = await Cloud.signUpWithPassword(email, pwd);
+        if (res.needsConfirmation) {
+          showToast(`Conta criada! Confirme o link enviado para ${email} para entrar.`, 'warn');
+          closeCloudAuthModal();
+        } else {
+          closeCloudAuthModal();
+          showToast(`Conta ${email} criada e sincronizada na nuvem!`);
+          if (Store.state.onboardingCompleted) {
+            closeOnboarding();
+          }
+          renderActiveView();
+        }
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '✨ Criar conta e Sincronizar';
+      }
     });
 
     const triggerManualSync = async () => {
