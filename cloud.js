@@ -95,6 +95,19 @@
         }
       });
 
+      // Verifica se o link de retorno trouxe erro na URL (ex.: link expirado)
+      if (global.location && typeof global.location.hash === 'string' && global.location.hash.includes('error_description=')) {
+        const hashParams = new URLSearchParams(global.location.hash.replace(/^#/, ''));
+        const errDesc = hashParams.get('error_description') || 'Link de acesso inválido ou expirado.';
+        try {
+          global.history.replaceState(null, '', `${global.location.pathname}${global.location.search}`);
+        } catch (e) {}
+        this.lastError = /expired|invalid/i.test(errDesc)
+          ? 'Este link de acesso expirou ou já foi usado. Solicite um novo código.'
+          : errDesc;
+        this._emit('auth_url_error');
+      }
+
       // Escuta mudanças de sessão (inclui retorno automático de Link Mágico e OTP)
       this.client.auth.onAuthStateChange((event, session) => {
         const nextUser = session?.user || null;
@@ -103,6 +116,12 @@
         this.user = nextUser;
 
         if (nextUser && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || prevUid !== nextUid)) {
+          // Limpa tokens da barra de endereço após retorno por Link Mágico
+          if (global.location && global.location.hash && /access_token=|refresh_token=/.test(global.location.hash)) {
+            try {
+              global.history.replaceState(null, '', `${global.location.pathname}${global.location.search}`);
+            } catch (e) {}
+          }
           // Defer async DB calls outside onAuthStateChange callback (boa prática Supabase)
           setTimeout(() => {
             this.syncWithCloud({ silent: event === 'INITIAL_SESSION' });
@@ -175,16 +194,19 @@
         type: 'email'
       });
 
-      // Fallback caso o token seja de primeira confirmação de cadastro
+      // Fallback caso o token seja de primeira confirmação de cadastro ou magiclink
       if (error) {
-        const retry = await this.client.auth.verifyOtp({
-          email,
-          token,
-          type: 'signup'
-        });
-        if (!retry.error) {
-          data = retry.data;
-          error = null;
+        for (const fallbackType of ['signup', 'magiclink']) {
+          const retry = await this.client.auth.verifyOtp({
+            email,
+            token,
+            type: fallbackType
+          });
+          if (!retry.error) {
+            data = retry.data;
+            error = null;
+            break;
+          }
         }
       }
 

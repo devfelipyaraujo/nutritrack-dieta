@@ -3607,6 +3607,7 @@
     }
 
     if (snap?.eventType === 'remote_applied') {
+      closeCloudAuthModal();
       applyTheme(Store.state.settings.theme || 'dark');
       if (Store.state.onboardingCompleted) {
         closeOnboarding();
@@ -3614,7 +3615,13 @@
       renderActiveView();
       showToast('Dados sincronizados da sua conta na nuvem!');
     } else if (snap?.eventType === 'migrated_to_cloud') {
+      closeCloudAuthModal();
       showToast('Seus dados locais foram salvos com segurança na sua conta!');
+    } else if (snap?.eventType === 'synced_new_account') {
+      closeCloudAuthModal();
+      showToast(`Conta ${email} conectada com sucesso!`);
+    } else if (snap?.eventType === 'auth_url_error' && snap?.lastError) {
+      showToast(snap.lastError, 'error');
     }
   }
 
