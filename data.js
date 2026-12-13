@@ -1143,6 +1143,24 @@
       sourceDetail: 'Tabela TACO (tomate cru — ref. 30 g ≈ 2 rodelas)'
     },
     {
+      id: 'food_maionese_hellmanns',
+      name: "Maionese Hellmann's",
+      brand: "Hellmann's",
+      barcode: '7891150027800',
+      category: 'Gorduras Boas',
+      refQty: 100,
+      unit: 'g',
+      calories: 300,
+      protein: 0.6,
+      carbs: 5.9,
+      fat: 30,
+      saturatedFat: 4.8,
+      fiber: 0,
+      sodium: 595,
+      sourceType: 'manual',
+      sourceDetail: "Rótulo oficial Hellmann's (Porção: 12 g = 1 colher de sopa = 36 kcal)"
+    },
+    {
       id: 'food_maionese',
       name: 'Maionese tradicional',
       category: 'Gorduras Boas',

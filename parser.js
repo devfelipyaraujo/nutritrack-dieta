@@ -299,7 +299,10 @@
     } else if (/tapioca|beiju/.test(name)) {
       add('colher de sopa', 'Colher de sopa (goma)', 20);
       add('unidade', 'Unidade média (tapioca)', 70);
-    } else if (/maionese|manteiga|margarina|pasta de amendoim|mel|geleia|doce de leite|leite condensado|achocolatado|nescau|toddy/.test(name)) {
+    } else if (/maionese/.test(name)) {
+      add('colher de sopa', 'Colher de sopa (rótulo)', 12);
+      add('colher de chá', 'Colher de chá', 4);
+    } else if (/manteiga|margarina|pasta de amendoim|mel|geleia|doce de leite|leite condensado|achocolatado|nescau|toddy/.test(name)) {
       add('colher de sopa', 'Colher de sopa', 15);
       add('colher de chá', 'Colher de chá', 5);
     } else if (/arroz/.test(name)) {
