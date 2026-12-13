@@ -1782,32 +1782,35 @@
       <!-- Passo 1: Digitar E-mail -->
       <form id="cloudEmailStepForm">
         <p class="muted small mb-16">
-          Digite seu e-mail abaixo. Enviaremos um <strong>código de verificação</strong> (e link de acesso) para vincular sua conta e sincronizar todos os seus dados automaticamente entre celular e computador.
+          Digite seu e-mail abaixo. Enviaremos um <strong>link de acesso seguro</strong> (sem senha) para vincular sua conta e sincronizar todos os seus dados automaticamente entre celular e computador.
         </p>
         <div class="form-group">
           <label for="cloudEmailInput">Seu e-mail *</label>
           <input type="email" id="cloudEmailInput" class="input" required placeholder="voce@gmail.com" autocomplete="email" />
         </div>
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary btn-full" id="sendOtpBtn">📧 Enviar código por e-mail</button>
+          <button type="submit" class="btn btn-primary btn-full" id="sendOtpBtn">📧 Enviar link de acesso</button>
         </div>
       </form>
 
-      <!-- Passo 2: Digitar Código OTP -->
+      <!-- Passo 2: Confirmação de Envio (Link Mágico + Código OTP opcional) -->
       <form id="cloudOtpStepForm" class="hidden">
         <div class="info-banner mb-12">
-          📧 Enviamos um e-mail para <strong id="cloudSentEmailLabel"></strong>.<br/>
-          Digite o <strong>código numérico</strong> recebido abaixo <em>ou</em> clique diretamente no link de acesso no seu e-mail.
+          <strong>✅ E-mail enviado para <span id="cloudSentEmailLabel"></span>!</strong><br/>
+          Abra sua caixa de entrada (ou pasta Spam) e clique no botão <strong>Entrar</strong> (ou <em>Log In</em> / <em>Confirm your mail</em>). Você voltará ao NutriTrack Pro já conectado e sincronizado automaticamente!
         </div>
-        <div class="form-group">
-          <label for="cloudOtpInput">Código de verificação *</label>
-          <input type="text" id="cloudOtpInput" class="input otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="000000" required />
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary btn-full" id="verifyOtpBtn">✅ Confirmar e Sincronizar</button>
-        </div>
+        <details class="mt-12 mb-12">
+          <summary class="muted small" style="cursor:pointer; user-select:none;">Recebeu um código numérico? Clique aqui para digitar</summary>
+          <div class="form-group mt-12">
+            <label for="cloudOtpInput">Código de verificação</label>
+            <input type="text" id="cloudOtpInput" class="input otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="000000" />
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary btn-full" id="verifyOtpBtn">✅ Confirmar código</button>
+          </div>
+        </details>
         <div class="otp-secondary-links">
-          <button type="button" class="btn-link" id="resendOtpBtn">Reenviar código</button>
+          <button type="button" class="btn-link" id="resendOtpBtn">Reenviar e-mail</button>
           <button type="button" class="btn-link" id="changeAuthEmailBtn">Trocar e-mail</button>
         </div>
       </form>

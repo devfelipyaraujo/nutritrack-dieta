@@ -3601,7 +3601,7 @@
         obBtn.classList.add('hidden');
       } else {
         obTitle.textContent = '☁️ Sincronizar entre celular e PC com seu e-mail';
-        obDesc.textContent = 'Já tem cadastro ou quer salvar seus dados na nuvem? Entre sem senha usando um código enviado para o seu e-mail.';
+        obDesc.textContent = 'Já tem cadastro ou quer salvar seus dados na nuvem? Entre sem senha usando um link de acesso enviado para o seu e-mail.';
         obBtn.classList.remove('hidden');
       }
     }
@@ -3679,7 +3679,7 @@
       const email = $('cloudEmailInput').value.trim();
       const btn = $('sendOtpBtn');
       btn.disabled = true;
-      btn.textContent = '⏳ Enviando código...';
+      btn.textContent = '⏳ Enviando link...';
       try {
         const res = await Cloud.sendEmailOtp(email);
         authPendingEmail = res.email;
@@ -3687,13 +3687,12 @@
         $('cloudEmailStepForm').classList.add('hidden');
         $('cloudOtpStepForm').classList.remove('hidden');
         $('cloudOtpInput').value = '';
-        $('cloudOtpInput').focus();
-        showToast(`Código enviado para ${res.email}! Verifique sua caixa de entrada (e spam).`);
+        showToast(`Link de acesso enviado para ${res.email}! Abra seu e-mail e clique em Entrar.`);
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.textContent = '📧 Enviar código por e-mail';
+        btn.textContent = '📧 Enviar link de acesso';
       }
     });
 
@@ -3715,7 +3714,7 @@
         showToast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.textContent = '✅ Confirmar e Sincronizar';
+        btn.textContent = '✅ Confirmar código';
       }
     });
 
@@ -3723,7 +3722,7 @@
       if (!authPendingEmail) return;
       try {
         await Cloud.sendEmailOtp(authPendingEmail);
-        showToast(`Novo código enviado para ${authPendingEmail}!`);
+        showToast(`Novo link de acesso enviado para ${authPendingEmail}!`);
       } catch (err) {
         showToast(err.message, 'error');
       }
