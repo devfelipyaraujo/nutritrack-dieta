@@ -660,6 +660,22 @@
       sourceDetail: 'Tabela TACO (arroz tipo 1 cozido)'
     },
     {
+      id: 'food_macarrao_pene_sem_molho',
+      name: 'Macarrão Pene, sem molho',
+      category: 'Grãos, Pães e Massas',
+      refQty: 80,
+      unit: 'g',
+      calories: 279,
+      protein: 8.7,
+      carbs: 60,
+      fat: 0.6,
+      saturatedFat: 0,
+      fiber: 2,
+      sodium: 0,
+      sourceType: 'manual',
+      sourceDetail: 'Rótulo oficial Cristal Sêmola (Porção: 80 g = 1 prato raso — massa seca/crua)'
+    },
+    {
       id: 'food_feijao_carioca',
       name: 'Feijão carioca cozido',
       category: 'Leguminosas',
