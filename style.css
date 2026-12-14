@@ -645,9 +645,49 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 
 .dashboard-hero-grid {
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 1.15fr 1fr 0.72fr;
   gap: 18px;
   margin-bottom: 18px;
+}
+
+.stat-pill-activity {
+  border-color: rgba(245, 158, 11, 0.38);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.stat-pill-activity .stat-pill-val {
+  color: var(--amber);
+}
+
+.daily-weight-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.daily-weight-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.daily-weight-compare {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+@media (max-width: 1260px) and (min-width: 1081px) {
+  .dashboard-hero-grid {
+    grid-template-columns: 1.15fr 1fr;
+  }
+  .daily-weight-card {
+    grid-column: 1 / -1;
+  }
 }
 
 .calorie-ring-layout {

@@ -368,6 +368,22 @@
       : '—';
     $('dashBmrRef').textContent = `${formatInt(p.bmr)} kcal`;
 
+    // Gasto calórico real das atividades realizadas nesta data (informativo, não somado à meta!)
+    const actKcal = Store.getDayActivityCalories(date);
+    const actValEl = $('dashRealActivityKcal');
+    const actPillEl = $('dashActivityKcalPill');
+    if (actValEl) {
+      actValEl.textContent = actKcal.totalKcal > 0 ? `${formatInt(actKcal.totalKcal)} kcal` : '0 kcal';
+    }
+    if (actPillEl) {
+      actPillEl.title = actKcal.breakdownText
+        ? `Atividades do dia: ${actKcal.breakdownText} (informativo — não somado à meta calórica)`
+        : 'Nenhuma atividade registrada nesta data (informativo — não somado à meta calórica)';
+    }
+
+    // Quadro compacto: Peso Inicial x Peso Final do Dia
+    renderDashboardDailyWeight(date);
+
     // Macros e Fibras
     const updateMacroBar = (valId, goalId, pctId, barId, val, goal) => {
       const g = Math.max(1, Number(goal) || 1);
@@ -440,6 +456,38 @@
 
     // Lista de refeições do dia
     renderMealsListContainer($('dashMealsList'), meals, { emptyDate: date });
+  }
+
+  function renderDashboardDailyWeight(date) {
+    const startInp = $('dashDayStartWeight');
+    const endInp = $('dashDayEndWeight');
+    const badge = $('dashDailyWeightDiffBadge');
+    const summary = $('dashDailyWeightSummary');
+    if (!startInp || !endInp || !badge || !summary) return;
+
+    const dw = Store.getDailyWeight(date);
+    if (document.activeElement !== startInp) startInp.value = dw.morningKg !== null ? dw.morningKg : '';
+    if (document.activeElement !== endInp) endInp.value = dw.eveningKg !== null ? dw.eveningKg : '';
+
+    if (dw.morningKg !== null && dw.eveningKg !== null) {
+      const diff = Number((dw.eveningKg - dw.morningKg).toFixed(2));
+      const sign = diff > 0 ? '+' : '';
+      badge.textContent = `${sign}${formatNumber(diff, 1)} kg`;
+      badge.className = `badge ${diff <= 0 ? 'badge-accent' : 'badge-warn'}`;
+      summary.innerHTML = `<strong>${formatNumber(dw.morningKg, 1)} kg</strong> (inicial) → <strong>${formatNumber(dw.eveningKg, 1)} kg</strong> (final)<br/>Diferença no dia: <strong style="color:${diff <= 0 ? 'var(--accent)' : 'var(--amber)'};">${sign}${formatNumber(diff, 1)} kg</strong>`;
+    } else if (dw.morningKg !== null) {
+      badge.textContent = `${formatNumber(dw.morningKg, 1)} kg`;
+      badge.className = 'badge badge-neutral';
+      summary.innerHTML = `Peso inicial registrado: <strong>${formatNumber(dw.morningKg, 1)} kg</strong>.<br/>Informe o peso final à noite para comparar a variação do dia.`;
+    } else if (dw.eveningKg !== null) {
+      badge.textContent = `${formatNumber(dw.eveningKg, 1)} kg`;
+      badge.className = 'badge badge-neutral';
+      summary.innerHTML = `Peso final registrado: <strong>${formatNumber(dw.eveningKg, 1)} kg</strong>.<br/>Informe o peso inicial para comparar a variação do dia.`;
+    } else {
+      badge.textContent = '—';
+      badge.className = 'badge badge-neutral';
+      summary.textContent = 'Registre o peso inicial (manhã) e final (noite) para comparar a variação ao longo do dia.';
+    }
   }
 
   function renderDashboardMedicationsMini(date) {
@@ -4033,9 +4081,24 @@
       ? Number((appWeights[appWeights.length - 1].weightKg - appWeights[0].weightKg).toFixed(2))
       : null;
     const appsInPeriodCount = allAppsChrono.filter((a) => a.date >= dates[0] && a.date <= dates[dates.length - 1]).length;
+    const periodStart = dates[0];
+    const periodEnd = dates[dates.length - 1];
+    const periodCardio = Store.getCardioSessionsSorted().filter((c) => c.date >= periodStart && c.date <= periodEnd);
+    const periodCardioKm = periodCardio.reduce((s, c) => s + (Number(c.distanceKm) || 0), 0);
+    const periodCardioKcal = periodCardio.reduce((s, c) => s + (Number(c.caloriesKcal) || 0), 0);
+    const periodCardioSec = periodCardio.reduce((s, c) => s + (Number(c.durationSec) || 0), 0);
+    const periodCardioAvgPace = periodCardioKm > 0 && periodCardioSec > 0
+      ? `${Math.floor(Math.round(periodCardioSec / periodCardioKm) / 60)}:${String(Math.round(periodCardioSec / periodCardioKm) % 60).padStart(2, '0')} /km`
+      : '—';
+
+    const periodStrength = Store.getStrengthSessionsSorted().filter((s) => s.date >= periodStart && s.date <= periodEnd);
+    const periodStrengthVol = periodStrength.reduce((s, x) => s + (Number(x.totalVolumeKg) || 0), 0);
+    const periodStrengthSets = periodStrength.reduce((s, x) => s + (Number(x.totalSets) || 0), 0);
+    const periodStrengthKcal = periodStrength.reduce((s, x) => s + (Number(x.caloriesKcal) || 0), 0);
+
     const activeMeds = Store.getMedications().filter((m) => m.active !== false);
     const bmiObj = p.weight && p.height ? Calc.calculateBMI(p.weight, p.height) : { bmi: null, classification: '' };
-    const nextSecNum = latestEval ? 5 : 4;
+    let secNum = latestEval ? 5 : 4;
 
     const reportHtml = `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -4110,32 +4173,76 @@
     <div class="box"><span>Cintura / Dobras</span><strong>${latestEval.circumferences?.cintura ? formatNumber(latestEval.circumferences.cintura, 1) + ' cm' : '—'}</strong><small>Soma dobras: ${latestEval.skinfoldsSum ? formatNumber(latestEval.skinfoldsSum, 1) + ' mm' : '—'}</small></div>
   </div>` : ''}
 
-  <h2>${latestEval ? '4' : '3'}. Detalhamento Diário (Alimentação, Água e Treino)</h2>
+  <h2>${latestEval ? '4' : '3'}. Detalhamento Diário (Alimentação, Água, Peso e Treino)</h2>
   <table>
     <thead>
-      <tr><th>Data</th><th>Calorias</th><th>Prot (g)</th><th>Carb (g)</th><th>Gord (g)</th><th>Fibras (g)</th><th>Água (L)</th><th>Treino</th></tr>
+      <tr><th>Data</th><th>Calorias</th><th>Prot (g)</th><th>Carb (g)</th><th>Gord (g)</th><th>Água (L)</th><th>Peso Ini → Fim</th><th>Atividades (kcal)</th></tr>
     </thead>
     <tbody>
-      ${dailyData.filter((d) => d.totals.mealCount > 0 || d.waterMl > 0 || d.workout.strength || d.workout.cardio).map((d) => {
-        const tr = [
-          d.workout.strength ? 'Musculação' : null,
-          d.workout.cardio ? `Cardio${d.workout.cardioKm ? ` ${formatNumber(d.workout.cardioKm, 1)}km` : ''}` : null
-        ].filter(Boolean).join(' + ') || '—';
+      ${dailyData.filter((d) => {
+        const dw = Store.getDailyWeight(d.date);
+        const act = Store.getDayActivityCalories(d.date);
+        return d.totals.mealCount > 0 || d.waterMl > 0 || d.workout.strength || d.workout.cardio || dw.morningKg !== null || dw.eveningKg !== null || act.totalKcal > 0;
+      }).map((d) => {
+        const dw = Store.getDailyWeight(d.date);
+        const act = Store.getDayActivityCalories(d.date);
+        const pesoCell = dw.morningKg !== null && dw.eveningKg !== null
+          ? `${formatNumber(dw.morningKg, 1)} → ${formatNumber(dw.eveningKg, 1)} kg`
+          : (dw.morningKg !== null ? `${formatNumber(dw.morningKg, 1)} kg (ini)` : (dw.eveningKg !== null ? `${formatNumber(dw.eveningKg, 1)} kg (fim)` : '—'));
+        const actCell = act.totalKcal > 0
+          ? `<strong>${formatInt(act.totalKcal)} kcal</strong>${act.breakdownText ? ` (${escapeHtml(act.breakdownText)})` : ''}`
+          : '—';
         return `<tr>
           <td><strong>${formatDateBR(d.date)}</strong></td>
           <td>${d.totals.mealCount > 0 ? formatInt(d.totals.calories) + ' kcal' : '—'}</td>
           <td>${d.totals.mealCount > 0 ? formatNumber(d.totals.protein, 1) : '—'}</td>
           <td>${d.totals.mealCount > 0 ? formatNumber(d.totals.carbs, 1) : '—'}</td>
           <td>${d.totals.mealCount > 0 ? formatNumber(d.totals.fat, 1) : '—'}</td>
-          <td>${d.totals.mealCount > 0 ? formatNumber(d.totals.fiber, 1) : '—'}</td>
           <td>${d.waterMl > 0 ? (d.waterMl / 1000).toFixed(2).replace('.', ',') : '—'}</td>
-          <td>${escapeHtml(tr)}</td>
+          <td>${pesoCell}</td>
+          <td>${actCell}</td>
         </tr>`;
       }).join('') || '<tr><td colspan="8" style="text-align:center;color:#64748b;">Sem registros no período selecionado.</td></tr>'}
     </tbody>
   </table>
 
-  <h2>${nextSecNum}. Aplicações Realizadas (${allAppsDesc.length} ${allAppsDesc.length === 1 ? 'registro no total' : 'registros no total'}${UI.reportDays !== 'all' ? ` • ${appsInPeriodCount} no período` : ''})</h2>
+  <h2>${secNum++}. Corridas &amp; Cardio no Período (${periodCardio.length} ${periodCardio.length === 1 ? 'sessão' : 'sessões'})</h2>
+  ${periodCardio.length > 0 ? `
+  <div class="grid-4" style="margin-bottom:8px;">
+    <div class="box"><span>Sessões de Cardio</span><strong>${formatInt(periodCardio.length)}</strong><small>${escapeHtml(periodLabel)}</small></div>
+    <div class="box"><span>Distância Total</span><strong>${formatNumber(periodCardioKm, 2)} km</strong><small>Corridas registradas</small></div>
+    <div class="box"><span>Ritmo Médio</span><strong>${escapeHtml(periodCardioAvgPace)}</strong><small>Média ponderada</small></div>
+    <div class="box"><span>Calorias no Cardio</span><strong>${formatInt(periodCardioKcal)} kcal</strong><small>Gasto estimado real</small></div>
+  </div>
+  <table>
+    <thead><tr><th>Data</th><th>Hora</th><th>Atividade</th><th>Distância</th><th>Ritmo</th><th>Tempo</th><th>Elevação</th><th>Calorias</th></tr></thead>
+    <tbody>
+      ${periodCardio.map((c) => `<tr><td><strong>${formatDateBR(c.date)}</strong></td><td>${escapeHtml(c.time || '—')}</td><td>${escapeHtml(c.title || 'Corrida')}</td><td><strong>${formatNumber(c.distanceKm, 2)} km</strong></td><td>${c.pace ? `${escapeHtml(c.pace)} /km` : '—'}</td><td>${escapeHtml(c.durationText || (c.durationSec ? Exercises.formatDurationSec(c.durationSec) : '—'))}</td><td>${c.elevationGainM ? `+${c.elevationGainM} m` : '—'}</td><td><strong>${formatInt(c.caloriesKcal)} kcal</strong></td></tr>`).join('')}
+    </tbody>
+  </table>` : '<p style="color:#64748b;margin:6px 0 0;">Nenhuma corrida/cardio detalhado registrado neste período.</p>'}
+
+  <h2>${secNum++}. Treinos de Musculação &amp; Cargas no Período (${periodStrength.length} ${periodStrength.length === 1 ? 'treino' : 'treinos'})</h2>
+  ${periodStrength.length > 0 ? `
+  <div class="grid-4" style="margin-bottom:8px;">
+    <div class="box"><span>Treinos Registrados</span><strong>${formatInt(periodStrength.length)}</strong><small>${escapeHtml(periodLabel)}</small></div>
+    <div class="box"><span>Séries Concluídas</span><strong>${formatInt(periodStrengthSets)}</strong><small>Total executado</small></div>
+    <div class="box"><span>Volume Levantado</span><strong>${formatInt(periodStrengthVol)} kg</strong><small>Carga × Repetições</small></div>
+    <div class="box"><span>Calorias Musculação</span><strong>${formatInt(periodStrengthKcal)} kcal</strong><small>Gasto estimado real</small></div>
+  </div>
+  <table>
+    <thead><tr><th>Data / Treino</th><th>Duração</th><th>Volume</th><th>Calorias</th><th>Exercícios e Cargas</th></tr></thead>
+    <tbody>
+      ${periodStrength.map((s) => `<tr>
+        <td><strong>${formatDateBR(s.date)}</strong><br/><span style="color:#475569;">${escapeHtml(s.templateName || 'Musculação')}</span></td>
+        <td>${Math.round((s.durationSec || 0) / 60)} min</td>
+        <td>${formatInt(s.totalVolumeKg)} kg</td>
+        <td><strong>${formatInt(s.caloriesKcal)} kcal</strong></td>
+        <td>${(s.exercises || []).map((ex) => `<strong>${escapeHtml(ex.namePt)}:</strong> ${(ex.sets || []).map((st) => `${formatNumber(st.weightKg, 1)}kg×${st.reps}`).join(', ')}`).join('<br/>')}</td>
+      </tr>`).join('')}
+    </tbody>
+  </table>` : '<p style="color:#64748b;margin:6px 0 0;">Nenhum treino de musculação detalhado registrado neste período.</p>'}
+
+  <h2>${secNum++}. Aplicações Realizadas (${allAppsDesc.length} ${allAppsDesc.length === 1 ? 'registro no total' : 'registros no total'}${UI.reportDays !== 'all' ? ` • ${appsInPeriodCount} no período` : ''})</h2>
   ${allAppsDesc.length > 0 ? `
   <div class="grid-4" style="margin-bottom:8px;">
     <div class="box"><span>Total de Aplicações</span><strong>${formatInt(allAppsDesc.length)}</strong><small>${appsInPeriodCount} no período selecionado</small></div>
@@ -4151,7 +4258,7 @@
   </table>` : '<p style="color:#64748b;margin:6px 0 0;">Nenhuma aplicação registrada até o momento.</p>'}
 
   ${activeMeds.length > 0 ? `
-  <h2>${nextSecNum + 1}. Medicações Ativas Cadastradas</h2>
+  <h2>${secNum++}. Medicações Ativas Cadastradas</h2>
   <table>
     <thead><tr><th>Medicamento</th><th>Dosagem</th><th>Frequência</th><th>Horários</th><th>Início</th></tr></thead>
     <tbody>
@@ -5925,10 +6032,25 @@
     };
     $('sidebarImportJsonInput').addEventListener('change', handleSidebarOrSettingsImport);
 
+    // --- DASHBOARD: PESO INICIAL x FINAL DO DIA ---
+    $('dashDailyWeightForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        Store.saveDailyWeight(UI.activeDate, {
+          morningKg: $('dashDayStartWeight').value,
+          eveningKg: $('dashDayEndWeight').value
+        });
+        renderDashboard();
+        showToast('⚖️ Peso inicial/final do dia salvo com sucesso!');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
     // --- DASHBOARD: CHECK-IN DE TREINO ---
     const saveTodayWorkoutPatch = (patch) => {
       Store.saveWorkout(UI.activeDate, patch);
-      renderDashboardWorkoutCheckin(UI.activeDate);
+      renderDashboard();
     };
 
     $('dashToggleStrengthBtn')?.addEventListener('click', () => {

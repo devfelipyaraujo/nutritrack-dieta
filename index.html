@@ -214,6 +214,10 @@
                     <span class="stat-pill-label">Metabolismo basal (TMB)</span>
                     <strong class="stat-pill-val" id="dashBmrRef">1.824 kcal</strong>
                   </div>
+                  <div class="stat-pill stat-pill-activity" id="dashActivityKcalPill" title="Gasto real das atividades registradas nesta data (informativo — não somado à meta calórica)">
+                    <span class="stat-pill-label">🔥 Gasto real (atividades)</span>
+                    <strong class="stat-pill-val" id="dashRealActivityKcal">0 kcal</strong>
+                  </div>
                 </div>
               </div>
             </div>
@@ -260,6 +264,35 @@
                   </div>
                   <div class="progress-track"><div class="progress-fill fill-fiber" id="dashFiberBar" style="width:0%"></div></div>
                 </div>
+              </div>
+            </div>
+
+            <!-- Card Compacto: Peso Inicial x Final do Dia -->
+            <div class="card daily-weight-card">
+              <div class="card-header-inline compact">
+                <div>
+                  <span class="eyebrow">Variação Diária</span>
+                  <h2>⚖️ Peso do Dia</h2>
+                </div>
+                <span class="badge badge-neutral" id="dashDailyWeightDiffBadge">—</span>
+              </div>
+
+              <form id="dashDailyWeightForm" class="daily-weight-form">
+                <div class="daily-weight-inputs">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label for="dashDayStartWeight">Peso inicial (kg)</label>
+                    <input type="number" id="dashDayStartWeight" class="input input-xs" step="0.1" min="20" max="400" placeholder="Manhã" />
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label for="dashDayEndWeight">Peso final (kg)</label>
+                    <input type="number" id="dashDayEndWeight" class="input input-xs" step="0.1" min="20" max="400" placeholder="Noite" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-xs btn-full mt-8">💾 Salvar pesos do dia</button>
+              </form>
+
+              <div class="daily-weight-compare mt-8" id="dashDailyWeightSummary">
+                Registre o peso inicial (manhã) e final (noite) para comparar a variação ao longo do dia.
               </div>
             </div>
           </div>

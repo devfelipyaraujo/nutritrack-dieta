@@ -1307,6 +1307,7 @@
       cardioSessions: [],
       workoutTemplates: [],
       strengthSessions: [],
+      dailyWeights: {},
       settings: {
         theme: 'dark',
         usdaApiKey: '',
@@ -1394,6 +1395,7 @@
         cardioSessions: Array.isArray(data.cardioSessions) ? data.cardioSessions : [],
         workoutTemplates: Array.isArray(data.workoutTemplates) ? data.workoutTemplates : [],
         strengthSessions: Array.isArray(data.strengthSessions) ? data.strengthSessions : [],
+        dailyWeights: data.dailyWeights && typeof data.dailyWeights === 'object' ? data.dailyWeights : {},
         settings: { ...defaults.settings, ...(data.settings || {}) }
       };
     },
@@ -1811,6 +1813,103 @@
         this.state.profile.weight = sorted[sorted.length - 1].weight;
       }
       this.save();
+    },
+
+    // --- PESO INICIAL x FINAL DO DIA (DASHBOARD) ---
+    getDailyWeight(isoDate) {
+      const map = this.state.dailyWeights && typeof this.state.dailyWeights === 'object' ? this.state.dailyWeights : {};
+      const entry = map[isoDate];
+      if (!entry) return { morningKg: null, eveningKg: null };
+      return {
+        morningKg: entry.morningKg !== undefined && entry.morningKg !== null && entry.morningKg !== '' ? Number(entry.morningKg) : null,
+        eveningKg: entry.eveningKg !== undefined && entry.eveningKg !== null && entry.eveningKg !== '' ? Number(entry.eveningKg) : null
+      };
+    },
+
+    saveDailyWeight(isoDate, { morningKg, eveningKg }) {
+      if (!isoDate) return;
+      if (!this.state.dailyWeights || typeof this.state.dailyWeights !== 'object') {
+        this.state.dailyWeights = {};
+      }
+      const parseW = (v) => {
+        if (v === '' || v === null || v === undefined) return null;
+        const n = Number(v);
+        if (Number.isNaN(n) || n < 20 || n > 400) {
+          throw new Error('Informe um peso válido em kg (entre 20 e 400 kg).');
+        }
+        return Number(n.toFixed(2));
+      };
+      const m = parseW(morningKg);
+      const e = parseW(eveningKg);
+
+      if (m === null && e === null) {
+        delete this.state.dailyWeights[isoDate];
+        this.save();
+        return { morningKg: null, eveningKg: null };
+      }
+
+      this.state.dailyWeights[isoDate] = {
+        morningKg: m,
+        eveningKg: e,
+        updatedAt: new Date().toISOString()
+      };
+
+      // Atualiza também o peso diário na Evolução usando preferencialmente o peso inicial (manhã/jejum)
+      const refWeight = m !== null ? m : e;
+      if (refWeight !== null) {
+        this.saveWeight({
+          date: isoDate,
+          weight: refWeight,
+          bodyFat: null,
+          notes: m !== null && e !== null
+            ? `Peso do dia: inicial ${m.toFixed(1).replace('.', ',')} kg → final ${e.toFixed(1).replace('.', ',')} kg`
+            : (m !== null ? 'Peso inicial do dia (manhã)' : 'Peso final do dia (noite)')
+        });
+      } else {
+        this.save();
+      }
+      return this.state.dailyWeights[isoDate];
+    },
+
+    // --- GASTO CALÓRICO REAL DAS ATIVIDADES DO DIA (INDEPENDENTE DA META) ---
+    getDayActivityCalories(isoDate) {
+      const target = isoDate || getTodayISO();
+      const cardioList = (Array.isArray(this.state.cardioSessions) ? this.state.cardioSessions : []).filter((c) => c.date === target);
+      const strengthList = (Array.isArray(this.state.strengthSessions) ? this.state.strengthSessions : []).filter((s) => s.date === target);
+      const checkin = this.getWorkout(target);
+      const p = this.state.profile || {};
+
+      let cardioKcal = cardioList.reduce((sum, c) => sum + (Number(c.caloriesKcal) || 0), 0);
+      let strengthKcal = strengthList.reduce((sum, s) => sum + (Number(s.caloriesKcal) || 0), 0);
+
+      // Se marcou check-in rápido no Dashboard mas não lançou sessão detalhada em Exercícios, usa estimativa do check-in sem duplicar
+      if (cardioList.length === 0 && checkin.cardio) {
+        cardioKcal = Calc.estimateCardioSessionKcal({
+          weight: p.weight,
+          cardioDistanceKm: checkin.cardioKm || p.cardioDistanceKm || 5,
+          cardioPace: checkin.cardioPace || p.cardioPace
+        });
+      }
+      if (strengthList.length === 0 && checkin.strength) {
+        strengthKcal = Calc.estimateStrengthSessionKcal({
+          weight: p.weight,
+          strengthDurationMin: checkin.strengthMin || p.strengthDurationMin || 60
+        });
+      }
+
+      const totalKcal = Math.round(cardioKcal + strengthKcal);
+      const parts = [];
+      if (cardioKcal > 0) parts.push(`Cardio: ${Math.round(cardioKcal)} kcal`);
+      if (strengthKcal > 0) parts.push(`Musculação: ${Math.round(strengthKcal)} kcal`);
+
+      return {
+        totalKcal,
+        cardioKcal: Math.round(cardioKcal),
+        strengthKcal: Math.round(strengthKcal),
+        cardioCount: cardioList.length || (checkin.cardio ? 1 : 0),
+        strengthCount: strengthList.length || (checkin.strength ? 1 : 0),
+        breakdownText: parts.join(' • ')
+      };
     },
 
     // --- AVALIAÇÕES FÍSICAS ---
@@ -2797,6 +2896,7 @@
       this.state.medicationLogs = {};
       this.state.cardioSessions = [];
       this.state.strengthSessions = [];
+      this.state.dailyWeights = {};
       this.save();
     },
 
