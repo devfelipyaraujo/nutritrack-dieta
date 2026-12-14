@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=30" />
+  <link rel="stylesheet" href="style.css?v=31" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
@@ -157,6 +157,11 @@
             <button class="icon-btn" id="nextDayBtn" title="Próximo dia" aria-label="Próximo dia">›</button>
             <button class="btn-chip" id="todayBtn" title="Voltar para hoje">Hoje</button>
           </div>
+
+          <button class="ai-topbar-btn" id="topbarAiBtn" title="Abrir Assistente IA (Gemini)" aria-label="Abrir Assistente IA">
+            <span class="ai-spark">✨</span>
+            <span class="ai-btn-label">IA</span>
+          </button>
 
           <button class="icon-btn theme-btn" id="themeToggleBtn" title="Alternar tema claro/escuro" aria-label="Alternar tema">
             <span id="themeIcon">☀️</span>
@@ -2650,6 +2655,10 @@
   <!-- BOTÃO FLUTUANTE DE AÇÃO RÁPIDA (FAB) -->
   <div class="quick-fab-wrap" id="quickFabWrap">
     <div class="quick-fab-menu hidden" id="quickFabMenu" role="menu" aria-label="Atalhos rápidos">
+      <button type="button" class="fab-action-item fab-action-ai" id="fabAiAssistantBtn" role="menuitem">
+        <span class="fab-act-label">Assistente IA (Gemini)</span>
+        <span class="fab-act-icon">✨</span>
+      </button>
       <button type="button" class="fab-action-item" id="fabVoiceMealBtn" role="menuitem">
         <span class="fab-act-label">Ditar refeição por voz</span>
         <span class="fab-act-icon">🎙️</span>
@@ -3214,18 +3223,55 @@
     </div>
   </div>
 
+  <!-- ASSISTENTE IA (GEMINI) DRAWER / MODAL -->
+  <div class="ai-modal-backdrop hidden" id="aiAssistantModal" role="dialog" aria-modal="true" aria-labelledby="aiDrawerTitle">
+    <div class="ai-drawer">
+      <div class="ai-drawer-header">
+        <div class="ai-header-title">
+          <span class="ai-header-badge">✨</span>
+          <div>
+            <h3 id="aiDrawerTitle">Assistente IA</h3>
+            <span class="ai-header-sub">Gemini · Macros do dia &amp; ajuda do app</span>
+          </div>
+        </div>
+        <div class="ai-header-actions">
+          <button type="button" class="icon-btn" id="aiClearBtn" title="Limpar conversa" aria-label="Limpar conversa">🗑️</button>
+          <button type="button" class="icon-btn" id="aiCloseBtn" title="Fechar" aria-label="Fechar assistente">✕</button>
+        </div>
+      </div>
+
+      <div class="ai-balance-strip" id="aiBalanceStrip"></div>
+
+      <div class="ai-quick-chips" id="aiQuickChips">
+        <button type="button" class="ai-chip" data-ai-mode="prefill" data-ai-prompt="Quero fechar o que falta dos meus macros hoje. Tenho aqui: ">🍽️ Fechar macros</button>
+        <button type="button" class="ai-chip" data-ai-mode="send" data-ai-prompt="Analise meu consumo de hoje até agora e diga o que priorizar na próxima refeição.">📊 Analisar meu dia</button>
+        <button type="button" class="ai-chip" data-ai-mode="send" data-ai-prompt="Como faço para registrar refeições por texto, voz ou foto/treino no NutriTrack Pro?">❓ Como usar o app</button>
+        <button type="button" class="ai-chip" data-ai-mode="send" data-ai-prompt="Me sugira uma refeição prática e rica em proteína para fechar o saldo que falta hoje.">🥩 Ideia proteica</button>
+      </div>
+
+      <div class="ai-chat-messages" id="aiChatMessages" aria-live="polite"></div>
+
+      <div class="ai-chat-input-bar">
+        <button type="button" class="ai-voice-btn" id="aiChatVoiceBtn" title="Falar por voz (pt-BR)" aria-label="Falar por voz">🎙️</button>
+        <textarea id="aiChatInput" class="ai-chat-input" rows="1" placeholder="Ex.: Tenho arroz, carne, ovo e milho. Quanto comer?"></textarea>
+        <button type="button" class="btn btn-primary ai-send-btn" id="aiChatSendBtn" disabled aria-label="Enviar mensagem">Enviar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST CONTAINER -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=30"></script>
-  <script src="exercises-db.js?v=30"></script>
-  <script src="data.js?v=30"></script>
-  <script src="api.js?v=30"></script>
-  <script src="parser.js?v=30"></script>
-  <script src="assessment.js?v=30"></script>
-  <script src="exercises.js?v=30"></script>
-  <script src="cloud.js?v=30"></script>
-  <script src="app.js?v=30"></script>
+  <script src="taco-db.js?v=31"></script>
+  <script src="exercises-db.js?v=31"></script>
+  <script src="data.js?v=31"></script>
+  <script src="api.js?v=31"></script>
+  <script src="parser.js?v=31"></script>
+  <script src="assessment.js?v=31"></script>
+  <script src="exercises.js?v=31"></script>
+  <script src="cloud.js?v=31"></script>
+  <script src="assistant.js?v=31"></script>
+  <script src="app.js?v=31"></script>
 </body>
 </html>

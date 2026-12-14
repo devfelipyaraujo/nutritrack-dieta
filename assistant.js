@@ -1,0 +1,648 @@
+/**
+ * NutriTrack Pro — Assistente IA (Gemini via Supabase Edge Function)
+ * - Ajuda inteligente sobre todas as funcionalidades do app
+ * - Cálculo personalizado de quantidades de alimentos para bater os macros restantes do dia
+ * - Entrada por texto ou voz (pt-BR) + botão de 1 clique para lançar refeição sugerida
+ */
+(function (global) {
+  'use strict';
+
+  const EDGE_URL = 'https://rugsekojmcmqcfxborlh.supabase.co/functions/v1/gemini-assistant';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_R3tq-YMGNdqBwmMQr5MDrg_KXpp6CTM';
+  const CHAT_STORAGE_KEY = 'nutritrack_ai_chat_v1';
+
+  const STOPWORDS = new Set([
+    'a', 'o', 'as', 'os', 'um', 'uma', 'uns', 'umas', 'de', 'da', 'do', 'das', 'dos',
+    'em', 'no', 'na', 'nos', 'nas', 'para', 'pra', 'por', 'com', 'sem', 'que', 'qual',
+    'quais', 'quanto', 'quantos', 'quanta', 'quantas', 'como', 'onde', 'quando', 'porque',
+    'eu', 'meu', 'minha', 'meus', 'minhas', 'voce', 'vc', 'ele', 'ela', 'nos', 'aqui',
+    'ali', 'la', 'hoje', 'agora', 'dia', 'noite', 'tarde', 'manha', 'refeicao', 'ultima',
+    'tenho', 'tem', 'comer', 'ingerir', 'tomar', 'fazer', 'bater', 'fechar', 'atingir',
+    'falta', 'faltam', 'faltando', 'restante', 'restantes', 'meta', 'metas', 'macro',
+    'macros', 'macronutrientes', 'proteina', 'proteinas', 'carboidrato', 'carboidratos',
+    'carbo', 'carbos', 'gordura', 'gorduras', 'fibra', 'fibras', 'caloria', 'calorias',
+    'kcal', 'alimento', 'alimentos', 'casa', 'geladeira', 'opcoes', 'opcao', 'sugira',
+    'sugere', 'sugestao', 'monte', 'montar', 'quero', 'preciso', 'posso', 'devo', 'seria',
+    'tudo', 'todo', 'todos', 'isso', 'esse', 'essa', 'estou', 'esta', 'sao', 'mais', 'menos',
+    'muito', 'pouco', 'bem', 'so', 'apenas', 'tambem', 'ainda', 'ja', 'se', 'ou', 'e', 'mas',
+    'cafe', 'almoco', 'lanche', 'jantar', 'ceia', 'treino', 'app', 'aplicativo', 'cadastrar',
+    'registrar', 'usar', 'ajuda', 'duvida', 'analisar', 'analise', 'resumo', 'gramas'
+  ]);
+
+  let deps = {
+    Store: null,
+    Parser: null,
+    getActiveDate: () => (global.NutriData ? global.NutriData.getTodayISO() : new Date().toISOString().slice(0, 10)),
+    onApplySuggestedMeal: null,
+    showToast: null
+  };
+
+  let messages = [];
+  let isOpen = false;
+  let isSending = false;
+  let recognition = null;
+  let isListening = false;
+
+  const $ = (id) => document.getElementById(id);
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatInt(n) {
+    return Math.round(Number(n) || 0).toLocaleString('pt-BR');
+  }
+
+  function formatDec(n, dec = 1) {
+    return (Number(n) || 0).toLocaleString('pt-BR', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: dec
+    });
+  }
+
+  function loadHistory() {
+    try {
+      const raw = sessionStorage.getItem(CHAT_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.slice(-24) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveHistory() {
+    try {
+      sessionStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(messages.slice(-24)));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+
+  function parseSuggestedMealBlock(rawReply) {
+    const text = String(rawReply || '');
+    const regex = /\[REFEICAO_SUGERIDA\]\s*([\s\S]*?)\s*\[\/REFEICAO_SUGERIDA\]/i;
+    const match = text.match(regex);
+    if (!match) {
+      return { cleanText: text.trim(), suggestion: null };
+    }
+    const cleanText = text.replace(regex, '').trim();
+    let suggestion = null;
+    try {
+      const jsonStr = match[1].replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+      const parsed = JSON.parse(jsonStr);
+      if (parsed && Array.isArray(parsed.itens) && parsed.itens.length > 0) {
+        const cleanItems = parsed.itens
+          .filter((it) => it && it.nome && Number(it.quantidade) > 0)
+          .map((it) => ({
+            nome: String(it.nome).trim(),
+            quantidade: Number(it.quantidade),
+            unidade: String(it.unidade || 'g').trim()
+          }));
+        if (cleanItems.length > 0) {
+          suggestion = {
+            categoria: String(parsed.categoria || 'Jantar').trim(),
+            itens: cleanItems
+          };
+        }
+      }
+    } catch {
+      suggestion = null;
+    }
+    return { cleanText, suggestion };
+  }
+
+  function renderSimpleMarkdown(text) {
+    const escaped = escapeHtml(text || '');
+    const lines = escaped.split(/\r?\n/);
+    const htmlParts = [];
+    let inList = false;
+
+    const inlineFormat = (line) =>
+      line
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>');
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) {
+        if (inList) {
+          htmlParts.push('</ul>');
+          inList = false;
+        }
+        continue;
+      }
+      if (/^#{1,4}\s+/.test(line)) {
+        if (inList) {
+          htmlParts.push('</ul>');
+          inList = false;
+        }
+        const headingText = line.replace(/^#{1,4}\s+/, '');
+        htmlParts.push(`<div class="ai-md-heading">${inlineFormat(headingText)}</div>`);
+        continue;
+      }
+      if (/^[-*•]\s+/.test(line) || /^\d+\.\s+/.test(line)) {
+        if (!inList) {
+          htmlParts.push('<ul class="ai-md-list">');
+          inList = true;
+        }
+        const itemText = line.replace(/^([-*•]|\d+\.)\s+/, '');
+        htmlParts.push(`<li>${inlineFormat(itemText)}</li>`);
+        continue;
+      }
+      if (inList) {
+        htmlParts.push('</ul>');
+        inList = false;
+      }
+      htmlParts.push(`<p>${inlineFormat(line)}</p>`);
+    }
+    if (inList) htmlParts.push('</ul>');
+    return htmlParts.join('');
+  }
+
+  function getDaySnapshot() {
+    const Store = deps.Store;
+    if (!Store || !Store.state) return null;
+    const date = deps.getActiveDate();
+    const profile = Store.state.profile || {};
+    const totals = Store.getDayTotals ? Store.getDayTotals(date) : { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 };
+    const meals = Store.getMealsByDate ? Store.getMealsByDate(date) : [];
+    const waterMl = Store.getHydrationTotalMl ? Store.getHydrationTotalMl(date) : 0;
+    const waterGoalMl = Math.round((Number(profile.waterGoalLiters) || 3) * 1000);
+    const activity = Store.getDayActivityCalories ? Store.getDayActivityCalories(date) : { totalKcal: 0 };
+
+    const kcalGoal = Number(profile.caloriesGoal) || 2200;
+    const protGoal = Number(profile.proteinGoal) || 180;
+    const carbGoal = Number(profile.carbsGoal) || 212;
+    const fatGoal = Number(profile.fatGoal) || 70;
+    const fiberGoal = Number(profile.fiberGoal) || 30;
+
+    return {
+      date,
+      dateBR: global.NutriData?.formatDateBR ? global.NutriData.formatDateBR(date) : date,
+      userName: profile.name || 'Usuário',
+      goalType: profile.goal || 'emagrecimento',
+      weight: profile.weight || null,
+      goals: { calories: kcalGoal, protein: protGoal, carbs: carbGoal, fat: fatGoal, fiber: fiberGoal, waterMl: waterGoalMl },
+      consumed: {
+        calories: Number(totals.calories) || 0,
+        protein: Number(totals.protein) || 0,
+        carbs: Number(totals.carbs) || 0,
+        fat: Number(totals.fat) || 0,
+        fiber: Number(totals.fiber) || 0,
+        waterMl: Number(waterMl) || 0
+      },
+      remaining: {
+        calories: Math.max(0, kcalGoal - (Number(totals.calories) || 0)),
+        protein: Math.max(0, protGoal - (Number(totals.protein) || 0)),
+        carbs: Math.max(0, carbGoal - (Number(totals.carbs) || 0)),
+        fat: Math.max(0, fatGoal - (Number(totals.fat) || 0)),
+        fiber: Math.max(0, fiberGoal - (Number(totals.fiber) || 0)),
+        waterMl: Math.max(0, waterGoalMl - (Number(waterMl) || 0))
+      },
+      mealsCount: meals.length,
+      mealsSummary: meals.map((m) => `${m.category}${m.time ? ' (' + m.time + ')' : ''}: ${formatInt(m.totals?.calories || 0)} kcal, ${formatDec(m.totals?.protein || 0)}g P`),
+      activityKcal: Number(activity?.totalKcal) || 0
+    };
+  }
+
+  function extractMatchedFoodsContext(userMessage) {
+    const Store = deps.Store;
+    const Parser = deps.Parser;
+    if (!Store || !Parser || !Store.getAllFoods) return '';
+
+    const normalize = global.NutriData?.normalizeText || ((s) => String(s || '').toLowerCase());
+    const allFoods = Store.getAllFoods();
+    const normMsg = normalize(userMessage);
+    const rawTokens = normMsg
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((t) => t.length >= 3 && !STOPWORDS.has(t));
+
+    if (rawTokens.length === 0) return '';
+
+    // Build candidate queries (bigrams + single tokens)
+    const queries = [];
+    for (let i = 0; i < rawTokens.length - 1; i++) {
+      queries.push(`${rawTokens[i]} ${rawTokens[i + 1]}`);
+    }
+    for (const tok of rawTokens) {
+      queries.push(tok);
+    }
+
+    const picked = [];
+    const seenIds = new Set();
+
+    const tryPushFood = (food) => {
+      if (!food || seenIds.has(food.id)) return;
+      seenIds.add(food.id);
+      picked.push(food);
+    };
+
+    for (const q of queries) {
+      if (picked.length >= 16) break;
+      if (typeof Parser.searchFoodCatalog === 'function') {
+        const hits = Parser.searchFoodCatalog(q, allFoods, { limit: 3 }) || [];
+        // Prefer cooked/ready foods over raw when user doesn't specify "cru"
+        const prefersRaw = normMsg.includes('cru') || normMsg.includes('crua');
+        const sorted = [...hits].sort((a, b) => {
+          const aRaw = a.preparation === 'cru' || /\bcru[ao]?\b/.test(normalize(a.name));
+          const bRaw = b.preparation === 'cru' || /\bcru[ao]?\b/.test(normalize(b.name));
+          if (!prefersRaw && aRaw !== bRaw) return aRaw ? 1 : -1;
+          return 0;
+        });
+        for (const h of sorted.slice(0, 2)) {
+          if (picked.length < 16) tryPushFood(h);
+        }
+      }
+    }
+
+    if (picked.length === 0) return '';
+
+    return picked
+      .map((f) => {
+        const fib = f.fiber === null || f.fiber === undefined ? 'N/D' : `${formatDec(f.fiber)}g F`;
+        return `- ${f.name} (ref ${f.refQty} ${f.unit}): ${formatDec(f.calories)} kcal | ${formatDec(f.protein)}g P | ${formatDec(f.carbs)}g C | ${formatDec(f.fat)}g G | ${fib}`;
+      })
+      .join('\n');
+  }
+
+  function buildContextPayload(userMessage) {
+    const snap = getDaySnapshot();
+    if (!snap) return { summaryText: '', matchedFoodsText: '' };
+
+    const lines = [
+      `Usuário: ${snap.userName} | Objetivo: ${snap.goalType}${snap.weight ? ` | Peso perfil: ${snap.weight} kg` : ''}`,
+      `Data selecionada: ${snap.dateBR}`,
+      `Metas do dia: ${formatInt(snap.goals.calories)} kcal | Prot ${formatDec(snap.goals.protein)}g | Carb ${formatDec(snap.goals.carbs)}g | Gord ${formatDec(snap.goals.fat)}g | Fibras ${formatDec(snap.goals.fiber)}g | Água ${formatDec(snap.goals.waterMl / 1000, 2)}L`,
+      `Já consumido hoje (${snap.mealsCount} refeições): ${formatInt(snap.consumed.calories)} kcal | Prot ${formatDec(snap.consumed.protein)}g | Carb ${formatDec(snap.consumed.carbs)}g | Gord ${formatDec(snap.consumed.fat)}g | Fibras ${formatDec(snap.consumed.fiber)}g | Água ${formatInt(snap.consumed.waterMl)} ml`,
+      `FALTANDO PARA BATER AS METAS DE HOJE: ${formatInt(snap.remaining.calories)} kcal | Prot ${formatDec(snap.remaining.protein)}g | Carb ${formatDec(snap.remaining.carbs)}g | Gord ${formatDec(snap.remaining.fat)}g | Fibras ${formatDec(snap.remaining.fiber)}g | Água ${formatInt(snap.remaining.waterMl)} ml`,
+      snap.activityKcal > 0 ? `Gasto real das atividades marcadas hoje: ${formatInt(snap.activityKcal)} kcal (indicador separado, não somar à meta)` : null,
+      snap.mealsSummary.length > 0 ? `Refeições já registradas hoje: ${snap.mealsSummary.join(' ; ')}` : 'Nenhuma refeição registrada ainda neste dia.'
+    ].filter(Boolean);
+
+    return {
+      summaryText: lines.join('\n'),
+      matchedFoodsText: extractMatchedFoodsContext(userMessage)
+    };
+  }
+
+  function renderBalanceStrip() {
+    const strip = $('aiBalanceStrip');
+    if (!strip) return;
+    const snap = getDaySnapshot();
+    if (!snap) {
+      strip.innerHTML = '';
+      return;
+    }
+    const r = snap.remaining;
+    strip.innerHTML = `
+      <div class="ai-balance-header">
+        <span>Saldo restante (${escapeHtml(snap.dateBR)})</span>
+        <strong>${formatInt(r.calories)} kcal</strong>
+      </div>
+      <div class="ai-balance-pills">
+        <span class="ai-macro-pill prot">P: ${formatDec(r.protein)}g</span>
+        <span class="ai-macro-pill carb">C: ${formatDec(r.carbs)}g</span>
+        <span class="ai-macro-pill fat">G: ${formatDec(r.fat)}g</span>
+        <span class="ai-macro-pill fiber">F: ${formatDec(r.fiber)}g</span>
+      </div>
+    `;
+  }
+
+  function renderMessages() {
+    const body = $('aiChatMessages');
+    if (!body) return;
+
+    if (messages.length === 0) {
+      const snap = getDaySnapshot();
+      const firstName = snap?.userName && snap.userName !== 'Usuário' ? `, ${snap.userName.split(' ')[0]}` : '';
+      body.innerHTML = `
+        <div class="ai-welcome-box">
+          <div class="ai-welcome-icon">✨</div>
+          <h4>Olá${escapeHtml(firstName)}! Sou a IA do NutriTrack Pro</h4>
+          <p class="muted small">
+            Já estou vendo seu saldo nutricional de hoje em tempo real. Posso montar sua próxima refeição com os alimentos que você tem em casa ou tirar qualquer dúvida sobre como usar o app.
+          </p>
+        </div>
+      `;
+      return;
+    }
+
+    body.innerHTML = messages
+      .map((msg, idx) => {
+        if (msg.role === 'user') {
+          return `
+            <div class="ai-msg ai-msg-user">
+              <div class="ai-bubble">${escapeHtml(msg.text).replace(/\n/g, '<br>')}</div>
+            </div>
+          `;
+        }
+        const suggestionHtml = msg.suggestion
+          ? `
+            <div class="ai-suggestion-card">
+              <div class="ai-suggestion-head">
+                <span>🍽️ Sugestão para <strong>${escapeHtml(msg.suggestion.categoria)}</strong></span>
+              </div>
+              <ul class="ai-suggestion-items">
+                ${msg.suggestion.itens
+                  .map(
+                    (it) =>
+                      `<li><strong>${formatDec(it.quantidade)} ${escapeHtml(it.unidade)}</strong> de ${escapeHtml(it.nome)}</li>`
+                  )
+                  .join('')}
+              </ul>
+              <button type="button" class="btn btn-primary btn-sm btn-full ai-apply-meal-btn" data-ai-msg-idx="${idx}">
+                ✨ Preencher no Registro de Refeição
+              </button>
+            </div>
+          `
+          : '';
+        return `
+          <div class="ai-msg ai-msg-assistant">
+            <div class="ai-avatar">✨</div>
+            <div class="ai-bubble">
+              <div class="ai-md-content">${renderSimpleMarkdown(msg.text)}</div>
+              ${suggestionHtml}
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    if (isSending) {
+      body.innerHTML += `
+        <div class="ai-msg ai-msg-assistant ai-msg-loading">
+          <div class="ai-avatar">✨</div>
+          <div class="ai-bubble">
+            <div class="ai-typing-dots"><span></span><span></span><span></span></div>
+            <span class="small muted">Calculando com o Gemini...</span>
+          </div>
+        </div>
+      `;
+    }
+
+    body.scrollTop = body.scrollHeight;
+  }
+
+  async function sendMessage(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text || isSending) return;
+
+    const input = $('aiChatInput');
+    if (input) {
+      input.value = '';
+      autoResizeInput(input);
+    }
+
+    const historyToSend = messages.slice(-8).map((m) => ({
+      role: m.role,
+      text: m.text
+    }));
+
+    messages.push({ role: 'user', text });
+    saveHistory();
+    isSending = true;
+    renderMessages();
+    updateSendButtonState();
+
+    try {
+      const context = buildContextPayload(text);
+      const resp = await fetch(EDGE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_PUBLISHABLE_KEY
+        },
+        body: JSON.stringify({
+          message: text,
+          history: historyToSend,
+          context
+        })
+      });
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.reply) {
+        const errMsg = data.error || `Erro ao conectar com a IA (HTTP ${resp.status}).`;
+        messages.push({
+          role: 'assistant',
+          text: `⚠️ ${errMsg}`
+        });
+      } else {
+        const parsed = parseSuggestedMealBlock(data.reply);
+        messages.push({
+          role: 'assistant',
+          text: parsed.cleanText,
+          suggestion: parsed.suggestion || null
+        });
+      }
+    } catch (err) {
+      messages.push({
+        role: 'assistant',
+        text: '⚠️ Não consegui conectar ao servidor da IA. Verifique sua conexão com a internet e tente novamente.'
+      });
+    } finally {
+      isSending = false;
+      saveHistory();
+      renderBalanceStrip();
+      renderMessages();
+      updateSendButtonState();
+    }
+  }
+
+  function updateSendButtonState() {
+    const sendBtn = $('aiChatSendBtn');
+    const input = $('aiChatInput');
+    if (!sendBtn) return;
+    sendBtn.disabled = isSending || !(input && input.value.trim());
+  }
+
+  function autoResizeInput(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+  }
+
+  function openDrawer(prefillPrompt) {
+    const drawer = $('aiAssistantModal');
+    if (!drawer) return;
+    isOpen = true;
+    drawer.classList.remove('hidden');
+    renderBalanceStrip();
+    renderMessages();
+    const input = $('aiChatInput');
+    if (input) {
+      if (typeof prefillPrompt === 'string' && prefillPrompt) {
+        input.value = prefillPrompt;
+        autoResizeInput(input);
+      }
+      updateSendButtonState();
+      setTimeout(() => input.focus(), 80);
+    }
+  }
+
+  function closeDrawer() {
+    const drawer = $('aiAssistantModal');
+    if (!drawer) return;
+    isOpen = false;
+    drawer.classList.add('hidden');
+    stopVoiceInput();
+  }
+
+  function clearChat() {
+    messages = [];
+    saveHistory();
+    renderMessages();
+  }
+
+  function stopVoiceInput() {
+    if (recognition && isListening) {
+      try {
+        recognition.stop();
+      } catch {
+        // ignore
+      }
+    }
+    isListening = false;
+    const btn = $('aiChatVoiceBtn');
+    if (btn) btn.classList.remove('listening');
+  }
+
+  function toggleVoiceInput() {
+    const SpeechRec = global.SpeechRecognition || global.webkitSpeechRecognition;
+    if (!SpeechRec) {
+      if (deps.showToast) deps.showToast('Reconhecimento de voz não suportado neste navegador.', 'warn');
+      return;
+    }
+    if (isListening) {
+      stopVoiceInput();
+      return;
+    }
+    const input = $('aiChatInput');
+    const btn = $('aiChatVoiceBtn');
+    recognition = new SpeechRec();
+    recognition.lang = 'pt-BR';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+
+    const baseText = input ? input.value.trim() : '';
+    isListening = true;
+    if (btn) btn.classList.add('listening');
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      if (input) {
+        input.value = (baseText ? baseText + ' ' : '') + transcript.trim();
+        autoResizeInput(input);
+        updateSendButtonState();
+      }
+    };
+
+    recognition.onerror = () => {
+      stopVoiceInput();
+    };
+
+    recognition.onend = () => {
+      stopVoiceInput();
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      stopVoiceInput();
+    }
+  }
+
+  function bindEvents() {
+    $('topbarAiBtn')?.addEventListener('click', () => openDrawer());
+    $('aiCloseBtn')?.addEventListener('click', closeDrawer);
+    $('aiClearBtn')?.addEventListener('click', clearChat);
+
+    $('aiAssistantModal')?.addEventListener('click', (e) => {
+      if (e.target === $('aiAssistantModal')) closeDrawer();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isOpen) closeDrawer();
+    });
+
+    const input = $('aiChatInput');
+    if (input) {
+      input.addEventListener('input', () => {
+        autoResizeInput(input);
+        updateSendButtonState();
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage(input.value);
+        }
+      });
+    }
+
+    $('aiChatSendBtn')?.addEventListener('click', () => {
+      sendMessage($('aiChatInput')?.value || '');
+    });
+
+    $('aiChatVoiceBtn')?.addEventListener('click', toggleVoiceInput);
+
+    // Quick starter chips
+    $('aiQuickChips')?.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-ai-prompt]');
+      if (!chip) return;
+      const mode = chip.dataset.aiMode || 'send';
+      const prompt = chip.dataset.aiPrompt || '';
+      if (mode === 'prefill') {
+        const inp = $('aiChatInput');
+        if (inp) {
+          inp.value = prompt;
+          autoResizeInput(inp);
+          updateSendButtonState();
+          inp.focus();
+        }
+      } else {
+        sendMessage(prompt);
+      }
+    });
+
+    // Apply suggested meal button inside chat
+    $('aiChatMessages')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.ai-apply-meal-btn');
+      if (!btn) return;
+      const idx = Number(btn.dataset.aiMsgIdx);
+      const msg = messages[idx];
+      if (!msg || !msg.suggestion) return;
+      if (typeof deps.onApplySuggestedMeal === 'function') {
+        closeDrawer();
+        deps.onApplySuggestedMeal(msg.suggestion);
+      }
+    });
+  }
+
+  function init(options) {
+    deps = { ...deps, ...(options || {}) };
+    messages = loadHistory();
+    bindEvents();
+  }
+
+  function refreshContext() {
+    if (isOpen) renderBalanceStrip();
+  }
+
+  global.NutriAssistant = {
+    init,
+    open: openDrawer,
+    close: closeDrawer,
+    refreshContext,
+    parseSuggestedMealBlock
+  };
+})(window);

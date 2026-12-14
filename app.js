@@ -310,6 +310,7 @@
       case 'reports': renderReports(); break;
       case 'settings': renderSettingsView(); break;
     }
+    global.NutriAssistant?.refreshContext();
   }
 
   // =========================================================================
@@ -6540,6 +6541,10 @@
       if (e.key === 'Escape') closeQuickFab();
     });
 
+    $('fabAiAssistantBtn')?.addEventListener('click', () => {
+      closeQuickFab();
+      global.NutriAssistant?.open();
+    });
     $('fabVoiceMealBtn')?.addEventListener('click', () => {
       closeQuickFab();
       navigateTo('meals');
@@ -7486,6 +7491,43 @@
     initPWA();
     startMedicationReminderEngine();
     startExerciseAnimationLoop();
+    if (global.NutriAssistant) {
+      global.NutriAssistant.init({
+        Store,
+        Parser,
+        getActiveDate: () => UI.activeDate,
+        showToast,
+        onApplySuggestedMeal: (suggestion) => {
+          const catTimeMap = {
+            'Café da manhã': '08:00',
+            'Lanche da manhã': '10:00',
+            'Almoço': '12:30',
+            'Lanche da tarde': '15:30',
+            'Jantar': '20:00',
+            'Ceia': '22:00',
+            'Outros': '19:30'
+          };
+          const timeStr = catTimeMap[suggestion.categoria] || '20:00';
+          const lines = [timeStr];
+          for (const it of suggestion.itens || []) {
+            const qtyStr = String(it.quantidade).replace('.', ',');
+            const unitStr = it.unidade || 'g';
+            const cleanName = String(it.nome || '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+            lines.push(`${qtyStr} ${unitStr} de ${cleanName}`);
+          }
+          navigateTo('meals');
+          switchMealMode('text');
+          const dateInput = $('mealDate');
+          if (dateInput) dateInput.value = UI.activeDate;
+          const pasteEl = $('mealPasteInput');
+          if (pasteEl) {
+            pasteEl.value = lines.join('\n');
+          }
+          handleAnalyzeText(false);
+          showToast('✨ Sugestão carregada! Confira os valores abaixo e clique em Confirmar e Salvar.');
+        }
+      });
+    }
     if (Cloud) {
       Cloud.init(Store);
     }
