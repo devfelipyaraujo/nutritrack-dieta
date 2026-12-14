@@ -69,6 +69,10 @@
           <span class="nav-icon" aria-hidden="true">⚖️</span>
           <span>Evolução</span>
         </button>
+        <button class="nav-item" data-view="exercises">
+          <span class="nav-icon" aria-hidden="true">🏋️</span>
+          <span>Exercícios</span>
+        </button>
         <button class="nav-item" data-view="assessment">
           <span class="nav-icon" aria-hidden="true">📏</span>
           <span>Avaliação Física</span>
@@ -1926,6 +1930,324 @@
         </section>
 
         <!-- =============================================================== -->
+        <!-- 5E. VIEW: EXERCÍCIOS (CARDIO STRAVA OCR + MUSCULAÇÃO REPDB)     -->
+        <!-- =============================================================== -->
+        <section class="view" id="view-exercises">
+          <!-- Sub-abas de Exercícios -->
+          <div class="tabs-bar mb-20" id="exerciseSubTabs">
+            <button type="button" class="tab-btn active" data-ex-tab="cardio">🏃 Cardio (Strava / Print)</button>
+            <button type="button" class="tab-btn" data-ex-tab="templates">📋 Meus Treinos</button>
+            <button type="button" class="tab-btn" data-ex-tab="catalog">🏋️ Catálogo (RepDB)</button>
+            <button type="button" class="tab-btn" data-ex-tab="history">📊 Cargas &amp; Histórico</button>
+          </div>
+
+          <!-- SUB-ABA 1: CARDIO (STRAVA OCR + GASTO CALÓRICO) -->
+          <div id="exTabCardio">
+            <div class="kpi-grid-4 mb-20">
+              <div class="card kpi-card">
+                <span class="kpi-label">Corridas / Sessões</span>
+                <strong class="kpi-big" id="cardioKpiCount">0</strong>
+                <span class="muted small" id="cardioKpiLastDate">Nenhum registro ainda</span>
+              </div>
+              <div class="card kpi-card">
+                <span class="kpi-label">Distância Total</span>
+                <strong class="kpi-big" id="cardioKpiTotalKm">0,0 km</strong>
+                <span class="muted small">Acumulado</span>
+              </div>
+              <div class="card kpi-card">
+                <span class="kpi-label">Calorias Queimadas</span>
+                <strong class="kpi-big" id="cardioKpiTotalKcal">0 kcal</strong>
+                <span class="muted small">Estimativa pelo peso &amp; pace</span>
+              </div>
+              <div class="card kpi-card">
+                <span class="kpi-label">Ritmo Médio Geral</span>
+                <strong class="kpi-big" id="cardioKpiAvgPace">—</strong>
+                <span class="muted small">min/km</span>
+              </div>
+            </div>
+
+            <div class="two-col-layout">
+              <!-- Esquerda: Importar Print do Strava + Formulário -->
+              <div class="card">
+                <div class="card-header-inline">
+                  <div>
+                    <span class="eyebrow">Strava, Garmin, Nike Run, Samsung</span>
+                    <h2 id="cardioFormTitle">🏃 Registrar Cardio / Corrida</h2>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-xs hidden" id="cancelCardioEditBtn">Cancelar</button>
+                </div>
+
+                <!-- Área de Upload do Print (OCR Local) -->
+                <div class="cardio-ocr-dropzone mb-16" id="cardioOcrDropzone">
+                  <div class="cardio-ocr-top">
+                    <div>
+                      <strong>📸 Importar Print do Strava ou outro app</strong>
+                      <p class="muted small">Envie o print da corrida com distância, ritmo, tempo e horário — o app lê os dados e calcula as calorias automaticamente.</p>
+                    </div>
+                    <label class="btn btn-primary btn-sm file-btn-label" for="cardioScreenshotInput">
+                      📷 Selecionar Print
+                      <input type="file" id="cardioScreenshotInput" accept="image/*" hidden />
+                    </label>
+                  </div>
+                  <div id="cardioOcrPreviewRow" class="cardio-ocr-preview hidden mt-12">
+                    <img id="cardioOcrThumb" alt="Prévia do print da corrida" />
+                    <div class="flex-1">
+                      <strong id="cardioOcrStatusTitle">Analisando print...</strong>
+                      <div class="small muted" id="cardioOcrStatusDetail"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <form id="cardioSessionForm">
+                  <input type="hidden" id="cardioEditId" value="" />
+                  <input type="hidden" id="cardioSource" value="manual" />
+
+                  <div class="form-group">
+                    <label for="cardioTitle">Título da atividade</label>
+                    <input type="text" id="cardioTitle" class="input" placeholder="Ex.: Corrida matinal, Cardio de idoso..." />
+                  </div>
+
+                  <div class="form-grid-2">
+                    <div class="form-group">
+                      <label for="cardioDate">Data *</label>
+                      <input type="date" id="cardioDate" class="input" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cardioTime">Horário *</label>
+                      <input type="time" id="cardioTime" class="input" required value="07:00" />
+                    </div>
+                  </div>
+
+                  <div class="form-grid-3">
+                    <div class="form-group">
+                      <label for="cardioDistKm">Distância (km) *</label>
+                      <input type="number" id="cardioDistKm" class="input" step="0.01" min="0" placeholder="Ex.: 3,75" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="cardioPace">Ritmo médio (/km)</label>
+                      <input type="text" id="cardioPace" class="input" placeholder="Ex.: 8:08" />
+                    </div>
+                    <div class="form-group">
+                      <label for="cardioDuration">Tempo decorrido</label>
+                      <input type="text" id="cardioDuration" class="input" placeholder="Ex.: 30:34" />
+                    </div>
+                  </div>
+
+                  <div class="form-grid-2">
+                    <div class="form-group">
+                      <label for="cardioElevM">Ganho de elevação (m)</label>
+                      <input type="number" id="cardioElevM" class="input" step="1" min="0" placeholder="Ex.: 7" />
+                    </div>
+                    <div class="form-group">
+                      <label for="cardioKcal">Gasto calórico estimado (kcal)</label>
+                      <input type="number" id="cardioKcal" class="input" step="1" min="0" placeholder="Calculado auto" />
+                    </div>
+                  </div>
+
+                  <div class="info-banner mb-12" id="cardioKcalHint" style="margin-bottom:12px;">
+                    🔥 Informe distância e ritmo (ou suba o print do Strava) para calcular o gasto calórico real com base no seu peso corporal.
+                  </div>
+
+                  <div class="form-actions">
+                    <button type="submit" class="btn btn-primary btn-full" id="saveCardioBtn">💾 Salvar Corrida / Cardio</button>
+                  </div>
+                </form>
+              </div>
+
+              <!-- Direita: Histórico de Cardio -->
+              <div class="card">
+                <div class="card-header-inline">
+                  <div>
+                    <span class="eyebrow">Histórico de Corridas</span>
+                    <h2>Sessões de Cardio</h2>
+                  </div>
+                  <span class="badge badge-neutral" id="cardioHistoryCountBadge">0 registros</span>
+                </div>
+                <div class="table-wrap">
+                  <table class="data-table mobile-card-table">
+                    <thead>
+                      <tr>
+                        <th>Atividade / Data</th>
+                        <th>Distância</th>
+                        <th>Ritmo</th>
+                        <th>Tempo</th>
+                        <th>Calorias</th>
+                        <th class="text-right">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody id="cardioHistoryTbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUB-ABA 2: MEUS TREINOS (PERSONALIZAR + INICIAR TREINO ATIVO) -->
+          <div id="exTabTemplates" class="hidden">
+            <!-- TELA DE TREINO ATIVO (PLAYER DE ACADEMIA COM CARGA, REPS, SÉRIES E DESCANSO) -->
+            <div class="card active-workout-card hidden mb-20" id="activeWorkoutRunnerCard">
+              <div class="active-workout-header">
+                <div>
+                  <span class="eyebrow">Treino em Andamento</span>
+                  <h2 id="activeWorkoutTitle">🏋️ Treino A</h2>
+                  <div class="small muted" id="activeWorkoutProgressText">0 / 0 séries concluídas</div>
+                </div>
+                <div class="active-workout-timers">
+                  <div class="aw-timer-pill">
+                    <span class="small muted">Tempo total</span>
+                    <strong id="activeWorkoutClock">00:00</strong>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Barra de Cronômetro de Descanso -->
+              <div class="rest-timer-bar hidden" id="restTimerBar">
+                <div class="rest-timer-left">
+                  <span>⏱️</span>
+                  <div>
+                    <strong>Descanso entre séries</strong>
+                    <div class="rest-timer-countdown" id="restTimerDisplay">01:30</div>
+                  </div>
+                </div>
+                <div class="btn-inline-wrap">
+                  <button type="button" class="btn btn-secondary btn-xs" id="restMinus15Btn">−15s</button>
+                  <button type="button" class="btn btn-secondary btn-xs" id="restPlus15Btn">+15s</button>
+                  <button type="button" class="btn btn-primary btn-xs" id="restSkipBtn">Pular ⏭️</button>
+                </div>
+              </div>
+
+              <div id="activeWorkoutExercisesList" class="stack-col mt-16"></div>
+
+              <div class="form-group mt-16">
+                <label for="activeWorkoutNotes">Observações do treino (opcional)</label>
+                <input type="text" id="activeWorkoutNotes" class="input" placeholder="Ex.: aumentei carga no supino, energia boa..." />
+              </div>
+
+              <div class="form-actions mt-12">
+                <button type="button" class="btn btn-primary btn-lg" id="finishActiveWorkoutBtn">🏁 Finalizar e Salvar Treino</button>
+                <button type="button" class="btn btn-danger-outline" id="cancelActiveWorkoutBtn">Cancelar treino</button>
+              </div>
+            </div>
+
+            <!-- Lista de Treinos Personalizados -->
+            <div class="card mb-20" id="workoutTemplatesListCard">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Seus Treinos Montados</span>
+                  <h2>📋 Treinos Personalizados</h2>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" id="openNewTemplateBtn">+ Novo Treino</button>
+              </div>
+              <div id="workoutTemplatesGrid" class="workout-templates-grid"></div>
+            </div>
+
+            <!-- Construtor / Editor de Treino Personalizado -->
+            <div class="card" id="workoutBuilderCard">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Montar Ficha Antes de Treinar</span>
+                  <h2 id="tplBuilderTitle">🛠️ Criar Treino Personalizado</h2>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelTplEditBtn">Cancelar edição</button>
+              </div>
+
+              <form id="workoutTemplateForm">
+                <input type="hidden" id="tplEditId" value="" />
+                <div class="form-grid-3">
+                  <div class="form-group">
+                    <label for="tplName">Nome do treino *</label>
+                    <input type="text" id="tplName" class="input" required placeholder="Ex.: Treino A — Peito e Tríceps" />
+                  </div>
+                  <div class="form-group">
+                    <label for="tplDesc">Descrição / Dias (opcional)</label>
+                    <input type="text" id="tplDesc" class="input" placeholder="Ex.: Segunda e Quinta" />
+                  </div>
+                  <div class="form-group">
+                    <label for="tplDefaultRest">Descanso padrão (seg)</label>
+                    <input type="number" id="tplDefaultRest" class="input" min="15" max="300" step="5" value="90" />
+                  </div>
+                </div>
+
+                <!-- Busca para adicionar exercícios do catálogo RepDB -->
+                <div class="form-group">
+                  <label for="tplExerciseSearch">Adicionar exercícios do catálogo RepDB (busque em português ou inglês)</label>
+                  <div class="search-input-wrap">
+                    <input type="text" id="tplExerciseSearch" class="input" placeholder="Ex.: supino, agachamento, puxada, rosca, leg press..." autocomplete="off" />
+                    <div id="tplExerciseSuggestions" class="suggestions-dropdown hidden"></div>
+                  </div>
+                </div>
+
+                <!-- Lista dos exercícios adicionados ao treino -->
+                <div id="tplDraftExercisesList" class="stack-col mb-16"></div>
+
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="saveTplBtn">💾 Salvar Treino Personalizado</button>
+                </div>
+              </form>
+            </div>
+          </div>
+
+          <!-- SUB-ABA 3: CATÁLOGO DE MUSCULAÇÃO (708 EXERCÍCIOS REPDB) -->
+          <div id="exTabCatalog" class="hidden">
+            <div class="card mb-16">
+              <div class="card-header-inline compact">
+                <div>
+                  <span class="eyebrow">Biblioteca Completa de Musculação</span>
+                  <h2>🏋️ Catálogo de Exercícios</h2>
+                </div>
+                <span class="small muted">Dados e ilustrações por <a href="https://repdb.co" target="_blank" rel="noopener noreferrer">RepDB (repdb.co)</a></span>
+              </div>
+
+              <div class="catalog-filter-bar mt-12">
+                <input type="text" id="exCatalogSearch" class="input flex-1" placeholder="Buscar exercício (ex.: supino, agachamento, remada, bíceps, bench press)..." />
+                <select id="exCatalogGroupFilter" class="input" style="max-width:210px;">
+                  <option value="">Todos os grupos musculares</option>
+                </select>
+                <select id="exCatalogEquipFilter" class="input" style="max-width:190px;">
+                  <option value="">Todos equipamentos</option>
+                </select>
+              </div>
+              <div class="small muted mt-8" id="exCatalogCountText">708 exercícios carregados</div>
+            </div>
+
+            <div id="exerciseCatalogGrid" class="exercise-catalog-grid"></div>
+            <div class="mt-16" style="text-align:center;">
+              <button type="button" class="btn btn-secondary hidden" id="exCatalogLoadMoreBtn">Carregar mais exercícios</button>
+            </div>
+          </div>
+
+          <!-- SUB-ABA 4: HISTÓRICO DE TREINOS & EVOLUÇÃO DE CARGAS -->
+          <div id="exTabHistory" class="hidden">
+            <div class="card mb-20">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Progressão de Força</span>
+                  <h2>📈 Evolução de Carga por Exercício</h2>
+                </div>
+                <select id="exHistorySelect" class="input input-sm" style="max-width:280px;">
+                  <option value="">Selecione um exercício registrado...</option>
+                </select>
+              </div>
+              <div id="exLoadStatsRow" class="eval-compare-kpis mb-12 hidden"></div>
+              <div class="chart-box chart-sm">
+                <canvas id="exerciseLoadChart"></canvas>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header-inline">
+                <div>
+                  <span class="eyebrow">Treinos Concluídos</span>
+                  <h2>Histórico de Musculação</h2>
+                </div>
+                <span class="badge badge-neutral" id="strengthHistoryCountBadge">0 treinos</span>
+              </div>
+              <div id="strengthHistoryList" class="stack-col"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =============================================================== -->
         <!-- 6. VIEW: RELATÓRIOS E ANÁLISES                                  -->
         <!-- =============================================================== -->
         <section class="view" id="view-reports">
@@ -2711,6 +3033,74 @@
     </div>
   </div>
 
+  <!-- MODAL: DETALHES E ANIMAÇÃO DO EXERCÍCIO (REPDB) -->
+  <div class="modal-backdrop hidden" id="exerciseDetailModal" role="dialog" aria-modal="true" aria-labelledby="exDetailModalTitle">
+    <div class="modal-card">
+      <div class="card-header-inline">
+        <div>
+          <span class="eyebrow" id="exDetailGroup">Musculação</span>
+          <h2 id="exDetailModalTitle">Exercício</h2>
+        </div>
+        <button class="icon-btn" id="closeExDetailModalBtn" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="ex-anim-stage-lg mb-12" id="exDetailAnimStage">
+        <img id="exDetailImgA" class="ex-anim-img active" alt="Posição inicial" />
+        <img id="exDetailImgB" class="ex-anim-img" alt="Posição final" />
+        <div class="ex-anim-controls">
+          <span class="badge badge-neutral" id="exDetailPoseBadge">Posição Inicial</span>
+          <button type="button" class="btn btn-secondary btn-xs" id="exDetailToggleAnimBtn">⏸️ Pausar animação</button>
+        </div>
+      </div>
+
+      <div class="ex-detail-badges mb-12" id="exDetailBadges"></div>
+
+      <div id="exDetailHistoryBox" class="info-banner mb-12" style="margin-bottom:12px;"></div>
+
+      <div id="exDetailStepsBox" class="mb-16"></div>
+
+      <div class="form-actions">
+        <button type="button" class="btn btn-primary" id="exDetailQuickLogBtn">📝 Registrar Carga Hoje</button>
+        <button type="button" class="btn btn-secondary" id="exDetailAddToTplBtn">+ Adicionar ao Treino</button>
+      </div>
+      <p class="muted small mt-12" style="text-align:center;">
+        Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener noreferrer">RepDB (repdb.co)</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- MODAL: REGISTRO RÁPIDO DE CARGA DE UM EXERCÍCIO -->
+  <div class="modal-backdrop hidden" id="quickLoadModal" role="dialog" aria-modal="true" aria-labelledby="quickLoadModalTitle">
+    <div class="modal-card">
+      <div class="card-header-inline">
+        <div>
+          <span class="eyebrow">Registro de Carga</span>
+          <h2 id="quickLoadModalTitle">Registrar Séries</h2>
+        </div>
+        <button class="icon-btn" id="closeQuickLoadModalBtn" aria-label="Fechar">✕</button>
+      </div>
+
+      <div id="quickLoadLastRef" class="info-banner mb-12" style="margin-bottom:12px;"></div>
+
+      <form id="quickLoadForm">
+        <input type="hidden" id="quickLoadExId" value="" />
+        <div class="form-group">
+          <label for="quickLoadDate">Data do treino</label>
+          <input type="date" id="quickLoadDate" class="input" required />
+        </div>
+        <div id="quickLoadSetsList" class="stack-col mb-12"></div>
+        <button type="button" class="btn btn-secondary btn-xs mb-16" id="quickLoadAddSetBtn">+ Adicionar série</button>
+        <div class="form-group">
+          <label for="quickLoadNotes">Observação (opcional)</label>
+          <input type="text" id="quickLoadNotes" class="input" placeholder="Ex.: execução controlada, falha na última..." />
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary btn-full">💾 Salvar Cargas no Histórico</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: CADASTRO RÁPIDO DE ALIMENTO (A PARTIR DA TELA DE REFEIÇÃO) -->
   <div class="modal-backdrop hidden" id="quickFoodModal" role="dialog" aria-modal="true" aria-labelledby="quickFoodModalTitle">
     <div class="modal-card">
@@ -2796,10 +3186,12 @@
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
   <script src="taco-db.js"></script>
+  <script src="exercises-db.js"></script>
   <script src="data.js"></script>
   <script src="api.js"></script>
   <script src="parser.js"></script>
   <script src="assessment.js"></script>
+  <script src="exercises.js"></script>
   <script src="cloud.js"></script>
   <script src="app.js"></script>
 </body>

@@ -328,6 +328,9 @@
         (state.assessments && state.assessments.length > 0) ||
         (state.applications && state.applications.length > 0) ||
         (state.medications && state.medications.length > 0) ||
+        (state.cardioSessions && state.cardioSessions.length > 0) ||
+        (state.workoutTemplates && state.workoutTemplates.length > 0) ||
+        (state.strengthSessions && state.strengthSessions.length > 0) ||
         (state.workouts && Object.keys(state.workouts).length > 0) ||
         (state.hydration && Object.keys(state.hydration).length > 0)
       );
@@ -349,6 +352,9 @@
         workouts: state.workouts && typeof state.workouts === 'object' ? state.workouts : {},
         medications: Array.isArray(state.medications) ? state.medications : [],
         medication_logs: state.medicationLogs && typeof state.medicationLogs === 'object' ? state.medicationLogs : {},
+        cardio_sessions: Array.isArray(state.cardioSessions) ? state.cardioSessions : [],
+        workout_templates: Array.isArray(state.workoutTemplates) ? state.workoutTemplates : [],
+        strength_sessions: Array.isArray(state.strengthSessions) ? state.strengthSessions : [],
         settings: state.settings && typeof state.settings === 'object' ? state.settings : {},
         client_updated_at: state.updatedAt || new Date().toISOString()
       };
@@ -371,6 +377,9 @@
           workouts: row.workouts,
           medications: row.medications,
           medicationLogs: row.medication_logs,
+          cardioSessions: row.cardio_sessions,
+          workoutTemplates: row.workout_templates,
+          strengthSessions: row.strength_sessions,
           settings: row.settings
         });
         this._store.state = merged;
@@ -473,6 +482,9 @@
           (Array.isArray(row.assessments) && row.assessments.length > 0) ||
           (Array.isArray(row.applications) && row.applications.length > 0) ||
           (Array.isArray(row.medications) && row.medications.length > 0) ||
+          (Array.isArray(row.cardio_sessions) && row.cardio_sessions.length > 0) ||
+          (Array.isArray(row.workout_templates) && row.workout_templates.length > 0) ||
+          (Array.isArray(row.strength_sessions) && row.strength_sessions.length > 0) ||
           (row.workouts && Object.keys(row.workouts).length > 0) ||
           (Array.isArray(row.weights) && row.weights.length > 0)
         );

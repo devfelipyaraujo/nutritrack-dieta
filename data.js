@@ -1304,6 +1304,9 @@
       workouts: {},
       medications: [],
       medicationLogs: {},
+      cardioSessions: [],
+      workoutTemplates: [],
+      strengthSessions: [],
       settings: {
         theme: 'dark',
         usdaApiKey: '',
@@ -1378,6 +1381,9 @@
         workouts: data.workouts && typeof data.workouts === 'object' ? data.workouts : {},
         medications: Array.isArray(data.medications) ? data.medications : [],
         medicationLogs: data.medicationLogs && typeof data.medicationLogs === 'object' ? data.medicationLogs : {},
+        cardioSessions: Array.isArray(data.cardioSessions) ? data.cardioSessions : [],
+        workoutTemplates: Array.isArray(data.workoutTemplates) ? data.workoutTemplates : [],
+        strengthSessions: Array.isArray(data.strengthSessions) ? data.strengthSessions : [],
         settings: { ...defaults.settings, ...(data.settings || {}) }
       };
     },
@@ -2129,6 +2135,297 @@
       return Boolean(isTaken);
     },
 
+    // --- EXERCÍCIOS: CARDIO (CORRIDA / STRAVA PRINT / MANUAL) ---
+    getCardioSessionsSorted() {
+      const list = Array.isArray(this.state.cardioSessions) ? this.state.cardioSessions : [];
+      return [...list].sort((a, b) =>
+        `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`)
+      );
+    },
+
+    estimateCardioKcal({ distanceKm, durationSec, pace, elevationGainM }) {
+      const w = Number(this.state?.profile?.weight) || 75;
+      const dist = Math.max(0, Number(distanceKm) || 0);
+      const elev = Math.max(0, Number(elevationGainM) || 0);
+      if (dist > 0) {
+        const base = Calc.estimateCardioSessionKcal({ weight: w, cardioDistanceKm: dist, cardioPace: pace });
+        // Aclive adiciona ~1.4 kcal por 10m de ganho para 70kg
+        const climbBonus = Math.round((elev / 10) * 1.4 * (w / 70));
+        return Math.max(10, base + climbBonus);
+      }
+      const mins = Math.max(0, Number(durationSec) || 0) / 60;
+      if (mins > 0) {
+        return Math.round(6.5 * w * (mins / 60));
+      }
+      return 0;
+    },
+
+    saveCardioSession(entry) {
+      if (!Array.isArray(this.state.cardioSessions)) this.state.cardioSessions = [];
+      const date = entry.date || getTodayISO();
+      const time = (entry.time || '').trim() || '07:00';
+      const distanceKm = Number(entry.distanceKm) || 0;
+      const durationSec = Math.max(0, Math.round(Number(entry.durationSec) || 0));
+      if (distanceKm <= 0 && durationSec <= 0) {
+        throw new Error('Informe ao menos a distância (km) ou o tempo decorrido.');
+      }
+
+      let pace = (entry.pace || '').trim();
+      if (!pace && distanceKm > 0 && durationSec > 0) {
+        const secPerKm = Math.round(durationSec / distanceKm);
+        const pm = Math.floor(secPerKm / 60);
+        const ps = secPerKm % 60;
+        pace = `${pm}:${String(ps).padStart(2, '0')}`;
+      }
+      const elevationGainM = entry.elevationGainM !== '' && entry.elevationGainM !== null && entry.elevationGainM !== undefined
+        ? Math.max(0, Number(entry.elevationGainM) || 0)
+        : 0;
+      const caloriesKcal = Number(entry.caloriesKcal) > 0
+        ? Math.round(Number(entry.caloriesKcal))
+        : this.estimateCardioKcal({ distanceKm, durationSec, pace, elevationGainM });
+
+      const record = {
+        id: entry.id || generateId('crd'),
+        date,
+        time,
+        title: String(entry.title || 'Corrida / Cardio').trim(),
+        distanceKm: Number(distanceKm.toFixed(2)),
+        durationSec,
+        durationText: entry.durationText || '',
+        pace,
+        elevationGainM: Math.round(elevationGainM),
+        caloriesKcal,
+        source: entry.source || 'manual', // strava_ocr | manual
+        notes: String(entry.notes || '').trim(),
+        updatedAt: new Date().toISOString()
+      };
+
+      const idx = entry.id ? this.state.cardioSessions.findIndex((c) => c.id === entry.id) : -1;
+      if (idx !== -1) {
+        record.createdAt = this.state.cardioSessions[idx].createdAt || record.updatedAt;
+        this.state.cardioSessions[idx] = record;
+      } else {
+        record.createdAt = record.updatedAt;
+        this.state.cardioSessions.push(record);
+      }
+
+      // Sincroniza automaticamente o Check-in de Cardio no Dashboard para essa data
+      const daySessions = this.state.cardioSessions.filter((c) => c.date === date);
+      const totalDayKm = Number(daySessions.reduce((s, c) => s + (Number(c.distanceKm) || 0), 0).toFixed(2));
+      this.saveWorkout(date, {
+        cardio: true,
+        cardioKm: totalDayKm || record.distanceKm,
+        cardioPace: record.pace || ''
+      });
+      return record;
+    },
+
+    deleteCardioSession(id) {
+      if (!Array.isArray(this.state.cardioSessions)) return;
+      this.state.cardioSessions = this.state.cardioSessions.filter((c) => c.id !== id);
+      this.save();
+    },
+
+    // --- EXERCÍCIOS: TREINOS PERSONALIZADOS (TEMPLATES) ---
+    getWorkoutTemplates() {
+      return Array.isArray(this.state.workoutTemplates) ? [...this.state.workoutTemplates] : [];
+    },
+
+    saveWorkoutTemplate(tpl) {
+      if (!Array.isArray(this.state.workoutTemplates)) this.state.workoutTemplates = [];
+      const name = String(tpl.name || '').trim();
+      if (!name) throw new Error('Informe um nome para o treino (ex.: Treino A — Peito e Tríceps).');
+      const exercises = Array.isArray(tpl.exercises) ? tpl.exercises.map((ex) => ({
+        exerciseId: ex.exerciseId,
+        namePt: ex.namePt || ex.name || '',
+        group: ex.group || '',
+        targetSets: Math.max(1, Math.min(20, Number(ex.targetSets) || 3)),
+        targetReps: String(ex.targetReps || '10-12').trim(),
+        restSec: Math.max(15, Math.min(600, Number(ex.restSec) || 90))
+      })) : [];
+      if (exercises.length === 0) throw new Error('Adicione ao menos 1 exercício ao treino.');
+
+      const record = {
+        id: tpl.id || generateId('tpl'),
+        name,
+        description: String(tpl.description || '').trim(),
+        defaultRestSec: Math.max(15, Math.min(600, Number(tpl.defaultRestSec) || 90)),
+        exercises,
+        updatedAt: new Date().toISOString()
+      };
+
+      const idx = tpl.id ? this.state.workoutTemplates.findIndex((t) => t.id === tpl.id) : -1;
+      if (idx !== -1) {
+        record.createdAt = this.state.workoutTemplates[idx].createdAt || record.updatedAt;
+        this.state.workoutTemplates[idx] = record;
+      } else {
+        record.createdAt = record.updatedAt;
+        this.state.workoutTemplates.push(record);
+      }
+
+      this.save();
+      return record;
+    },
+
+    deleteWorkoutTemplate(id) {
+      if (!Array.isArray(this.state.workoutTemplates)) return;
+      this.state.workoutTemplates = this.state.workoutTemplates.filter((t) => t.id !== id);
+      this.save();
+    },
+
+    // --- EXERCÍCIOS: SESSÕES DE MUSCULAÇÃO E HISTÓRICO DE CARGAS ---
+    getStrengthSessionsSorted() {
+      const list = Array.isArray(this.state.strengthSessions) ? this.state.strengthSessions : [];
+      return [...list].sort((a, b) =>
+        `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`)
+      );
+    },
+
+    saveStrengthSession(session) {
+      if (!Array.isArray(this.state.strengthSessions)) this.state.strengthSessions = [];
+      const date = session.date || getTodayISO();
+      const now = new Date();
+      const time = (session.time || '').trim() || `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      const exercises = Array.isArray(session.exercises)
+        ? session.exercises
+          .map((ex) => ({
+            exerciseId: ex.exerciseId,
+            namePt: ex.namePt || '',
+            group: ex.group || '',
+            sets: (Array.isArray(ex.sets) ? ex.sets : [])
+              .filter((s) => (Number(s.reps) > 0 || Number(s.weightKg) > 0))
+              .map((s) => ({
+                weightKg: Math.max(0, Number(s.weightKg) || 0),
+                reps: Math.max(0, Math.round(Number(s.reps) || 0)),
+                done: s.done !== false
+              }))
+          }))
+          .filter((ex) => ex.sets.length > 0)
+        : [];
+
+      if (exercises.length === 0) {
+        throw new Error('Registre ao menos uma série com carga ou repetições antes de salvar.');
+      }
+
+      let totalVolumeKg = 0;
+      let totalSets = 0;
+      for (const ex of exercises) {
+        for (const s of ex.sets) {
+          totalSets++;
+          totalVolumeKg += (Number(s.weightKg) || 0) * (Number(s.reps) || 0);
+        }
+      }
+
+      const durationSec = Math.max(60, Math.round(Number(session.durationSec) || (totalSets * 150)));
+      const durationMin = Math.max(1, Math.round(durationSec / 60));
+      const w = Number(this.state?.profile?.weight) || 75;
+      const caloriesKcal = Number(session.caloriesKcal) > 0
+        ? Math.round(Number(session.caloriesKcal))
+        : Calc.estimateStrengthSessionKcal({ weight: w, strengthDurationMin: durationMin });
+
+      const record = {
+        id: session.id || generateId('str'),
+        date,
+        time,
+        templateId: session.templateId || null,
+        templateName: String(session.templateName || 'Treino de Musculação').trim(),
+        durationSec,
+        caloriesKcal,
+        totalVolumeKg: Math.round(totalVolumeKg),
+        totalSets,
+        exercises,
+        notes: String(session.notes || '').trim(),
+        createdAt: session.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      const idx = session.id ? this.state.strengthSessions.findIndex((s) => s.id === session.id) : -1;
+      if (idx !== -1) {
+        this.state.strengthSessions[idx] = record;
+      } else {
+        this.state.strengthSessions.push(record);
+      }
+
+      // Sincroniza automaticamente o Check-in de Musculação no Dashboard
+      this.saveWorkout(date, {
+        strength: true,
+        strengthMin: durationMin
+      });
+      return record;
+    },
+
+    logQuickExerciseLoad({ date, exerciseId, namePt, group, sets, notes }) {
+      const targetDate = date || getTodayISO();
+      // Se já existe uma sessão avulsa do mesmo dia ("Registro Avulso"), agrega nela
+      if (!Array.isArray(this.state.strengthSessions)) this.state.strengthSessions = [];
+      const existing = this.state.strengthSessions.find((s) => s.date === targetDate && !s.templateId && s.templateName === 'Registro de Cargas do Dia');
+      if (existing) {
+        const exIdx = existing.exercises.findIndex((e) => e.exerciseId === exerciseId);
+        if (exIdx !== -1) {
+          existing.exercises[exIdx].sets = [...existing.exercises[exIdx].sets, ...sets];
+        } else {
+          existing.exercises.push({ exerciseId, namePt, group, sets });
+        }
+        return this.saveStrengthSession({ ...existing, notes: notes || existing.notes });
+      }
+      return this.saveStrengthSession({
+        date: targetDate,
+        templateId: null,
+        templateName: 'Registro de Cargas do Dia',
+        exercises: [{ exerciseId, namePt, group, sets }],
+        notes: notes || ''
+      });
+    },
+
+    deleteStrengthSession(id) {
+      if (!Array.isArray(this.state.strengthSessions)) return;
+      this.state.strengthSessions = this.state.strengthSessions.filter((s) => s.id !== id);
+      this.save();
+    },
+
+    getExerciseLoadHistory(exerciseId) {
+      const sessions = Array.isArray(this.state.strengthSessions) ? this.state.strengthSessions : [];
+      const chrono = [...sessions].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+      const history = [];
+      let prWeightKg = 0;
+
+      for (const s of chrono) {
+        const matched = (s.exercises || []).filter((e) => e.exerciseId === exerciseId);
+        if (matched.length === 0) continue;
+        const allSets = matched.flatMap((m) => m.sets || []);
+        if (allSets.length === 0) continue;
+
+        let maxWeight = 0;
+        let bestSet = allSets[0];
+        let volume = 0;
+        for (const st of allSets) {
+          const wk = Number(st.weightKg) || 0;
+          const rp = Number(st.reps) || 0;
+          volume += wk * rp;
+          if (wk > maxWeight || (wk === maxWeight && rp > (Number(bestSet.reps) || 0))) {
+            maxWeight = wk;
+            bestSet = st;
+          }
+        }
+        if (maxWeight > prWeightKg) prWeightKg = maxWeight;
+        history.push({
+          sessionId: s.id,
+          date: s.date,
+          time: s.time,
+          maxWeightKg: maxWeight,
+          bestSet,
+          totalVolumeKg: Math.round(volume),
+          sets: allSets
+        });
+      }
+
+      return {
+        history,
+        prWeightKg,
+        lastEntry: history.length > 0 ? history[history.length - 1] : null
+      };
+    },
+
     // --- CHECK-IN DE TREINO DIÁRIO ---
     getWorkout(isoDate) {
       const map = this.state.workouts && typeof this.state.workouts === 'object' ? this.state.workouts : {};
@@ -2488,6 +2785,8 @@
       this.state.applications = [];
       this.state.workouts = {};
       this.state.medicationLogs = {};
+      this.state.cardioSessions = [];
+      this.state.strengthSessions = [];
       this.save();
     },
 

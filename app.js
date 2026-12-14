@@ -30,6 +30,7 @@
   const API = global.NutriAPI;
   const Parser = global.NutriParser;
   const Assessment = global.NutriAssessment;
+  const Exercises = global.NutriExercises;
   const Cloud = global.NutriCloud;
 
   // =========================================================================
@@ -88,6 +89,20 @@
     // Medicação
     editingMedicationId: null,
 
+    // Exercícios (Cardio OCR + Musculação RepDB + Player Ativo)
+    activeExerciseTab: 'cardio', // cardio | templates | catalog | history
+    editingCardioId: null,
+    editingTemplateId: null,
+    draftTemplateExercises: [],
+    catalogPageSize: 24,
+    activeWorkout: null, // { templateId, templateName, startedAtMs, exercises: [{ exerciseId, namePt, group, restSec, sets: [{ weightKg, reps, done }] }] }
+    activeWorkoutClockId: null,
+    restTimerSecLeft: 0,
+    restTimerId: null,
+    exAnimFrame: 0,
+    exDetailPaused: false,
+    exDetailCurrentId: null,
+
     // Instâncias Chart.js
     charts: {
       weight: null,
@@ -95,6 +110,7 @@
       evalSkinfolds: null,
       evalCompare: null,
       applications: null,
+      exerciseLoad: null,
       repCalories: null,
       repProtein: null,
       repWeekly: null
@@ -107,6 +123,7 @@
     foods: { title: 'Alimentos', subtitle: 'Banco local, cadastro manual e API nutricional' },
     history: { title: 'Histórico Alimentar', subtitle: 'Consulte refeições e metas por data' },
     evolution: { title: 'Evolução e Hidratação', subtitle: 'Peso corporal, tendências e ingestão de água' },
+    exercises: { title: 'Exercícios', subtitle: 'Cardio (importação de print do Strava) e Musculação com catálogo RepDB, treinos e cargas' },
     assessment: { title: 'Avaliação Física', subtitle: 'Importe PDF/DOCX e acompanhe IMC, composição, circunferências e dobras' },
     applications: { title: 'Aplicação', subtitle: 'Controle de datas, horários, doses (mg) e peso na hora da aplicação' },
     medications: { title: 'Medicação', subtitle: 'Projeção automática de horários e lembretes a cada 30 minutos até confirmar' },
@@ -286,6 +303,7 @@
       case 'foods': renderFoodsView(); break;
       case 'history': renderHistoryView(); break;
       case 'evolution': renderEvolution(); break;
+      case 'exercises': renderExercisesView(); break;
       case 'assessment': renderAssessmentView(); break;
       case 'applications': renderApplicationsView(); break;
       case 'medications': renderMedicationsView(); break;
@@ -4432,6 +4450,728 @@
   }
 
   // =========================================================================
+  // 5F. EXERCÍCIOS (CARDIO STRAVA OCR + MUSCULAÇÃO REPDB + PLAYER ATIVO)
+  // =========================================================================
+
+  function switchExerciseTab(tab = 'cardio') {
+    const valid = ['cardio', 'templates', 'catalog', 'history'];
+    UI.activeExerciseTab = valid.includes(tab) ? tab : 'cardio';
+    $('exerciseSubTabs')?.querySelectorAll('[data-ex-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.exTab === UI.activeExerciseTab);
+    });
+    $('exTabCardio')?.classList.toggle('hidden', UI.activeExerciseTab !== 'cardio');
+    $('exTabTemplates')?.classList.toggle('hidden', UI.activeExerciseTab !== 'templates');
+    $('exTabCatalog')?.classList.toggle('hidden', UI.activeExerciseTab !== 'catalog');
+    $('exTabHistory')?.classList.toggle('hidden', UI.activeExerciseTab !== 'history');
+
+    if (UI.activeExerciseTab === 'cardio') renderCardioTab();
+    else if (UI.activeExerciseTab === 'templates') renderWorkoutTemplatesTab();
+    else if (UI.activeExerciseTab === 'catalog') renderExerciseCatalogTab();
+    else if (UI.activeExerciseTab === 'history') renderExerciseHistoryTab();
+  }
+
+  function renderExercisesView() {
+    populateExerciseCatalogFilters();
+    switchExerciseTab(UI.activeExerciseTab);
+  }
+
+  // --- ANIMAÇÃO SUAVE START <-> PEAK (REPDB) ---
+  function startExerciseAnimationLoop() {
+    setInterval(() => {
+      const inExercises = UI.activeView === 'exercises';
+      const detailOpen = $('exerciseDetailModal') && !$('exerciseDetailModal').classList.contains('hidden');
+      if (!inExercises && !detailOpen) return;
+
+      UI.exAnimFrame = UI.exAnimFrame === 0 ? 1 : 0;
+
+      if (inExercises) {
+        document.querySelectorAll('#view-exercises [data-has-peak="1"]').forEach((box) => {
+          const img0 = box.querySelector('img[data-pose="0"]');
+          const img1 = box.querySelector('img[data-pose="1"]');
+          if (img0 && img1) {
+            img0.classList.toggle('active', UI.exAnimFrame === 0);
+            img1.classList.toggle('active', UI.exAnimFrame === 1);
+          }
+        });
+      }
+
+      if (detailOpen && !UI.exDetailPaused) {
+        const imgA = $('exDetailImgA');
+        const imgB = $('exDetailImgB');
+        if (imgA && imgB && imgB.dataset.hasPeak === '1') {
+          imgA.classList.toggle('active', UI.exAnimFrame === 0);
+          imgB.classList.toggle('active', UI.exAnimFrame === 1);
+          if ($('exDetailPoseBadge')) {
+            $('exDetailPoseBadge').textContent = UI.exAnimFrame === 0 ? 'Posição Inicial' : 'Posição Final (Pico)';
+          }
+        }
+      }
+    }, 950);
+  }
+
+  // --- SUB-ABA 1: CARDIO (STRAVA OCR + GASTO CALÓRICO) ---
+  function updateCardioKcalLiveHint() {
+    const dist = Number($('cardioDistKm')?.value) || 0;
+    const pace = $('cardioPace')?.value.trim() || '';
+    const durSec = Exercises ? Exercises.parseDurationToSeconds($('cardioDuration')?.value) : 0;
+    const elev = Number($('cardioElevM')?.value) || 0;
+    const est = Store.estimateCardioKcal({ distanceKm: dist, durationSec: durSec, pace, elevationGainM: elev });
+    const hint = $('cardioKcalHint');
+    if (hint) {
+      if (est > 0) {
+        hint.innerHTML = `🔥 <strong>Gasto calórico estimado:</strong> ~<strong>${formatInt(est)} kcal</strong> (peso ${formatNumber(Store.state.profile.weight || 75, 1)} kg${dist ? ` • ${formatNumber(dist, 2)} km` : ''}${pace ? ` • ritmo ${escapeHtml(pace)}/km` : ''}${elev ? ` • +${elev} m elevação` : ''}).`;
+      } else {
+        hint.textContent = '🔥 Informe distância e ritmo (ou suba o print do Strava) para calcular o gasto calórico real com base no seu peso corporal.';
+      }
+    }
+    if ($('cardioKcal') && document.activeElement !== $('cardioKcal') && est > 0) {
+      $('cardioKcal').value = est;
+    }
+  }
+
+  function resetCardioForm() {
+    UI.editingCardioId = null;
+    if ($('cardioEditId')) $('cardioEditId').value = '';
+    if ($('cardioSource')) $('cardioSource').value = 'manual';
+    if ($('cardioTitle')) $('cardioTitle').value = '';
+    if ($('cardioDate')) $('cardioDate').value = UI.activeDate || getTodayISO();
+    if ($('cardioTime')) $('cardioTime').value = getCurrentTimeHHMM();
+    if ($('cardioDistKm')) $('cardioDistKm').value = '';
+    if ($('cardioPace')) $('cardioPace').value = '';
+    if ($('cardioDuration')) $('cardioDuration').value = '';
+    if ($('cardioElevM')) $('cardioElevM').value = '';
+    if ($('cardioKcal')) $('cardioKcal').value = '';
+    if ($('cardioFormTitle')) $('cardioFormTitle').textContent = '🏃 Registrar Cardio / Corrida';
+    if ($('saveCardioBtn')) $('saveCardioBtn').textContent = '💾 Salvar Corrida / Cardio';
+    $('cancelCardioEditBtn')?.classList.add('hidden');
+    $('cardioOcrPreviewRow')?.classList.add('hidden');
+    updateCardioKcalLiveHint();
+  }
+
+  function openEditCardio(id) {
+    const item = Store.getCardioSessionsSorted().find((c) => c.id === id);
+    if (!item) return;
+    UI.editingCardioId = item.id;
+    $('cardioEditId').value = item.id;
+    $('cardioSource').value = item.source || 'manual';
+    $('cardioTitle').value = item.title || '';
+    $('cardioDate').value = item.date || getTodayISO();
+    $('cardioTime').value = item.time || '07:00';
+    $('cardioDistKm').value = item.distanceKm || '';
+    $('cardioPace').value = item.pace || '';
+    $('cardioDuration').value = item.durationText || (item.durationSec ? Exercises.formatDurationSec(item.durationSec) : '');
+    $('cardioElevM').value = item.elevationGainM || '';
+    $('cardioKcal').value = item.caloriesKcal || '';
+    $('cardioFormTitle').textContent = '✏️ Editar Corrida / Cardio';
+    $('saveCardioBtn').textContent = '💾 Atualizar Corrida';
+    $('cancelCardioEditBtn').classList.remove('hidden');
+    updateCardioKcalLiveHint();
+    $('cardioSessionForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  async function handleCardioScreenshotUpload(file) {
+    if (!file || !Exercises) return;
+    const previewRow = $('cardioOcrPreviewRow');
+    const thumb = $('cardioOcrThumb');
+    const titleEl = $('cardioOcrStatusTitle');
+    const detailEl = $('cardioOcrStatusDetail');
+
+    const objUrl = URL.createObjectURL(file);
+    if (thumb) thumb.src = objUrl;
+    previewRow?.classList.remove('hidden');
+    if (titleEl) titleEl.textContent = '⏳ Lendo print da corrida (OCR)...';
+    if (detailEl) detailEl.textContent = 'Detectando distância, ritmo, tempo e horário...';
+
+    try {
+      const parsed = await Exercises.extractCardioFromScreenshot(file, (msg) => {
+        if (detailEl) detailEl.textContent = msg;
+      });
+
+      if ($('cardioSource')) $('cardioSource').value = 'strava_ocr';
+      if (parsed.title && $('cardioTitle')) $('cardioTitle').value = parsed.title;
+      if (parsed.date && $('cardioDate')) $('cardioDate').value = parsed.date;
+      if (parsed.time && $('cardioTime')) $('cardioTime').value = parsed.time;
+      if (parsed.distanceKm !== null && $('cardioDistKm')) $('cardioDistKm').value = parsed.distanceKm;
+      if (parsed.pace && $('cardioPace')) $('cardioPace').value = parsed.pace;
+      if (parsed.durationText && $('cardioDuration')) $('cardioDuration').value = parsed.durationText;
+      if (parsed.elevationGainM !== null && $('cardioElevM')) $('cardioElevM').value = parsed.elevationGainM;
+      if (parsed.caloriesKcal !== null && $('cardioKcal')) $('cardioKcal').value = parsed.caloriesKcal;
+      else if ($('cardioKcal')) $('cardioKcal').value = '';
+
+      updateCardioKcalLiveHint();
+
+      const foundSummary = [
+        parsed.distanceKm ? `${formatNumber(parsed.distanceKm, 2)} km` : null,
+        parsed.pace ? `ritmo ${parsed.pace}/km` : null,
+        parsed.durationText ? `tempo ${parsed.durationText}` : null,
+        parsed.time ? `às ${parsed.time}` : null,
+        parsed.elevationGainM !== null ? `+${parsed.elevationGainM} m` : null
+      ].filter(Boolean);
+
+      if (foundSummary.length > 0) {
+        if (titleEl) titleEl.textContent = '✅ Dados extraídos do print com sucesso!';
+        if (detailEl) detailEl.textContent = `Encontrado: ${foundSummary.join(' • ')}. Confira abaixo e clique em Salvar.`;
+        showToast('📸 Print lido com sucesso! Confira os campos e salve a corrida.');
+      } else {
+        if (titleEl) titleEl.textContent = '⚠️ Poucos dados reconhecidos automaticamente';
+        if (detailEl) detailEl.textContent = 'Você pode preencher ou ajustar manualmente os campos abaixo.';
+        showToast('Print processado — ajuste manualmente os campos se necessário.', 'warn');
+      }
+    } catch (err) {
+      if (titleEl) titleEl.textContent = '❌ Erro ao ler print';
+      if (detailEl) detailEl.textContent = err.message || 'Tente outro print mais nítido ou preencha manualmente.';
+      showToast(err.message || 'Não foi possível ler o print.', 'error');
+    }
+  }
+
+  function renderCardioTab() {
+    if (!UI.editingCardioId && $('cardioDate') && !$('cardioDate').value) {
+      $('cardioDate').value = UI.activeDate || getTodayISO();
+      if ($('cardioTime') && !$('cardioTime').value) $('cardioTime').value = getCurrentTimeHHMM();
+    }
+
+    const list = Store.getCardioSessionsSorted();
+    const totalKm = list.reduce((s, c) => s + (Number(c.distanceKm) || 0), 0);
+    const totalKcal = list.reduce((s, c) => s + (Number(c.caloriesKcal) || 0), 0);
+    const totalSec = list.reduce((s, c) => s + (Number(c.durationSec) || 0), 0);
+
+    $('cardioKpiCount').textContent = formatInt(list.length);
+    $('cardioKpiLastDate').textContent = list.length > 0 ? `Última em ${formatDateBR(list[0].date)}` : 'Nenhum registro ainda';
+    $('cardioKpiTotalKm').textContent = `${formatNumber(totalKm, 2)} km`;
+    $('cardioKpiTotalKcal').textContent = `${formatInt(totalKcal)} kcal`;
+    if (totalKm > 0 && totalSec > 0) {
+      const avgSpk = Math.round(totalSec / totalKm);
+      $('cardioKpiAvgPace').textContent = `${Math.floor(avgSpk / 60)}:${String(avgSpk % 60).padStart(2, '0')} /km`;
+    } else {
+      $('cardioKpiAvgPace').textContent = '—';
+    }
+
+    $('cardioHistoryCountBadge').textContent = `${list.length} ${list.length === 1 ? 'registro' : 'registros'}`;
+    const tbody = $('cardioHistoryTbody');
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr class="empty-table-row"><td colspan="6" class="muted" style="text-align:center;padding:24px;">Nenhuma corrida registrada ainda. Suba um print do Strava ao lado ou cadastre manualmente!</td></tr>';
+    } else {
+      tbody.innerHTML = list.map((c) => `
+        <tr>
+          <td data-label="Atividade">
+            <div class="mobile-cell-val">
+              <strong>${escapeHtml(c.title || 'Corrida')}</strong>
+              <div class="small muted">${formatDateBR(c.date)} às ${escapeHtml(c.time || '—')}${c.source === 'strava_ocr' ? ' • 📸 Print' : ''}</div>
+            </div>
+          </td>
+          <td data-label="Distância"><strong>${formatNumber(c.distanceKm, 2)} km</strong>${c.elevationGainM ? `<div class="small muted">+${c.elevationGainM} m</div>` : ''}</td>
+          <td data-label="Ritmo">${c.pace ? `${escapeHtml(c.pace)} /km` : '—'}</td>
+          <td data-label="Tempo">${escapeHtml(c.durationText || (c.durationSec ? Exercises.formatDurationSec(c.durationSec) : '—'))}</td>
+          <td data-label="Calorias"><span class="badge badge-accent">${formatInt(c.caloriesKcal)} kcal</span></td>
+          <td data-label="Ações" class="text-right mobile-actions-cell">
+            <button type="button" class="icon-btn" data-edit-cardio="${c.id}" title="Editar">✏️</button>
+            <button type="button" class="icon-btn" data-del-cardio="${c.id}" title="Excluir">🗑️</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+  }
+
+  // --- SUB-ABA 2: MEUS TREINOS (PERSONALIZAR + PLAYER ATIVO) ---
+  function renderTemplateDraftList() {
+    const wrap = $('tplDraftExercisesList');
+    if (!wrap) return;
+    if (UI.draftTemplateExercises.length === 0) {
+      wrap.innerHTML = '<p class="muted small">Nenhum exercício adicionado ainda. Use a busca acima para montar seu treino.</p>';
+      return;
+    }
+    wrap.innerHTML = UI.draftTemplateExercises.map((ex, idx) => `
+      <div class="tpl-ex-draft-row">
+        <div style="min-width:0;flex:1 1 180px;">
+          <strong>${idx + 1}. ${escapeHtml(ex.namePt)}</strong>
+          <div class="small muted">${escapeHtml(ex.group)}</div>
+        </div>
+        <div class="tpl-ex-draft-controls">
+          <label class="small muted">Séries</label>
+          <input type="number" class="input" min="1" max="15" value="${ex.targetSets}" data-tpl-draft-field="targetSets" data-tpl-draft-idx="${idx}" />
+          <label class="small muted">Reps</label>
+          <input type="text" class="input" value="${escapeHtml(ex.targetReps)}" data-tpl-draft-field="targetReps" data-tpl-draft-idx="${idx}" />
+          <label class="small muted">Desc.(s)</label>
+          <input type="number" class="input" min="15" max="300" step="5" value="${ex.restSec}" data-tpl-draft-field="restSec" data-tpl-draft-idx="${idx}" />
+          <button type="button" class="icon-btn" data-tpl-draft-up="${idx}" title="Subir">↑</button>
+          <button type="button" class="icon-btn" data-tpl-draft-del="${idx}" title="Remover">✕</button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function addExerciseToDraftTemplate(exId) {
+    if (!Exercises) return;
+    const ex = Exercises.getExerciseById(exId);
+    if (!ex) return;
+    const defaultRest = Number($('tplDefaultRest')?.value) || 90;
+    UI.draftTemplateExercises.push({
+      exerciseId: ex.id,
+      namePt: ex.namePt,
+      group: ex.group,
+      targetSets: 3,
+      targetReps: '10-12',
+      restSec: defaultRest
+    });
+    renderTemplateDraftList();
+    if ($('tplExerciseSearch')) $('tplExerciseSearch').value = '';
+    $('tplExerciseSuggestions')?.classList.add('hidden');
+  }
+
+  function resetTemplateBuilder() {
+    UI.editingTemplateId = null;
+    UI.draftTemplateExercises = [];
+    if ($('tplEditId')) $('tplEditId').value = '';
+    if ($('tplName')) $('tplName').value = '';
+    if ($('tplDesc')) $('tplDesc').value = '';
+    if ($('tplDefaultRest')) $('tplDefaultRest').value = '90';
+    if ($('tplBuilderTitle')) $('tplBuilderTitle').textContent = '🛠️ Criar Treino Personalizado';
+    if ($('saveTplBtn')) $('saveTplBtn').textContent = '💾 Salvar Treino Personalizado';
+    $('cancelTplEditBtn')?.classList.add('hidden');
+    renderTemplateDraftList();
+  }
+
+  function openEditTemplate(id) {
+    const tpl = Store.getWorkoutTemplates().find((t) => t.id === id);
+    if (!tpl) return;
+    UI.editingTemplateId = tpl.id;
+    UI.draftTemplateExercises = tpl.exercises.map((e) => ({ ...e }));
+    $('tplEditId').value = tpl.id;
+    $('tplName').value = tpl.name;
+    $('tplDesc').value = tpl.description || '';
+    $('tplDefaultRest').value = tpl.defaultRestSec || 90;
+    $('tplBuilderTitle').textContent = `✏️ Editar: ${tpl.name}`;
+    $('saveTplBtn').textContent = '💾 Atualizar Treino';
+    $('cancelTplEditBtn').classList.remove('hidden');
+    renderTemplateDraftList();
+    $('workoutBuilderCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderWorkoutTemplatesTab() {
+    const templates = Store.getWorkoutTemplates();
+    const grid = $('workoutTemplatesGrid');
+    if (grid) {
+      if (templates.length === 0) {
+        grid.innerHTML = `<div class="muted small" style="grid-column:1/-1;">Você ainda não criou nenhum treino personalizado. Monte sua ficha abaixo (ex.: <strong>Treino A — Peito e Tríceps</strong>) para chegar na academia e só clicar em <strong>▶ Iniciar Treino</strong>!</div>`;
+      } else {
+        grid.innerHTML = templates.map((t) => `
+          <div class="workout-tpl-card">
+            <div class="card-header-inline compact">
+              <div>
+                <strong>${escapeHtml(t.name)}</strong>
+                ${t.description ? `<div class="small muted">${escapeHtml(t.description)}</div>` : ''}
+              </div>
+              <span class="badge badge-neutral">${t.exercises.length} exerc.</span>
+            </div>
+            <div class="small muted" style="line-height:1.5;">
+              ${t.exercises.slice(0, 5).map((e) => `• ${escapeHtml(e.namePt)} (${e.targetSets}×${escapeHtml(e.targetReps)})`).join('<br/>')}
+              ${t.exercises.length > 5 ? `<br/><em>+ ${t.exercises.length - 5} exercícios...</em>` : ''}
+            </div>
+            <div class="btn-inline-wrap mt-8">
+              <button type="button" class="btn btn-primary btn-sm flex-1" data-start-tpl="${t.id}">▶ Iniciar Treino</button>
+              <button type="button" class="icon-btn" data-edit-tpl="${t.id}" title="Editar treino">✏️</button>
+              <button type="button" class="icon-btn" data-del-tpl="${t.id}" title="Excluir treino">🗑️</button>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+    renderTemplateDraftList();
+    renderActiveWorkoutRunner();
+  }
+
+  // --- PLAYER DE TREINO ATIVO (CARGAS, REPS, SÉRIES E CRONÔMETRO DE DESCANSO) ---
+  function startWorkoutFromTemplate(tplId) {
+    const tpl = Store.getWorkoutTemplates().find((t) => t.id === tplId);
+    if (!tpl) return;
+
+    UI.activeWorkout = {
+      templateId: tpl.id,
+      templateName: tpl.name,
+      startedAtMs: Date.now(),
+      exercises: tpl.exercises.map((ex) => {
+        const hist = Store.getExerciseLoadHistory(ex.exerciseId);
+        const lastSets = hist.lastEntry?.sets || [];
+        const defaultRepsNum = parseInt(String(ex.targetReps || '10'), 10) || 10;
+        const sets = [];
+        for (let i = 0; i < (ex.targetSets || 3); i++) {
+          const prevSet = lastSets[i] || lastSets[lastSets.length - 1] || null;
+          sets.push({
+            weightKg: prevSet ? prevSet.weightKg : '',
+            reps: prevSet ? prevSet.reps : defaultRepsNum,
+            done: false
+          });
+        }
+        return {
+          exerciseId: ex.exerciseId,
+          namePt: ex.namePt,
+          group: ex.group,
+          targetReps: ex.targetReps || '10-12',
+          restSec: ex.restSec || tpl.defaultRestSec || 90,
+          sets
+        };
+      })
+    };
+
+    if (UI.activeWorkoutClockId) clearInterval(UI.activeWorkoutClockId);
+    UI.activeWorkoutClockId = setInterval(updateActiveWorkoutClock, 1000);
+    renderActiveWorkoutRunner();
+    $('activeWorkoutRunnerCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    showToast(`🏋️ ${tpl.name} iniciado! Bons treinos!`);
+  }
+
+  function updateActiveWorkoutClock() {
+    if (!UI.activeWorkout || !$('activeWorkoutClock')) return;
+    const sec = Math.floor((Date.now() - UI.activeWorkout.startedAtMs) / 1000);
+    $('activeWorkoutClock').textContent = Exercises.formatDurationSec(sec);
+  }
+
+  function startRestTimer(seconds) {
+    const secs = Math.max(5, Math.round(Number(seconds) || 90));
+    UI.restTimerSecLeft = secs;
+    $('restTimerBar')?.classList.remove('hidden');
+    if ($('restTimerDisplay')) $('restTimerDisplay').textContent = Exercises.formatDurationSec(UI.restTimerSecLeft);
+
+    if (UI.restTimerId) clearInterval(UI.restTimerId);
+    UI.restTimerId = setInterval(() => {
+      UI.restTimerSecLeft--;
+      if (UI.restTimerSecLeft <= 0) {
+        stopRestTimer();
+        playMedicationChime();
+        showToast('⏱️ Tempo de descanso encerrado! Hora da próxima série!');
+      } else if ($('restTimerDisplay')) {
+        $('restTimerDisplay').textContent = Exercises.formatDurationSec(UI.restTimerSecLeft);
+      }
+    }, 1000);
+  }
+
+  function stopRestTimer() {
+    if (UI.restTimerId) {
+      clearInterval(UI.restTimerId);
+      UI.restTimerId = null;
+    }
+    UI.restTimerSecLeft = 0;
+    $('restTimerBar')?.classList.add('hidden');
+  }
+
+  function renderActiveWorkoutRunner() {
+    const card = $('activeWorkoutRunnerCard');
+    if (!card) return;
+    if (!UI.activeWorkout) {
+      card.classList.add('hidden');
+      return;
+    }
+
+    card.classList.remove('hidden');
+    $('activeWorkoutTitle').textContent = `🏋️ ${UI.activeWorkout.templateName}`;
+    updateActiveWorkoutClock();
+
+    let totalSets = 0;
+    let doneSets = 0;
+    UI.activeWorkout.exercises.forEach((ex) => {
+      ex.sets.forEach((s) => {
+        totalSets++;
+        if (s.done) doneSets++;
+      });
+    });
+    $('activeWorkoutProgressText').textContent = `${doneSets} / ${totalSets} séries concluídas`;
+
+    $('activeWorkoutExercisesList').innerHTML = UI.activeWorkout.exercises.map((ex, eIdx) => {
+      const catEx = Exercises.getExerciseById(ex.exerciseId);
+      const imgs = Exercises.getExerciseImageUrls(catEx);
+      const hasPeak = Boolean(imgs.start && imgs.peak);
+      const hist = Store.getExerciseLoadHistory(ex.exerciseId);
+      const lastRef = hist.lastEntry
+        ? `Última: ${formatNumber(hist.lastEntry.maxWeightKg, 1)} kg × ${hist.lastEntry.bestSet?.reps || 0} (${formatDateBR(hist.lastEntry.date).slice(0, 5)}) • PR: ${formatNumber(hist.prWeightKg, 1)} kg`
+        : '1º registro neste exercício';
+
+      return `
+        <div class="aw-exercise-box">
+          <div class="aw-exercise-head">
+            <div class="aw-ex-thumb" data-open-ex-detail="${escapeHtml(ex.exerciseId)}" data-has-peak="${hasPeak ? '1' : '0'}" title="Ver animação e execução">
+              ${imgs.start ? `<img src="${escapeHtml(imgs.start)}" data-pose="0" class="active" loading="lazy" alt="${escapeHtml(ex.namePt)}" />` : ''}
+              ${imgs.peak ? `<img src="${escapeHtml(imgs.peak)}" data-pose="1" loading="lazy" alt="" />` : ''}
+            </div>
+            <div style="min-width:0;flex:1;">
+              <strong>${eIdx + 1}. ${escapeHtml(ex.namePt)}</strong>
+              <div class="small muted">${escapeHtml(lastRef)} • Descanso ${ex.restSec}s</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-xs" data-aw-add-set="${eIdx}">+ Série</button>
+          </div>
+          ${ex.sets.map((s, sIdx) => `
+            <div class="aw-set-row ${s.done ? 'done' : ''}">
+              <span class="small muted"><strong>#${sIdx + 1}</strong></span>
+              <input type="number" class="input input-xs" step="0.5" min="0" placeholder="Carga (kg)" value="${s.weightKg !== '' ? s.weightKg : ''}" data-aw-input="weightKg" data-aw-e="${eIdx}" data-aw-s="${sIdx}" />
+              <input type="number" class="input input-xs" step="1" min="0" placeholder="Reps (${escapeHtml(ex.targetReps)})" value="${s.reps !== '' ? s.reps : ''}" data-aw-input="reps" data-aw-e="${eIdx}" data-aw-s="${sIdx}" />
+              <button type="button" class="aw-set-done-btn ${s.done ? 'done' : ''}" data-aw-toggle-set="${eIdx}:${sIdx}" title="Concluir série e iniciar descanso">${s.done ? '✓' : '○'}</button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }).join('');
+  }
+
+  // --- SUB-ABA 3: CATÁLOGO REPDB (708 EXERCÍCIOS COM ANIMAÇÃO) ---
+  function populateExerciseCatalogFilters() {
+    if (!Exercises) return;
+    const grpSel = $('exCatalogGroupFilter');
+    const eqSel = $('exCatalogEquipFilter');
+    if (!grpSel || grpSel.options.length > 1) return;
+
+    const all = Exercises.getExerciseCatalog();
+    const groups = Array.from(new Set(all.map((e) => e.group).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const equips = Array.from(new Set(all.map((e) => e.equipment).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+    grpSel.innerHTML = `<option value="">Todos os grupos musculares</option>` + groups.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+    eqSel.innerHTML = `<option value="">Todos equipamentos</option>` + equips.map((q) => `<option value="${escapeHtml(q)}">${escapeHtml(q)}</option>`).join('');
+  }
+
+  function renderExerciseCatalogTab() {
+    if (!Exercises) return;
+    const query = $('exCatalogSearch')?.value || '';
+    const grp = $('exCatalogGroupFilter')?.value || '';
+    const eq = $('exCatalogEquipFilter')?.value || '';
+    const matches = Exercises.searchExercises(query, grp, eq);
+
+    $('exCatalogCountText').textContent = `${matches.length} ${matches.length === 1 ? 'exercício encontrado' : 'exercícios encontrados'} (RepDB)`;
+    const visible = matches.slice(0, UI.catalogPageSize);
+
+    const grid = $('exerciseCatalogGrid');
+    if (visible.length === 0) {
+      grid.innerHTML = '<div class="card" style="grid-column:1/-1;text-align:center;"><p class="muted">Nenhum exercício encontrado para este filtro.</p></div>';
+    } else {
+      grid.innerHTML = visible.map((ex) => {
+        const imgs = Exercises.getExerciseImageUrls(ex);
+        const hasPeak = Boolean(imgs.start && imgs.peak);
+        const hist = Store.getExerciseLoadHistory(ex.id);
+        const loadLine = hist.lastEntry
+          ? `🏆 PR: ${formatNumber(hist.prWeightKg, 1)} kg • Última: ${formatNumber(hist.lastEntry.maxWeightKg, 1)} kg × ${hist.lastEntry.bestSet?.reps || 0}`
+          : 'Nenhuma carga registrada ainda';
+
+        return `
+          <div class="ex-card">
+            <div class="ex-anim-box" data-open-ex-detail="${escapeHtml(ex.id)}" data-has-peak="${hasPeak ? '1' : '0'}">
+              ${imgs.start ? `<img src="${escapeHtml(imgs.start)}" data-pose="0" class="active" loading="lazy" alt="${escapeHtml(ex.namePt)}" />` : ''}
+              ${imgs.peak ? `<img src="${escapeHtml(imgs.peak)}" data-pose="1" loading="lazy" alt="" />` : ''}
+              <span class="ex-anim-badge">${hasPeak ? '▶ Animado' : 'Estático'}</span>
+            </div>
+            <div>
+              <strong>${escapeHtml(ex.namePt)}</strong>
+              ${ex.namePt !== ex.nameEn ? `<div class="small muted">${escapeHtml(ex.nameEn)}</div>` : ''}
+            </div>
+            <div class="btn-inline-wrap">
+              <span class="badge badge-neutral">${escapeHtml(ex.group)}</span>
+              <span class="badge badge-neutral">${escapeHtml(ex.equipment)}</span>
+            </div>
+            <div class="small muted">${loadLine}</div>
+            <div class="btn-inline-wrap mt-4">
+              <button type="button" class="btn btn-primary btn-xs flex-1" data-quick-log-ex="${escapeHtml(ex.id)}">📝 Registrar Carga</button>
+              <button type="button" class="btn btn-secondary btn-xs" data-add-ex-tpl="${escapeHtml(ex.id)}" title="Adicionar ao treino em construção">+ Treino</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-open-ex-detail="${escapeHtml(ex.id)}" title="Ver detalhes">ℹ️</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    const loadMoreBtn = $('exCatalogLoadMoreBtn');
+    if (loadMoreBtn) {
+      loadMoreBtn.classList.toggle('hidden', visible.length >= matches.length);
+      loadMoreBtn.textContent = `Carregar mais (${matches.length - visible.length} restantes)`;
+    }
+  }
+
+  function openExerciseDetailModal(exId) {
+    const ex = Exercises.getExerciseById(exId);
+    if (!ex) return;
+    UI.exDetailCurrentId = ex.id;
+    UI.exDetailPaused = false;
+
+    const imgs = Exercises.getExerciseImageUrls(ex);
+    const hasPeak = Boolean(imgs.start && imgs.peak);
+
+    $('exDetailGroup').textContent = `${ex.group} • ${ex.equipment}`;
+    $('exDetailModalTitle').textContent = ex.namePt;
+
+    const imgA = $('exDetailImgA');
+    const imgB = $('exDetailImgB');
+    imgA.src = imgs.start || '';
+    imgA.classList.add('active');
+    imgB.src = imgs.peak || imgs.start || '';
+    imgB.classList.remove('active');
+    imgB.dataset.hasPeak = hasPeak ? '1' : '0';
+
+    $('exDetailPoseBadge').textContent = hasPeak ? 'Posição Inicial' : 'Posição Principal';
+    $('exDetailToggleAnimBtn').classList.toggle('hidden', !hasPeak);
+    $('exDetailToggleAnimBtn').textContent = '⏸️ Pausar animação';
+
+    $('exDetailBadges').innerHTML = [
+      `<span class="badge badge-accent">MET ${formatNumber(ex.met, 1)}</span>`,
+      `<span class="badge badge-neutral">${escapeHtml(ex.difficulty)}</span>`,
+      ...(ex.primary || []).map((m) => `<span class="badge badge-neutral">🎯 ${escapeHtml(m)}</span>`)
+    ].join('');
+
+    const hist = Store.getExerciseLoadHistory(ex.id);
+    if (hist.lastEntry) {
+      $('exDetailHistoryBox').innerHTML = `🏆 <strong>Seu histórico neste exercício:</strong> Recorde (PR) <strong>${formatNumber(hist.prWeightKg, 1)} kg</strong> • Última sessão em ${formatDateBR(hist.lastEntry.date)}: ${hist.lastEntry.sets.map((s) => `${formatNumber(s.weightKg, 1)}kg×${s.reps}`).join(', ')}.`;
+    } else {
+      $('exDetailHistoryBox').textContent = '📝 Você ainda não registrou cargas neste exercício. Clique abaixo para iniciar seu histórico!';
+    }
+
+    $('exDetailStepsBox').innerHTML = ex.steps && ex.steps.length > 0
+      ? `<h4 class="small muted mb-8">Execução passo a passo</h4><ol class="small" style="padding-left:18px;display:flex;flex-direction:column;gap:5px;">${ex.steps.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ol>`
+      : '';
+
+    $('exerciseDetailModal').classList.remove('hidden');
+  }
+
+  function openQuickLoadModal(exId) {
+    const ex = Exercises.getExerciseById(exId);
+    if (!ex) return;
+    $('quickLoadExId').value = ex.id;
+    $('quickLoadModalTitle').textContent = `📝 ${ex.namePt}`;
+    $('quickLoadDate').value = UI.activeDate || getTodayISO();
+    $('quickLoadNotes').value = '';
+
+    const hist = Store.getExerciseLoadHistory(ex.id);
+    if (hist.lastEntry) {
+      $('quickLoadLastRef').innerHTML = `📊 <strong>Última execução (${formatDateBR(hist.lastEntry.date)}):</strong> ${hist.lastEntry.sets.map((s) => `${formatNumber(s.weightKg, 1)} kg × ${s.reps}`).join(' | ')} • <strong>PR: ${formatNumber(hist.prWeightKg, 1)} kg</strong>`;
+    } else {
+      $('quickLoadLastRef').textContent = '1º registro neste exercício — suas cargas ficarão salvas no histórico para acompanhar sua progressão.';
+    }
+
+    const baseSets = hist.lastEntry && hist.lastEntry.sets.length > 0
+      ? hist.lastEntry.sets.map((s) => ({ weightKg: s.weightKg, reps: s.reps }))
+      : [{ weightKg: '', reps: 10 }, { weightKg: '', reps: 10 }, { weightKg: '', reps: 10 }];
+
+    const renderSets = (arr) => {
+      $('quickLoadSetsList').innerHTML = arr.map((s, idx) => `
+        <div class="aw-set-row">
+          <span class="small muted"><strong>#${idx + 1}</strong></span>
+          <input type="number" class="input input-xs ql-weight" step="0.5" min="0" placeholder="Carga (kg)" value="${s.weightKg !== '' ? s.weightKg : ''}" />
+          <input type="number" class="input input-xs ql-reps" step="1" min="0" placeholder="Repetições" value="${s.reps !== '' ? s.reps : ''}" />
+          <button type="button" class="icon-btn" data-ql-rm="${idx}" title="Remover série">✕</button>
+        </div>
+      `).join('');
+    };
+    renderSets(baseSets);
+    $('quickLoadModal').classList.remove('hidden');
+  }
+
+  // --- SUB-ABA 4: HISTÓRICO DE TREINOS & GRÁFICO DE PROGRESSÃO DE CARGA ---
+  function renderExerciseHistoryTab() {
+    const sessions = Store.getStrengthSessionsSorted();
+    $('strengthHistoryCountBadge').textContent = `${sessions.length} ${sessions.length === 1 ? 'treino' : 'treinos'}`;
+
+    // Popula seletor com todos os exercícios já registrados
+    const exMap = new Map();
+    sessions.forEach((s) => {
+      (s.exercises || []).forEach((e) => {
+        if (!exMap.has(e.exerciseId)) exMap.set(e.exerciseId, e.namePt || e.exerciseId);
+      });
+    });
+
+    const sel = $('exHistorySelect');
+    const prevVal = sel?.value;
+    if (sel) {
+      sel.innerHTML = `<option value="">Selecione um exercício registrado...</option>` +
+        Array.from(exMap.entries()).map(([id, name]) => `<option value="${escapeHtml(id)}">${escapeHtml(name)}</option>`).join('');
+      if (prevVal && exMap.has(prevVal)) sel.value = prevVal;
+      else if (exMap.size > 0) sel.value = Array.from(exMap.keys())[0];
+    }
+
+    renderExerciseLoadChart(sel?.value || '');
+
+    const listEl = $('strengthHistoryList');
+    if (sessions.length === 0) {
+      listEl.innerHTML = '<p class="muted small" style="text-align:center;padding:20px;">Nenhum treino de musculação salvo ainda. Inicie um treino personalizado ou registre cargas direto pelo catálogo!</p>';
+    } else {
+      listEl.innerHTML = sessions.map((s) => `
+        <div class="strength-session-card">
+          <div class="card-header-inline compact">
+            <div>
+              <strong>🏋️ ${escapeHtml(s.templateName || 'Treino de Musculação')}</strong>
+              <div class="small muted">${formatDateBR(s.date)} às ${escapeHtml(s.time || '—')} • ${Math.round((s.durationSec || 0) / 60)} min • ${s.totalSets} séries • Volume ${formatInt(s.totalVolumeKg)} kg • ~${formatInt(s.caloriesKcal)} kcal</div>
+            </div>
+            <button type="button" class="icon-btn" data-del-strength="${s.id}" title="Excluir treino">🗑️</button>
+          </div>
+          <div class="small mt-8" style="display:flex;flex-direction:column;gap:4px;">
+            ${(s.exercises || []).map((ex) => `
+              <div><strong>${escapeHtml(ex.namePt)}:</strong> ${(ex.sets || []).map((st) => `${formatNumber(st.weightKg, 1)} kg × ${st.reps}`).join(' · ')}</div>
+            `).join('')}
+          </div>
+          ${s.notes ? `<div class="small muted mt-8">📝 ${escapeHtml(s.notes)}</div>` : ''}
+        </div>
+      `).join('');
+    }
+  }
+
+  function renderExerciseLoadChart(exId) {
+    destroyChart('exerciseLoad');
+    const statsRow = $('exLoadStatsRow');
+    const canvas = $('exerciseLoadChart');
+    if (!canvas || !global.Chart) return;
+
+    const colors = getThemeChartColors();
+    if (!exId) {
+      statsRow?.classList.add('hidden');
+      UI.charts.exerciseLoad = new global.Chart(canvas, {
+        type: 'line',
+        data: { labels: ['Sem registros'], datasets: [{ label: 'Carga máxima (kg)', data: [0], borderColor: '#10b981' }] },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { ticks: { color: colors.text } }, y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } } }
+        }
+      });
+      return;
+    }
+
+    const hist = Store.getExerciseLoadHistory(exId);
+    if (statsRow && hist.history.length > 0) {
+      statsRow.classList.remove('hidden');
+      const first = hist.history[0];
+      const last = hist.lastEntry;
+      const delta = Number((last.maxWeightKg - first.maxWeightKg).toFixed(1));
+      statsRow.innerHTML = `
+        <div class="ec-kpi-box"><span class="ec-lbl">Recorde (PR)</span><strong class="ec-delta good">${formatNumber(hist.prWeightKg, 1)} kg</strong></div>
+        <div class="ec-kpi-box"><span class="ec-lbl">Última Carga Máx.</span><strong class="ec-delta neutral">${formatNumber(last.maxWeightKg, 1)} kg</strong></div>
+        <div class="ec-kpi-box"><span class="ec-lbl">Evolução</span><strong class="ec-delta ${delta >= 0 ? 'good' : 'warn'}">${delta > 0 ? '+' : ''}${formatNumber(delta, 1)} kg</strong></div>
+        <div class="ec-kpi-box"><span class="ec-lbl">Sessões Registradas</span><strong class="ec-delta neutral">${hist.history.length}x</strong></div>
+      `;
+    } else {
+      statsRow?.classList.add('hidden');
+    }
+
+    UI.charts.exerciseLoad = new global.Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: hist.history.map((h) => formatDateBR(h.date).slice(0, 5)),
+        datasets: [{
+          label: 'Carga máxima (kg)',
+          data: hist.history.map((h) => h.maxWeightKg),
+          borderColor: '#10b981',
+          backgroundColor: 'rgba(16, 185, 129, 0.16)',
+          borderWidth: 2.5,
+          tension: 0.25,
+          fill: true,
+          pointRadius: 5
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: colors.text } } },
+        scales: {
+          x: { ticks: { color: colors.text }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+        }
+      }
+    });
+  }
+
+  // =========================================================================
   // INICIALIZAÇÃO DE SELECTS E EVENTOS
   // =========================================================================
 
@@ -5705,6 +6445,384 @@
       navigateTo('medications');
     });
 
+    // --- VIEW: EXERCÍCIOS (CARDIO STRAVA OCR + MUSCULAÇÃO REPDB) ---
+    $('exerciseSubTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ex-tab]');
+      if (btn) switchExerciseTab(btn.dataset.exTab);
+    });
+
+    // Cardio OCR & Form
+    $('cardioScreenshotInput')?.addEventListener('change', (e) => {
+      const f = e.target.files?.[0];
+      if (f) handleCardioScreenshotUpload(f);
+      e.target.value = '';
+    });
+    const cardioDz = $('cardioOcrDropzone');
+    if (cardioDz) {
+      ['dragenter', 'dragover'].forEach((ev) => cardioDz.addEventListener(ev, (e) => { e.preventDefault(); cardioDz.classList.add('dragover'); }));
+      ['dragleave', 'drop'].forEach((ev) => cardioDz.addEventListener(ev, (e) => { e.preventDefault(); cardioDz.classList.remove('dragover'); }));
+      cardioDz.addEventListener('drop', (e) => {
+        const f = e.dataTransfer?.files?.[0];
+        if (f && f.type.startsWith('image/')) handleCardioScreenshotUpload(f);
+      });
+    }
+
+    ['cardioDistKm', 'cardioPace', 'cardioDuration', 'cardioElevM'].forEach((id) => {
+      $(id)?.addEventListener('input', updateCardioKcalLiveHint);
+    });
+
+    $('cardioSessionForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const editId = $('cardioEditId').value || null;
+        const durText = $('cardioDuration').value.trim();
+        const durSec = Exercises.parseDurationToSeconds(durText);
+        Store.saveCardioSession({
+          id: editId,
+          title: $('cardioTitle').value.trim() || 'Corrida / Cardio',
+          date: $('cardioDate').value,
+          time: $('cardioTime').value,
+          distanceKm: $('cardioDistKm').value,
+          pace: $('cardioPace').value,
+          durationSec: durSec,
+          durationText: durText || (durSec ? Exercises.formatDurationSec(durSec) : ''),
+          elevationGainM: $('cardioElevM').value,
+          caloriesKcal: $('cardioKcal').value,
+          source: $('cardioSource').value || 'manual'
+        });
+        resetCardioForm();
+        renderCardioTab();
+        showToast(editId ? 'Corrida atualizada com sucesso!' : '🏃 Corrida salva e sincronizada no Check-in do Dashboard!');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+    $('cancelCardioEditBtn')?.addEventListener('click', resetCardioForm);
+
+    $('cardioHistoryTbody')?.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-edit-cardio]');
+      if (editBtn) { openEditCardio(editBtn.dataset.editCardio); return; }
+      const delBtn = e.target.closest('[data-del-cardio]');
+      if (delBtn) {
+        if (!confirm('Deseja excluir esta sessão de cardio?')) return;
+        Store.deleteCardioSession(delBtn.dataset.delCardio);
+        renderCardioTab();
+        showToast('Sessão de cardio excluída.');
+      }
+    });
+
+    // Construtor de Treinos Personalizados
+    $('openNewTemplateBtn')?.addEventListener('click', () => {
+      resetTemplateBuilder();
+      $('workoutBuilderCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      $('tplName')?.focus();
+    });
+    $('cancelTplEditBtn')?.addEventListener('click', resetTemplateBuilder);
+
+    const renderTplSearchSuggestions = (q) => {
+      const box = $('tplExerciseSuggestions');
+      if (!box || !Exercises) return;
+      const matches = Exercises.searchExercises(q).slice(0, 12);
+      if (matches.length === 0) {
+        box.innerHTML = '<div class="suggestion-section-label">Nenhum exercício encontrado</div>';
+      } else {
+        box.innerHTML = matches.map((ex) => `
+          <button type="button" class="suggestion-item" data-pick-tpl-ex="${escapeHtml(ex.id)}">
+            <div>
+              <strong>${escapeHtml(ex.namePt)}</strong>
+              <div class="small muted">${escapeHtml(ex.group)} • ${escapeHtml(ex.equipment)}</div>
+            </div>
+            <span class="badge badge-accent">+ Adicionar</span>
+          </button>
+        `).join('');
+      }
+      box.classList.remove('hidden');
+    };
+
+    $('tplExerciseSearch')?.addEventListener('focus', (e) => renderTplSearchSuggestions(e.target.value));
+    $('tplExerciseSearch')?.addEventListener('input', (e) => renderTplSearchSuggestions(e.target.value));
+    $('tplExerciseSuggestions')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-tpl-ex]');
+      if (btn) addExerciseToDraftTemplate(btn.dataset.pickTplEx);
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#tplExerciseSearch') && !e.target.closest('#tplExerciseSuggestions')) {
+        $('tplExerciseSuggestions')?.classList.add('hidden');
+      }
+    });
+
+    $('tplDraftExercisesList')?.addEventListener('input', (e) => {
+      const inp = e.target.closest('[data-tpl-draft-field]');
+      if (!inp) return;
+      const idx = Number(inp.dataset.tplDraftIdx);
+      const field = inp.dataset.tplDraftField;
+      if (UI.draftTemplateExercises[idx]) {
+        UI.draftTemplateExercises[idx][field] = field === 'targetReps' ? inp.value : Number(inp.value);
+      }
+    });
+    $('tplDraftExercisesList')?.addEventListener('click', (e) => {
+      const del = e.target.closest('[data-tpl-draft-del]');
+      if (del) {
+        UI.draftTemplateExercises.splice(Number(del.dataset.tplDraftDel), 1);
+        renderTemplateDraftList();
+        return;
+      }
+      const up = e.target.closest('[data-tpl-draft-up]');
+      if (up) {
+        const idx = Number(up.dataset.tplDraftUp);
+        if (idx > 0) {
+          const tmp = UI.draftTemplateExercises[idx - 1];
+          UI.draftTemplateExercises[idx - 1] = UI.draftTemplateExercises[idx];
+          UI.draftTemplateExercises[idx] = tmp;
+          renderTemplateDraftList();
+        }
+      }
+    });
+
+    $('workoutTemplateForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const editId = $('tplEditId').value || null;
+        Store.saveWorkoutTemplate({
+          id: editId,
+          name: $('tplName').value,
+          description: $('tplDesc').value,
+          defaultRestSec: $('tplDefaultRest').value,
+          exercises: UI.draftTemplateExercises
+        });
+        resetTemplateBuilder();
+        renderWorkoutTemplatesTab();
+        showToast(editId ? 'Treino personalizado atualizado!' : '📋 Treino personalizado salvo! Pronto para iniciar.');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    $('workoutTemplatesGrid')?.addEventListener('click', (e) => {
+      const startBtn = e.target.closest('[data-start-tpl]');
+      if (startBtn) { startWorkoutFromTemplate(startBtn.dataset.startTpl); return; }
+      const editBtn = e.target.closest('[data-edit-tpl]');
+      if (editBtn) { openEditTemplate(editBtn.dataset.editTpl); return; }
+      const delBtn = e.target.closest('[data-del-tpl]');
+      if (delBtn) {
+        if (!confirm('Deseja excluir este treino personalizado?')) return;
+        Store.deleteWorkoutTemplate(delBtn.dataset.delTpl);
+        renderWorkoutTemplatesTab();
+        showToast('Treino excluído.');
+      }
+    });
+
+    // Player de Treino Ativo
+    $('activeWorkoutExercisesList')?.addEventListener('input', (e) => {
+      const inp = e.target.closest('[data-aw-input]');
+      if (!inp || !UI.activeWorkout) return;
+      const eIdx = Number(inp.dataset.awE);
+      const sIdx = Number(inp.dataset.awS);
+      const field = inp.dataset.awInput;
+      const target = UI.activeWorkout.exercises[eIdx]?.sets[sIdx];
+      if (target) target[field] = inp.value;
+    });
+    $('activeWorkoutExercisesList')?.addEventListener('click', (e) => {
+      const addSetBtn = e.target.closest('[data-aw-add-set]');
+      if (addSetBtn && UI.activeWorkout) {
+        const eIdx = Number(addSetBtn.dataset.awAddSet);
+        const ex = UI.activeWorkout.exercises[eIdx];
+        if (ex) {
+          const last = ex.sets[ex.sets.length - 1] || { weightKg: '', reps: 10 };
+          ex.sets.push({ weightKg: last.weightKg, reps: last.reps, done: false });
+          renderActiveWorkoutRunner();
+        }
+        return;
+      }
+      const toggleBtn = e.target.closest('[data-aw-toggle-set]');
+      if (toggleBtn && UI.activeWorkout) {
+        const [eIdx, sIdx] = toggleBtn.dataset.awToggleSet.split(':').map(Number);
+        const ex = UI.activeWorkout.exercises[eIdx];
+        const st = ex?.sets[sIdx];
+        if (st) {
+          st.done = !st.done;
+          renderActiveWorkoutRunner();
+          if (st.done) {
+            startRestTimer(ex.restSec || 90);
+          }
+        }
+      }
+    });
+
+    $('restMinus15Btn')?.addEventListener('click', () => {
+      UI.restTimerSecLeft = Math.max(5, UI.restTimerSecLeft - 15);
+      if ($('restTimerDisplay')) $('restTimerDisplay').textContent = Exercises.formatDurationSec(UI.restTimerSecLeft);
+    });
+    $('restPlus15Btn')?.addEventListener('click', () => {
+      UI.restTimerSecLeft += 15;
+      if ($('restTimerDisplay')) $('restTimerDisplay').textContent = Exercises.formatDurationSec(UI.restTimerSecLeft);
+    });
+    $('restSkipBtn')?.addEventListener('click', stopRestTimer);
+
+    $('finishActiveWorkoutBtn')?.addEventListener('click', () => {
+      if (!UI.activeWorkout) return;
+      try {
+        const elapsedSec = Math.max(60, Math.floor((Date.now() - UI.activeWorkout.startedAtMs) / 1000));
+        // Salva preferencialmente as séries marcadas como concluídas (ou todas preenchidas caso o usuário não tenha clicado ✓)
+        const anyDone = UI.activeWorkout.exercises.some((ex) => ex.sets.some((s) => s.done));
+        const exercisesPayload = UI.activeWorkout.exercises.map((ex) => ({
+          exerciseId: ex.exerciseId,
+          namePt: ex.namePt,
+          group: ex.group,
+          sets: ex.sets.filter((s) => (anyDone ? s.done : (Number(s.reps) > 0 || Number(s.weightKg) > 0)))
+        }));
+        Store.saveStrengthSession({
+          date: getTodayISO(),
+          templateId: UI.activeWorkout.templateId,
+          templateName: UI.activeWorkout.templateName,
+          durationSec: elapsedSec,
+          exercises: exercisesPayload,
+          notes: $('activeWorkoutNotes')?.value || ''
+        });
+        if (UI.activeWorkoutClockId) clearInterval(UI.activeWorkoutClockId);
+        UI.activeWorkoutClockId = null;
+        stopRestTimer();
+        UI.activeWorkout = null;
+        if ($('activeWorkoutNotes')) $('activeWorkoutNotes').value = '';
+        renderWorkoutTemplatesTab();
+        switchExerciseTab('history');
+        showToast('🏁 Treino salvo com todas as cargas e sincronizado no Dashboard!');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    $('cancelActiveWorkoutBtn')?.addEventListener('click', () => {
+      if (!confirm('Deseja cancelar o treino em andamento sem salvar?')) return;
+      if (UI.activeWorkoutClockId) clearInterval(UI.activeWorkoutClockId);
+      UI.activeWorkoutClockId = null;
+      stopRestTimer();
+      UI.activeWorkout = null;
+      renderActiveWorkoutRunner();
+    });
+
+    // Catálogo RepDB & Modais de Exercício / Carga Rápida
+    ['exCatalogSearch', 'exCatalogGroupFilter', 'exCatalogEquipFilter'].forEach((id) => {
+      $(id)?.addEventListener('input', () => { UI.catalogPageSize = 24; renderExerciseCatalogTab(); });
+      $(id)?.addEventListener('change', () => { UI.catalogPageSize = 24; renderExerciseCatalogTab(); });
+    });
+    $('exCatalogLoadMoreBtn')?.addEventListener('click', () => {
+      UI.catalogPageSize += 24;
+      renderExerciseCatalogTab();
+    });
+
+    document.addEventListener('click', (e) => {
+      const detailBtn = e.target.closest('[data-open-ex-detail]');
+      if (detailBtn) { openExerciseDetailModal(detailBtn.dataset.openExDetail); return; }
+      const qlogBtn = e.target.closest('[data-quick-log-ex]');
+      if (qlogBtn) { openQuickLoadModal(qlogBtn.dataset.quickLogEx); return; }
+      const addTplBtn = e.target.closest('[data-add-ex-tpl]');
+      if (addTplBtn) {
+        addExerciseToDraftTemplate(addTplBtn.dataset.addExTpl);
+        switchExerciseTab('templates');
+        $('workoutBuilderCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        showToast('Exercício adicionado ao treino em montagem!');
+      }
+    });
+
+    $('closeExDetailModalBtn')?.addEventListener('click', () => $('exerciseDetailModal')?.classList.add('hidden'));
+    $('exerciseDetailModal')?.addEventListener('click', (e) => {
+      if (e.target === $('exerciseDetailModal')) $('exerciseDetailModal').classList.add('hidden');
+    });
+    $('exDetailToggleAnimBtn')?.addEventListener('click', () => {
+      UI.exDetailPaused = !UI.exDetailPaused;
+      $('exDetailToggleAnimBtn').textContent = UI.exDetailPaused ? '▶️ Reproduzir animação' : '⏸️ Pausar animação';
+    });
+    $('exDetailQuickLogBtn')?.addEventListener('click', () => {
+      const id = UI.exDetailCurrentId;
+      $('exerciseDetailModal')?.classList.add('hidden');
+      if (id) openQuickLoadModal(id);
+    });
+    $('exDetailAddToTplBtn')?.addEventListener('click', () => {
+      const id = UI.exDetailCurrentId;
+      $('exerciseDetailModal')?.classList.add('hidden');
+      if (id) {
+        addExerciseToDraftTemplate(id);
+        switchExerciseTab('templates');
+        $('workoutBuilderCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        showToast('Exercício adicionado ao treino em montagem!');
+      }
+    });
+
+    // Modal Carga Rápida
+    $('closeQuickLoadModalBtn')?.addEventListener('click', () => $('quickLoadModal')?.classList.add('hidden'));
+    $('quickLoadModal')?.addEventListener('click', (e) => {
+      if (e.target === $('quickLoadModal')) $('quickLoadModal').classList.add('hidden');
+    });
+    $('quickLoadAddSetBtn')?.addEventListener('click', () => {
+      const list = $('quickLoadSetsList');
+      const count = list.querySelectorAll('.aw-set-row').length;
+      const lastW = list.querySelector('.aw-set-row:last-child .ql-weight')?.value || '';
+      const lastR = list.querySelector('.aw-set-row:last-child .ql-reps')?.value || '10';
+      const row = document.createElement('div');
+      row.className = 'aw-set-row';
+      row.innerHTML = `
+        <span class="small muted"><strong>#${count + 1}</strong></span>
+        <input type="number" class="input input-xs ql-weight" step="0.5" min="0" placeholder="Carga (kg)" value="${escapeHtml(lastW)}" />
+        <input type="number" class="input input-xs ql-reps" step="1" min="0" placeholder="Repetições" value="${escapeHtml(lastR)}" />
+        <button type="button" class="icon-btn" data-ql-rm="${count}" title="Remover série">✕</button>
+      `;
+      list.appendChild(row);
+    });
+    $('quickLoadSetsList')?.addEventListener('click', (e) => {
+      const rm = e.target.closest('[data-ql-rm]');
+      if (rm) {
+        rm.closest('.aw-set-row')?.remove();
+        $('quickLoadSetsList').querySelectorAll('.aw-set-row').forEach((r, idx) => {
+          const sp = r.querySelector('strong');
+          if (sp) sp.textContent = `#${idx + 1}`;
+        });
+      }
+    });
+    $('quickLoadForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      try {
+        const exId = $('quickLoadExId').value;
+        const ex = Exercises.getExerciseById(exId);
+        if (!ex) return;
+        const sets = [];
+        $('quickLoadSetsList').querySelectorAll('.aw-set-row').forEach((row) => {
+          const w = Number(row.querySelector('.ql-weight')?.value) || 0;
+          const r = Number(row.querySelector('.ql-reps')?.value) || 0;
+          if (w > 0 || r > 0) sets.push({ weightKg: w, reps: r, done: true });
+        });
+        if (sets.length === 0) {
+          showToast('Preencha ao menos uma série com carga ou repetições.', 'warn');
+          return;
+        }
+        Store.logQuickExerciseLoad({
+          date: $('quickLoadDate').value,
+          exerciseId: ex.id,
+          namePt: ex.namePt,
+          group: ex.group,
+          sets,
+          notes: $('quickLoadNotes').value
+        });
+        $('quickLoadModal').classList.add('hidden');
+        if (UI.activeView === 'exercises') renderExercisesView();
+        showToast(`💾 Cargas de ${ex.namePt} salvas no histórico!`);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    // Histórico & Gráfico de Carga
+    $('exHistorySelect')?.addEventListener('change', (e) => renderExerciseLoadChart(e.target.value));
+    $('strengthHistoryList')?.addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del-strength]');
+      if (del) {
+        if (!confirm('Deseja excluir este treino do histórico?')) return;
+        Store.deleteStrengthSession(del.dataset.delStrength);
+        renderExerciseHistoryTab();
+        showToast('Treino removido do histórico.');
+      }
+    });
+
     // --- VIEW: PERFIL CORPORAL & ANAMNESE ---
     $('reopenAnamnesisBtn').addEventListener('click', () => openOnboarding(true));
     $('recalcProfileBtn').addEventListener('click', recalculateProfileEstimates);
@@ -6233,6 +7351,7 @@
     renderCloudStatusUI();
     initPWA();
     startMedicationReminderEngine();
+    startExerciseAnimationLoop();
     if (Cloud) {
       Cloud.init(Store);
     }
