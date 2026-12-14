@@ -663,17 +663,18 @@
       id: 'food_macarrao_pene_sem_molho',
       name: 'Macarrão Pene, sem molho',
       category: 'Grãos, Pães e Massas',
-      refQty: 80,
+      preparation: 'cozido',
+      refQty: 100,
       unit: 'g',
-      calories: 279,
-      protein: 8.7,
-      carbs: 60,
+      calories: 151,
+      protein: 5.8,
+      carbs: 31,
       fat: 0.6,
       saturatedFat: 0,
-      fiber: 2,
+      fiber: 1.7,
       sodium: 0,
       sourceType: 'manual',
-      sourceDetail: 'Rótulo oficial Cristal Sêmola (Porção: 80 g = 1 prato raso — massa seca/crua)'
+      sourceDetail: 'Rótulo oficial Cristal Sêmola — 100 g pronto para o consumo (cozido, sem molho)'
     },
     {
       id: 'food_feijao_carioca',
@@ -1393,6 +1394,16 @@
           foods = foods.map((f) => {
             if (f.id === 'food_whey_concentrado' && Number(f.refQty) === 30 && Number(f.calories) === 120 && Number(f.protein) === 24) {
               return { ...f, ...defWhey };
+            }
+            return f;
+          });
+        }
+        // Atualiza automaticamente food_macarrao_pene_sem_molho da v32 (80 g cru / 279 kcal) para 100 g pronto/cozido (151 kcal / 31 g carb / 5,8 g prot)
+        const defMacarrao = defaults.foods.find((f) => f.id === 'food_macarrao_pene_sem_molho');
+        if (defMacarrao) {
+          foods = foods.map((f) => {
+            if (f.id === 'food_macarrao_pene_sem_molho' && Number(f.refQty) === 80 && Number(f.calories) === 279) {
+              return { ...f, ...defMacarrao };
             }
             return f;
           });
