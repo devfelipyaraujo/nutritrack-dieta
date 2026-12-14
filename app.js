@@ -6065,14 +6065,16 @@
       showToast(!cur.cardio ? '🏃 Corrida/Cardio marcado para este dia!' : 'Corrida/Cardio desmarcado.');
     });
 
-    $('dashWorkoutStrengthMin')?.addEventListener('change', (e) => {
-      saveTodayWorkoutPatch({ strengthMin: e.target.value });
-    });
-    $('dashWorkoutCardioKm')?.addEventListener('change', (e) => {
-      saveTodayWorkoutPatch({ cardioKm: e.target.value });
-    });
-    $('dashWorkoutCardioPace')?.addEventListener('change', (e) => {
-      saveTodayWorkoutPatch({ cardioPace: e.target.value });
+    ['input', 'change'].forEach((ev) => {
+      $('dashWorkoutStrengthMin')?.addEventListener(ev, (e) => {
+        saveTodayWorkoutPatch({ strengthMin: e.target.value });
+      });
+      $('dashWorkoutCardioKm')?.addEventListener(ev, (e) => {
+        saveTodayWorkoutPatch({ cardioKm: e.target.value });
+      });
+      $('dashWorkoutCardioPace')?.addEventListener(ev, (e) => {
+        saveTodayWorkoutPatch({ cardioPace: e.target.value });
+      });
     });
 
     // --- EVOLUÇÃO: META DE PESO ---

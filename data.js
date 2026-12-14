@@ -1872,29 +1872,38 @@
     },
 
     // --- GASTO CALÓRICO REAL DAS ATIVIDADES DO DIA (INDEPENDENTE DA META) ---
+    // Prioriza sempre os valores preenchidos no Check-in de Treino do Dashboard (ex.: 70 min musculação, km/pace cardio).
     getDayActivityCalories(isoDate) {
       const target = isoDate || getTodayISO();
       const cardioList = (Array.isArray(this.state.cardioSessions) ? this.state.cardioSessions : []).filter((c) => c.date === target);
       const strengthList = (Array.isArray(this.state.strengthSessions) ? this.state.strengthSessions : []).filter((s) => s.date === target);
+      const rawWorkout = this.state.workouts && this.state.workouts[target] ? this.state.workouts[target] : null;
       const checkin = this.getWorkout(target);
       const p = this.state.profile || {};
 
-      let cardioKcal = cardioList.reduce((sum, c) => sum + (Number(c.caloriesKcal) || 0), 0);
-      let strengthKcal = strengthList.reduce((sum, s) => sum + (Number(s.caloriesKcal) || 0), 0);
-
-      // Se marcou check-in rápido no Dashboard mas não lançou sessão detalhada em Exercícios, usa estimativa do check-in sem duplicar
-      if (cardioList.length === 0 && checkin.cardio) {
-        cardioKcal = Calc.estimateCardioSessionKcal({
-          weight: p.weight,
-          cardioDistanceKm: checkin.cardioKm || p.cardioDistanceKm || 5,
-          cardioPace: checkin.cardioPace || p.cardioPace
+      let cardioKcal = 0;
+      if (checkin.cardio) {
+        const km = Number(checkin.cardioKm) || Number(p.cardioDistanceKm) || 0;
+        const pace = checkin.cardioPace || p.cardioPace || '';
+        const matchingElev = cardioList.reduce((s, c) => s + (Number(c.elevationGainM) || 0), 0);
+        cardioKcal = this.estimateCardioKcal({
+          distanceKm: km,
+          pace,
+          elevationGainM: matchingElev
         });
+      } else if (!rawWorkout && cardioList.length > 0) {
+        cardioKcal = cardioList.reduce((sum, c) => sum + (Number(c.caloriesKcal) || 0), 0);
       }
-      if (strengthList.length === 0 && checkin.strength) {
+
+      let strengthKcal = 0;
+      if (checkin.strength) {
+        const mins = Number(checkin.strengthMin) || Number(p.strengthDurationMin) || 60;
         strengthKcal = Calc.estimateStrengthSessionKcal({
           weight: p.weight,
-          strengthDurationMin: checkin.strengthMin || p.strengthDurationMin || 60
+          strengthDurationMin: mins
         });
+      } else if (!rawWorkout && strengthList.length > 0) {
+        strengthKcal = strengthList.reduce((sum, s) => sum + (Number(s.caloriesKcal) || 0), 0);
       }
 
       const totalKcal = Math.round(cardioKcal + strengthKcal);
@@ -1906,8 +1915,8 @@
         totalKcal,
         cardioKcal: Math.round(cardioKcal),
         strengthKcal: Math.round(strengthKcal),
-        cardioCount: cardioList.length || (checkin.cardio ? 1 : 0),
-        strengthCount: strengthList.length || (checkin.strength ? 1 : 0),
+        cardioCount: checkin.cardio ? Math.max(1, cardioList.length) : (!rawWorkout ? cardioList.length : 0),
+        strengthCount: checkin.strength ? Math.max(1, strengthList.length) : (!rawWorkout ? strengthList.length : 0),
         breakdownText: parts.join(' • ')
       };
     },
@@ -2455,10 +2464,14 @@
         this.state.strengthSessions.push(record);
       }
 
-      // Sincroniza automaticamente o Check-in de Musculação no Dashboard
+      // Sincroniza Check-in de Musculação no Dashboard sem sobrescrever duração já informada pelo usuário
+      const existingW = this.state.workouts && this.state.workouts[date] ? this.state.workouts[date] : null;
+      const keepMin = existingW && Number(existingW.strengthMin) > 0
+        ? Number(existingW.strengthMin)
+        : (durationMin >= 10 ? durationMin : (Number(this.state?.profile?.strengthDurationMin) || 60));
       this.saveWorkout(date, {
         strength: true,
-        strengthMin: durationMin
+        strengthMin: keepMin
       });
       return record;
     },
