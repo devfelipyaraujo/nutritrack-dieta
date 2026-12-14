@@ -5,7 +5,7 @@
  *  - Bibliotecas CDN (Chart.js, PDF.js, Mammoth.js, Google Fonts): Stale-While-Revalidate.
  *  - APIs nutricionais (Open Food Facts / USDA): sempre rede direta (sem cache obsoleto).
  */
-const CACHE_NAME = 'nutritrack-pro-v27';
+const CACHE_NAME = 'nutritrack-pro-v28';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -61,10 +61,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Arquivos do próprio aplicativo (mesma origem): Network-First com fallback offline
+  // Arquivos do próprio aplicativo (mesma origem): Network-First com revalidação forçada (evita cache antigo)
   if (url.origin === self.location.origin) {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone();
@@ -72,7 +72,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html')))
+        .catch(() => caches.match(req, { ignoreSearch: true }).then((cached) => cached || caches.match('./index.html')))
     );
     return;
   }

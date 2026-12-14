@@ -7422,9 +7422,19 @@
       global.location.hostname === '127.0.0.1';
 
     if ('serviceWorker' in navigator && isSecureContext) {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
-        console.warn('Service Worker não registrado:', err);
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (swReloading) return;
+        swReloading = true;
+        global.location.reload();
       });
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then((reg) => {
+          try { reg.update(); } catch (e) {}
+        })
+        .catch((err) => {
+          console.warn('Service Worker não registrado:', err);
+        });
     }
 
     const installBtn = $('pwaInstallBtn');
