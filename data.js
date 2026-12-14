@@ -742,15 +742,15 @@
       category: 'Grãos, Pães e Massas',
       refQty: 100,
       unit: 'g',
-      calories: 240,
+      calories: 216,
       protein: 0.0,
-      carbs: 60.0,
+      carbs: 54.0,
       fat: 0.0,
       saturatedFat: 0.0,
       fiber: 0.0,
       sodium: 0,
       sourceType: 'manual',
-      sourceDetail: 'Referência padrão de rótulo (goma de tapioca hidratada pronta de pacote, sem manteiga)'
+      sourceDetail: 'Rótulo oficial do produto (Porção: 69 g = 4 colheres de sopa = 148 kcal | 100 g = 216 kcal)'
     },
     {
       id: 'food_aveia_flocos',
@@ -1358,6 +1358,16 @@
           if (!existingIds.has(defFood.id) && !existingNames.has(normalizeText(defFood.name))) {
             foods.push(defFood);
           }
+        }
+        // Atualiza automaticamente food_tapioca antiga (240 kcal / 60 g carb) para os valores exatos do rótulo (216 kcal / 54 g carb)
+        const defTapioca = defaults.foods.find((f) => f.id === 'food_tapioca');
+        if (defTapioca) {
+          foods = foods.map((f) => {
+            if (f.id === 'food_tapioca' && Number(f.calories) === 240 && Number(f.carbs) === 60) {
+              return { ...f, ...defTapioca };
+            }
+            return f;
+          });
         }
       }
 

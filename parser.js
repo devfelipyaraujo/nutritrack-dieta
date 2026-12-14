@@ -297,8 +297,8 @@
       add('colher de sobremesa', 'Colher de sobremesa', 18);
       add('colher de chá', 'Colher de chá', 10);
     } else if (/tapioca|beiju/.test(name)) {
-      add('colher de sopa', 'Colher de sopa (goma)', 20);
-      add('unidade', 'Unidade média (tapioca)', 70);
+      add('colher de sopa', 'Colher de sopa (rótulo)', 17.25);
+      add('unidade', 'Porção / Unidade (4 colheres)', 69);
     } else if (/maionese/.test(name)) {
       add('colher de sopa', 'Colher de sopa (rótulo)', 12);
       add('colher de chá', 'Colher de chá', 4);
