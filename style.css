@@ -3659,6 +3659,25 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
+}
+.ai-chat-messages::-webkit-scrollbar,
+.ai-chat-input::-webkit-scrollbar {
+  width: 6px;
+}
+.ai-chat-messages::-webkit-scrollbar-track,
+.ai-chat-input::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ai-chat-messages::-webkit-scrollbar-thumb,
+.ai-chat-input::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.32);
+  border-radius: 999px;
+}
+.ai-chat-messages::-webkit-scrollbar-thumb:hover,
+.ai-chat-input::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.52);
 }
 
 .ai-welcome-box {
@@ -3792,8 +3811,8 @@ html, body {
   background: var(--bg-surface);
 }
 .ai-voice-btn {
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-elevated);
@@ -3811,25 +3830,30 @@ html, body {
 }
 .ai-chat-input {
   flex: 1;
-  min-height: 38px;
+  height: 42px;
+  min-height: 42px;
   max-height: 120px;
   resize: none;
-  padding: 9px 12px;
+  overflow-y: hidden;
+  padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg-elevated);
   color: var(--text-primary);
   font-family: inherit;
   font-size: 13.5px;
-  line-height: 1.35;
+  line-height: 1.4;
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.3) transparent;
 }
 .ai-chat-input:focus {
   outline: none;
   border-color: var(--accent);
 }
 .ai-send-btn {
-  height: 38px;
-  padding: 0 14px;
+  height: 42px;
+  padding: 0 15px;
   flex-shrink: 0;
 }
 

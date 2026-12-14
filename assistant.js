@@ -465,8 +465,15 @@
 
   function autoResizeInput(el) {
     if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+    if (!el.value) {
+      el.style.height = '42px';
+      el.style.overflowY = 'hidden';
+      return;
+    }
+    el.style.height = '42px';
+    const nextH = Math.min(Math.max(el.scrollHeight, 42), 120);
+    el.style.height = nextH + 'px';
+    el.style.overflowY = el.scrollHeight > 120 ? 'auto' : 'hidden';
   }
 
   function openDrawer(prefillPrompt) {
