@@ -413,13 +413,56 @@
     // Alertas inteligentes (Regra 13)
     renderDashboardAlerts(date, totals, waterL, p);
 
-    // Check-in de Treino, Sequência (Streak) e Balanço Calórico Semanal
+    // Mini Painel de Medicação, Lembrete de Água, Treino, Streak e Balanço Semanal
+    syncWaterReminderUI();
+    renderDashboardMedicationsMini(date);
     renderDashboardWorkoutCheckin(date);
     renderDashboardStreaks(date);
     renderDashboardWeeklyBalance(date);
 
     // Lista de refeições do dia
     renderMealsListContainer($('dashMealsList'), meals, { emptyDate: date });
+  }
+
+  function renderDashboardMedicationsMini(date) {
+    const listEl = $('dashMedMiniList');
+    const badgeEl = $('dashMedCountBadge');
+    if (!listEl || !badgeEl) return;
+
+    const doses = Store.getMedicationsForDate(date);
+    if (doses.length === 0) {
+      badgeEl.textContent = '0 doses';
+      badgeEl.className = 'badge badge-neutral';
+      listEl.innerHTML = `<p class="muted small" style="grid-column:1/-1;">Nenhuma medicação projetada para ${date === getTodayISO() ? 'hoje' : formatDateBR(date)}. Clique em <strong>Gerenciar →</strong> para cadastrar horários com alerta a cada 30 min.</p>`;
+      return;
+    }
+
+    const takenCount = doses.filter((d) => d.taken).length;
+    const overdueCount = doses.filter(isDoseDueNow).length;
+    badgeEl.textContent = `${takenCount} / ${doses.length} tomadas`;
+    badgeEl.className = `badge ${overdueCount > 0 ? 'badge-danger' : (takenCount === doses.length ? 'badge-accent' : 'badge-neutral')}`;
+
+    listEl.innerHTML = doses.map((d) => {
+      const overdue = isDoseDueNow(d);
+      const cls = d.taken ? 'taken' : (overdue ? 'overdue' : '');
+      const statusTxt = d.taken
+        ? '✅ Tomado'
+        : (overdue ? '🔔 Atrasado' : '⏰ Programado');
+      return `
+        <div class="dash-med-mini-item ${cls}">
+          <div style="min-width:0;">
+            <div><strong>${escapeHtml(d.time)}</strong> • ${escapeHtml(d.name)}</div>
+            <div class="small muted">${statusTxt}${d.dosage ? ` • ${escapeHtml(d.dosage)}` : ''}</div>
+          </div>
+          <div>
+            ${d.taken
+              ? `<button type="button" class="btn btn-ghost btn-xs" data-undo-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">↩️</button>`
+              : `<button type="button" class="btn btn-primary btn-xs" data-confirm-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">✅ Já tomei</button>`
+            }
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 
   function renderDashboardWorkoutCheckin(date) {
@@ -3759,11 +3802,16 @@
   function renderGlobalMedicationAlertBar(dueDoses, alertState) {
     const bar = $('medGlobalAlertBar');
     const badge = $('navMedPendingBadge');
+    const mobileBadge = $('mobileMedPendingBadge');
     const count = dueDoses.length;
 
     if (badge) {
       badge.textContent = String(count);
       badge.classList.toggle('hidden', count === 0);
+    }
+    if (mobileBadge) {
+      mobileBadge.textContent = String(count);
+      mobileBadge.classList.toggle('hidden', count === 0);
     }
     if (!bar) return;
 
@@ -3830,19 +3878,277 @@
     renderGlobalMedicationAlertBar(dueDoses, alertState);
     if (UI.activeView === 'medications') {
       renderMedicationsView();
+    } else if (UI.activeView === 'dashboard') {
+      renderDashboardMedicationsMini(UI.activeDate);
+    }
+  }
+
+  // =========================================================================
+  // 5E. LEMBRETE INTELIGENTE DE HIDRATAÇÃO & RELATÓRIO PROFISSIONAL EM PDF
+  // =========================================================================
+
+  const WATER_REM_LAST_KEY = 'nutritrack_water_rem_last_ms_v1';
+
+  function getWaterReminderConfig() {
+    const cfg = Store.state?.settings?.waterReminder || {};
+    return {
+      enabled: Boolean(cfg.enabled),
+      intervalMinutes: [60, 120, 180].includes(Number(cfg.intervalMinutes)) ? Number(cfg.intervalMinutes) : 120
+    };
+  }
+
+  function syncWaterReminderUI() {
+    const cfg = getWaterReminderConfig();
+    if ($('waterReminderToggle')) $('waterReminderToggle').checked = cfg.enabled;
+    if ($('waterReminderInterval')) $('waterReminderInterval').value = String(cfg.intervalMinutes);
+  }
+
+  function resetWaterReminderClock() {
+    try {
+      global.localStorage.setItem(WATER_REM_LAST_KEY, String(Date.now()));
+    } catch (e) {}
+  }
+
+  function checkWaterReminder() {
+    const cfg = getWaterReminderConfig();
+    if (!cfg.enabled) return;
+
+    const now = new Date();
+    const hour = now.getHours();
+    if (hour < 8 || hour >= 22) return; // Apenas horário ativo (08h–22h)
+
+    const todayIso = getTodayISO();
+    const waterMl = Store.getHydrationTotalMl(todayIso);
+    const goalMl = Math.round((Number(Store.state?.profile?.waterGoalLiters) || 3.0) * 1000);
+    if (waterMl >= goalMl) return; // Meta de água já batida hoje!
+
+    const lastMs = Number(global.localStorage.getItem(WATER_REM_LAST_KEY) || 0);
+    const nowMs = Date.now();
+    const intervalMs = cfg.intervalMinutes * 60 * 1000;
+
+    if (!lastMs) {
+      resetWaterReminderClock();
+      return;
+    }
+
+    if (nowMs - lastMs >= intervalMs) {
+      resetWaterReminderClock();
+      const consumedL = (waterMl / 1000).toFixed(2).replace('.', ',');
+      const goalL = (goalMl / 1000).toFixed(1).replace('.', ',');
+      const remMl = Math.max(0, goalMl - waterMl);
+      const msg = `Você registrou ${consumedL} L de ${goalL} L hoje. Faltam ${formatInt(remMl)} ml para bater sua meta!`;
+
+      showToast(`💧 Hora de beber água! ${msg}`, 'warn');
+      if ('Notification' in global && Notification.permission === 'granted') {
+        try {
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistration().then((reg) => {
+              if (reg && typeof reg.showNotification === 'function') {
+                reg.showNotification('💧 Hora de beber água — NutriTrack Pro', {
+                  body: msg,
+                  icon: './icons/icon-192.png',
+                  tag: 'nutritrack-water-reminder',
+                  renotify: true
+                });
+              }
+            }).catch(() => {});
+          } else {
+            new Notification('💧 Hora de beber água — NutriTrack Pro', { body: msg, icon: './icons/icon-192.png' });
+          }
+        } catch (e) {}
+      }
+    }
+  }
+
+  function generateProfessionalPdfReport() {
+    const p = Store.state.profile || {};
+    const dates = getReportDateSeries();
+    const periodLabel = UI.reportDays === 'all' ? 'Todo o Histórico' : `Últimos ${UI.reportDays} dias`;
+    const dailyData = dates.map((d) => ({
+      date: d,
+      totals: Store.getDayTotals(d),
+      waterMl: Store.getHydrationTotalMl(d),
+      workout: Store.getWorkout(d)
+    }));
+
+    const logged = dailyData.filter((d) => d.totals.mealCount > 0);
+    const n = logged.length;
+    const avg = (fn) => n > 0 ? logged.reduce((s, d) => s + fn(d), 0) / n : 0;
+    const avgCal = Math.round(avg((d) => d.totals.calories));
+    const avgProt = avg((d) => d.totals.protein);
+    const avgCarbs = avg((d) => d.totals.carbs);
+    const avgFat = avg((d) => d.totals.fat);
+    const avgFiber = avg((d) => d.totals.fiber);
+    const waterDays = dailyData.filter((d) => d.waterMl > 0);
+    const avgWaterL = waterDays.length > 0
+      ? waterDays.reduce((s, d) => s + d.waterMl, 0) / waterDays.length / 1000
+      : 0;
+
+    const calHit = logged.filter((d) => {
+      const r = d.totals.calories / Math.max(1, p.caloriesGoal || 2000);
+      return r >= 0.85 && r <= 1.08;
+    }).length;
+    const protHit = logged.filter((d) => d.totals.protein >= (p.proteinGoal || 140) * 0.90).length;
+
+    const strengthDays = dailyData.filter((d) => d.workout?.strength).length;
+    const cardioDays = dailyData.filter((d) => d.workout?.cardio).length;
+    const totalCardioKm = dailyData.reduce((s, d) => s + (d.workout?.cardio ? (Number(d.workout.cardioKm) || 0) : 0), 0);
+
+    const weights = Store.getWeightsSorted();
+    const gp = Store.getWeightGoalProgress();
+    const latestEval = Store.getAssessmentsSorted()[0] || null;
+    const apps = Store.getApplicationsSorted().slice(0, 12);
+    const activeMeds = Store.getMedications().filter((m) => m.active !== false);
+    const bmiObj = p.weight && p.height ? Calc.calculateBMI(p.weight, p.height) : { bmi: null, classification: '' };
+
+    const reportHtml = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Relatório Nutricional — ${escapeHtml(p.name || 'NutriTrack Pro')}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0f172a; margin: 0; padding: 20px; background: #fff; font-size: 12.5px; line-height: 1.45; }
+    .print-toolbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: #0f172a; color: #fff; border-radius: 10px; margin-bottom: 18px; }
+    .print-toolbar button { background: #10b981; color: #fff; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 13px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #10b981; padding-bottom: 12px; margin-bottom: 16px; gap: 16px; }
+    .brand { font-size: 20px; font-weight: 800; color: #059669; }
+    .subtitle { color: #475569; font-size: 12px; margin-top: 2px; }
+    .meta-right { text-align: right; font-size: 12px; color: #334155; }
+    h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: #059669; margin: 18px 0 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px 11px; background: #f8fafc; }
+    .box span { display: block; font-size: 10.5px; color: #64748b; text-transform: uppercase; }
+    .box strong { display: block; font-size: 15px; color: #0f172a; margin-top: 2px; }
+    .box small { display: block; font-size: 10.5px; color: #475569; }
+    table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11.5px; }
+    th, td { border: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; }
+    th { background: #f1f5f9; font-weight: 700; color: #334155; }
+    tr:nth-child(even) td { background: #fcfcfd; }
+    .footer-note { margin-top: 22px; padding-top: 10px; border-top: 1px solid #cbd5e1; font-size: 10.5px; color: #64748b; }
+    @media print { .no-print { display: none !important; } body { padding: 0; } }
+  </style>
+</head>
+<body>
+  <div class="print-toolbar no-print">
+    <div><strong>NutriTrack Pro</strong> — Relatório pronto para salvar em PDF ou imprimir</div>
+    <button onclick="window.print()">🖨️ Salvar como PDF / Imprimir</button>
+  </div>
+
+  <div class="header">
+    <div>
+      <div class="brand">NutriTrack Pro — Relatório de Acompanhamento</div>
+      <div class="subtitle">Paciente / Usuário: <strong>${escapeHtml(p.name || 'Não informado')}</strong>${p.age ? ` • ${p.age} anos` : ''}${p.height ? ` • ${p.height} cm` : ''}${bmiObj.bmi ? ` • IMC ${formatNumber(bmiObj.bmi, 1)} (${escapeHtml(bmiObj.classification)})` : ''}</div>
+    </div>
+    <div class="meta-right">
+      <div><strong>Período:</strong> ${escapeHtml(periodLabel)}</div>
+      <div>${formatDateBR(dates[0])} a ${formatDateBR(dates[dates.length - 1])}</div>
+      <div>Gerado em ${new Date().toLocaleDateString('pt-BR')}</div>
+    </div>
+  </div>
+
+  <h2>1. Metas &amp; Médias Nutricionais (${n} ${n === 1 ? 'dia registrado' : 'dias registrados'})</h2>
+  <div class="grid-4">
+    <div class="box"><span>Média Calórica</span><strong>${formatInt(avgCal)} kcal</strong><small>Meta: ${formatInt(p.caloriesGoal)} kcal • TMB: ${formatInt(p.bmr)} kcal</small></div>
+    <div class="box"><span>Média Proteínas</span><strong>${formatNumber(avgProt, 1)} g</strong><small>Meta: ${formatInt(p.proteinGoal)} g (${n ? Math.round((protHit / n) * 100) : 0}% dias na meta)</small></div>
+    <div class="box"><span>Carb / Gord / Fibras</span><strong>${formatNumber(avgCarbs, 0)}g / ${formatNumber(avgFat, 0)}g</strong><small>Fibras: ${formatNumber(avgFiber, 1)} g/dia</small></div>
+    <div class="box"><span>Hidratação Média</span><strong>${formatNumber(avgWaterL, 2)} L</strong><small>Meta: ${formatNumber(p.waterGoalLiters, 1)} L • Cal. na meta: ${calHit}/${n}</small></div>
+  </div>
+
+  <h2>2. Evolução de Peso &amp; Treinos no Período</h2>
+  <div class="grid-4">
+    <div class="box"><span>Peso Inicial → Atual</span><strong>${gp.startWeight ? formatNumber(gp.startWeight, 1) : '—'} → ${gp.latestWeight ? formatNumber(gp.latestWeight, 1) : '—'} kg</strong><small>${gp.movingAvg7d ? `Média móvel 7d: ${formatNumber(gp.movingAvg7d, 2)} kg` : `${weights.length} pesagens registradas`}</small></div>
+    <div class="box"><span>Meta de Peso</span><strong>${gp.targetWeight ? `${formatNumber(gp.targetWeight, 1)} kg` : 'Não definida'}</strong><small>${gp.targetWeight && gp.remainingKg !== null ? `Progresso: ${gp.pct}% (falta ${formatNumber(gp.remainingKg, 1)} kg)` : 'Defina na aba Evolução'}</small></div>
+    <div class="box"><span>Musculação no Período</span><strong>${strengthDays} sessões</strong><small>Meta semanal: ${p.strengthFrequency || 0}x/sem</small></div>
+    <div class="box"><span>Cardio / Corrida</span><strong>${cardioDays} sessões</strong><small>${totalCardioKm > 0 ? `Total: ${formatNumber(totalCardioKm, 1)} km` : `Meta semanal: ${p.cardioFrequency || 0}x/sem`}</small></div>
+  </div>
+
+  ${latestEval ? `
+  <h2>3. Última Avaliação Física (${formatDateBR(latestEval.date)})</h2>
+  <div class="grid-4">
+    <div class="box"><span>Peso / IMC</span><strong>${latestEval.weight ? formatNumber(latestEval.weight, 1) + ' kg' : '—'}</strong><small>IMC: ${latestEval.bmi ? formatNumber(latestEval.bmi, 1) : '—'} ${escapeHtml(latestEval.bmiClassification || '')}</small></div>
+    <div class="box"><span>% de Gordura</span><strong>${latestEval.bodyFatPct !== null ? formatNumber(latestEval.bodyFatPct, 1) + '%' : '—'}</strong><small>Massa gorda: ${latestEval.fatMassKg !== null ? formatNumber(latestEval.fatMassKg, 1) + ' kg' : '—'}</small></div>
+    <div class="box"><span>Massa Magra</span><strong>${latestEval.leanMassKg !== null ? formatNumber(latestEval.leanMassKg, 1) + ' kg' : '—'}</strong><small>Muscular: ${latestEval.muscleMassKg !== null ? formatNumber(latestEval.muscleMassKg, 1) + ' kg' : '—'}</small></div>
+    <div class="box"><span>Cintura / Dobras</span><strong>${latestEval.circumferences?.cintura ? formatNumber(latestEval.circumferences.cintura, 1) + ' cm' : '—'}</strong><small>Soma dobras: ${latestEval.skinfoldsSum ? formatNumber(latestEval.skinfoldsSum, 1) + ' mm' : '—'}</small></div>
+  </div>` : ''}
+
+  <h2>${latestEval ? '4' : '3'}. Detalhamento Diário (Alimentação, Água e Treino)</h2>
+  <table>
+    <thead>
+      <tr><th>Data</th><th>Calorias</th><th>Prot (g)</th><th>Carb (g)</th><th>Gord (g)</th><th>Fibras (g)</th><th>Água (L)</th><th>Treino</th></tr>
+    </thead>
+    <tbody>
+      ${dailyData.filter((d) => d.totals.mealCount > 0 || d.waterMl > 0 || d.workout.strength || d.workout.cardio).map((d) => {
+        const tr = [
+          d.workout.strength ? 'Musculação' : null,
+          d.workout.cardio ? `Cardio${d.workout.cardioKm ? ` ${formatNumber(d.workout.cardioKm, 1)}km` : ''}` : null
+        ].filter(Boolean).join(' + ') || '—';
+        return `<tr>
+          <td><strong>${formatDateBR(d.date)}</strong></td>
+          <td>${d.totals.mealCount > 0 ? formatInt(d.totals.calories) + ' kcal' : '—'}</td>
+          <td>${d.totals.mealCount > 0 ? formatNumber(d.totals.protein, 1) : '—'}</td>
+          <td>${d.totals.mealCount > 0 ? formatNumber(d.totals.carbs, 1) : '—'}</td>
+          <td>${d.totals.mealCount > 0 ? formatNumber(d.totals.fat, 1) : '—'}</td>
+          <td>${d.totals.mealCount > 0 ? formatNumber(d.totals.fiber, 1) : '—'}</td>
+          <td>${d.waterMl > 0 ? (d.waterMl / 1000).toFixed(2).replace('.', ',') : '—'}</td>
+          <td>${escapeHtml(tr)}</td>
+        </tr>`;
+      }).join('') || '<tr><td colspan="8" style="text-align:center;color:#64748b;">Sem registros no período selecionado.</td></tr>'}
+    </tbody>
+  </table>
+
+  ${apps.length > 0 ? `
+  <h2>Histórico de Aplicações (Últimos ${apps.length} registros)</h2>
+  <table>
+    <thead><tr><th>Data</th><th>Hora</th><th>Dose (mg)</th><th>Peso (kg)</th><th>Observações</th></tr></thead>
+    <tbody>
+      ${apps.map((a) => `<tr><td>${formatDateBR(a.date)}</td><td>${escapeHtml(a.time || '—')}</td><td><strong>${formatNumber(a.doseMg, 2)} mg</strong></td><td>${a.weightKg !== null ? formatNumber(a.weightKg, 1) + ' kg' : '—'}</td><td>${escapeHtml(a.notes || '—')}</td></tr>`).join('')}
+    </tbody>
+  </table>` : ''}
+
+  ${activeMeds.length > 0 ? `
+  <h2>Medicações Ativas Cadastradas</h2>
+  <table>
+    <thead><tr><th>Medicamento</th><th>Dosagem</th><th>Frequência</th><th>Horários</th><th>Início</th></tr></thead>
+    <tbody>
+      ${activeMeds.map((m) => `<tr><td><strong>${escapeHtml(m.name)}</strong></td><td>${escapeHtml(m.dosage || '—')}</td><td>${escapeHtml(getFrequencyLabel(m.frequency, true))}</td><td>${Store.computeMedicationDailyTimes(m.frequency, m.startTime).join(' • ')}</td><td>${formatDateBR(m.startDate)}</td></tr>`).join('')}
+    </tbody>
+  </table>` : ''}
+
+  <div class="footer-note">
+    Relatório gerado automaticamente pelo <strong>NutriTrack Pro</strong> a partir dos registros pessoais do usuário. Documento de apoio informativo — não substitui avaliação, diagnóstico ou prescrição médica ou nutricional.
+  </div>
+</body>
+</html>`;
+
+    const win = global.open('', '_blank');
+    if (win) {
+      win.document.open();
+      win.document.write(reportHtml);
+      win.document.close();
+      setTimeout(() => { try { win.focus(); win.print(); } catch (e) {} }, 350);
+    } else {
+      // Fallback caso o navegador bloqueie pop-ups: baixa HTML imprimível
+      downloadFile(`relatorio-nutritrack-${getTodayISO()}.html`, reportHtml, 'text/html;charset=utf-8');
+      showToast('Pop-up bloqueado — relatório salvo em HTML (abra e toque em Imprimir → Salvar como PDF).', 'warn');
     }
   }
 
   function startMedicationReminderEngine() {
     if (medReminderTimerId) clearInterval(medReminderTimerId);
     checkMedicationReminders(true);
+    checkWaterReminder();
     medReminderTimerId = setInterval(() => {
       checkMedicationReminders(true);
+      checkWaterReminder();
     }, 20000);
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         checkMedicationReminders(true);
+        checkWaterReminder();
       }
     });
 
@@ -5175,7 +5481,8 @@
         clearMedAlertForDose(key);
       }
       checkMedicationReminders(false);
-      renderMedicationsView();
+      if (UI.activeView === 'medications') renderMedicationsView();
+      if (UI.activeView === 'dashboard') renderDashboardMedicationsMini(UI.activeDate);
       showToast(isTaken ? '✅ Medicação confirmada! Lembretes desta dose encerrados.' : 'Marcação desfeita.');
     };
 
@@ -5282,6 +5589,95 @@
     });
 
     $('exportMedIcsBtn')?.addEventListener('click', exportMedicationsICS);
+
+    // --- LEMBRETE DE ÁGUA, PDF DE RELATÓRIO E ATALHOS RÁPIDOS (FAB / MOBILE) ---
+    $('waterReminderToggle')?.addEventListener('change', async (e) => {
+      const enabled = e.target.checked;
+      const intervalMinutes = Number($('waterReminderInterval')?.value) || 120;
+      if (enabled && 'Notification' in global && Notification.permission === 'default') {
+        try { await Notification.requestPermission(); } catch (err) {}
+      }
+      Store.updateSettings({ waterReminder: { enabled, intervalMinutes } });
+      if (enabled) {
+        resetWaterReminderClock();
+        showToast(`💧 Lembrete de água ativado (a cada ${intervalMinutes / 60}h, entre 08h e 22h)!`);
+      } else {
+        showToast('Lembrete de água desativado.');
+      }
+    });
+
+    $('waterReminderInterval')?.addEventListener('change', (e) => {
+      const intervalMinutes = Number(e.target.value) || 120;
+      const cur = getWaterReminderConfig();
+      Store.updateSettings({ waterReminder: { enabled: cur.enabled, intervalMinutes } });
+      if (cur.enabled) {
+        resetWaterReminderClock();
+        showToast(`Intervalo do lembrete de água ajustado para ${intervalMinutes / 60}h.`);
+      }
+    });
+
+    $('repExportPdfBtn')?.addEventListener('click', generateProfessionalPdfReport);
+
+    // Botão "Mais" na barra inferior mobile abre o menu lateral completo
+    $('mobileMoreMenuBtn')?.addEventListener('click', () => {
+      $('sidebar')?.classList.add('open');
+      $('drawerBackdrop')?.classList.remove('hidden');
+    });
+
+    // Botão Flutuante (FAB) de Ação Rápida
+    const closeQuickFab = () => {
+      $('quickFabMenu')?.classList.add('hidden');
+      $('quickFabToggleBtn')?.classList.remove('open');
+      $('quickFabToggleBtn')?.setAttribute('aria-expanded', 'false');
+    };
+    const toggleQuickFab = () => {
+      const menu = $('quickFabMenu');
+      if (!menu) return;
+      const willOpen = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !willOpen);
+      $('quickFabToggleBtn')?.classList.toggle('open', willOpen);
+      $('quickFabToggleBtn')?.setAttribute('aria-expanded', String(willOpen));
+    };
+
+    $('quickFabToggleBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleQuickFab();
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#quickFabWrap')) closeQuickFab();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeQuickFab();
+    });
+
+    $('fabVoiceMealBtn')?.addEventListener('click', () => {
+      closeQuickFab();
+      navigateTo('meals');
+      switchMealMode('text');
+      setTimeout(() => $('voiceRecordBtn')?.click(), 180);
+    });
+    $('fabWater300Btn')?.addEventListener('click', () => {
+      closeQuickFab();
+      Store.addHydration(UI.activeDate, 300);
+      resetWaterReminderClock();
+      renderActiveView();
+      showToast('💧 +300 ml de água registrados!');
+    });
+    $('fabWorkoutBtn')?.addEventListener('click', () => {
+      closeQuickFab();
+      navigateTo('dashboard');
+      setTimeout(() => document.querySelector('.workout-checkin-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
+    });
+    $('fabApplicationBtn')?.addEventListener('click', () => {
+      closeQuickFab();
+      navigateTo('applications');
+      switchApplicationTab('records');
+      setTimeout(() => $('applicationForm')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 120);
+    });
+    $('fabMedicationBtn')?.addEventListener('click', () => {
+      closeQuickFab();
+      navigateTo('medications');
+    });
 
     // --- VIEW: PERFIL CORPORAL & ANAMNESE ---
     $('reopenAnamnesisBtn').addEventListener('click', () => openOnboarding(true));

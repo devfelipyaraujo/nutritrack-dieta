@@ -280,6 +280,17 @@
                 <button class="btn-chip" data-add-water="300">+300 ml</button>
                 <button class="btn-chip" data-add-water="500">+500 ml</button>
               </div>
+              <div class="water-reminder-strip mt-8">
+                <label class="water-rem-toggle">
+                  <input type="checkbox" id="waterReminderToggle" />
+                  <span>🔔 Lembrar a cada</span>
+                </label>
+                <select id="waterReminderInterval" class="input input-xs water-rem-select" aria-label="Intervalo do lembrete de água">
+                  <option value="60">1h</option>
+                  <option value="120" selected>2h</option>
+                  <option value="180">3h</option>
+                </select>
+              </div>
             </div>
 
             <!-- Refeições Registradas -->
@@ -307,6 +318,21 @@
               </div>
               <p class="kpi-foot muted" id="dashWeightDate">Peso inicial do perfil</p>
             </div>
+          </div>
+
+          <!-- 💊 Mini Painel de Medicação do Dia no Dashboard -->
+          <div class="card dash-med-mini-card mb-20" id="dashMedMiniCard">
+            <div class="card-header-inline compact">
+              <div>
+                <span class="eyebrow">Acompanhamento Diário</span>
+                <h2>💊 Medicações do Dia</h2>
+              </div>
+              <div class="btn-inline-wrap">
+                <span class="badge badge-neutral" id="dashMedCountBadge">0 / 0</span>
+                <button type="button" class="btn-link" data-nav-goto="medications">Gerenciar →</button>
+              </div>
+            </div>
+            <div id="dashMedMiniList" class="dash-med-mini-list"></div>
           </div>
 
           <!-- Check-in de Treino + Sequência de Consistência (Streak) -->
@@ -1911,7 +1937,8 @@
               <button class="seg-btn" data-days="all">Tudo</button>
             </div>
             <div class="export-actions">
-              <button class="btn btn-secondary btn-sm" id="repExportCsvBtn">📄 Exportar CSV</button>
+              <button class="btn btn-primary btn-sm" id="repExportPdfBtn">📄 Gerar Relatório PDF</button>
+              <button class="btn btn-secondary btn-sm" id="repExportCsvBtn">📊 Exportar CSV</button>
               <button class="btn btn-secondary btn-sm" id="repExportJsonBtn">💾 Backup JSON</button>
             </div>
           </div>
@@ -2265,14 +2292,46 @@
     </div>
   </div>
 
+  <!-- BOTÃO FLUTUANTE DE AÇÃO RÁPIDA (FAB) -->
+  <div class="quick-fab-wrap" id="quickFabWrap">
+    <div class="quick-fab-menu hidden" id="quickFabMenu" role="menu" aria-label="Atalhos rápidos">
+      <button type="button" class="fab-action-item" id="fabVoiceMealBtn" role="menuitem">
+        <span class="fab-act-label">Ditar refeição por voz</span>
+        <span class="fab-act-icon">🎙️</span>
+      </button>
+      <button type="button" class="fab-action-item" id="fabWater300Btn" role="menuitem">
+        <span class="fab-act-label">+300 ml de água</span>
+        <span class="fab-act-icon">💧</span>
+      </button>
+      <button type="button" class="fab-action-item" id="fabWorkoutBtn" role="menuitem">
+        <span class="fab-act-label">Check-in de treino</span>
+        <span class="fab-act-icon">🏋️</span>
+      </button>
+      <button type="button" class="fab-action-item" id="fabApplicationBtn" role="menuitem">
+        <span class="fab-act-label">Registrar aplicação</span>
+        <span class="fab-act-icon">💉</span>
+      </button>
+      <button type="button" class="fab-action-item" id="fabMedicationBtn" role="menuitem">
+        <span class="fab-act-label">Ver medicações</span>
+        <span class="fab-act-icon">💊</span>
+      </button>
+    </div>
+    <button type="button" class="quick-fab-btn" id="quickFabToggleBtn" aria-label="Abrir atalhos rápidos" aria-expanded="false">
+      <span id="quickFabIcon">+</span>
+    </button>
+  </div>
+
   <!-- BOTTOM NAV (MOBILE) -->
   <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navegação rápida">
     <button class="mnav-item active" data-view="dashboard"><span>📊</span><small>Início</small></button>
     <button class="mnav-item" data-view="meals"><span>🍽️</span><small>Refeição</small></button>
-    <button class="mnav-item" data-view="foods"><span>🥗</span><small>Alimentos</small></button>
-    <button class="mnav-item" data-view="history"><span>📅</span><small>Histórico</small></button>
+    <button class="mnav-item mnav-rel" data-view="medications">
+      <span>💊</span><small>Medicação</small>
+      <span class="mnav-badge hidden" id="mobileMedPendingBadge">0</span>
+    </button>
+    <button class="mnav-item" data-view="applications"><span>💉</span><small>Aplicação</small></button>
     <button class="mnav-item" data-view="evolution"><span>⚖️</span><small>Evolução</small></button>
-    <button class="mnav-item" data-view="reports"><span>📈</span><small>Relatórios</small></button>
+    <button class="mnav-item" id="mobileMoreMenuBtn" type="button"><span>☰</span><small>Mais</small></button>
   </nav>
 
   <!-- OVERLAY MOBILE DRAWER -->
