@@ -15,6 +15,7 @@
   const API_CACHE_KEY = 'nutritrack_api_cache_v1';
   const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias
   const MAX_CACHE_ENTRIES = 80;
+  const USDA_EDGE_PROXY_URL = 'https://rugsekojmcmqcfxborlh.supabase.co/functions/v1/usda-search';
 
   function numOrNull(v) {
     if (v === null || v === undefined || v === '') return null;
@@ -197,29 +198,36 @@
   }
 
   /**
-   * Pesquisa alimentos na USDA FoodData Central (requer API Key configurada, com cache)
+   * Pesquisa alimentos na USDA FoodData Central (ativa para todos via Edge Function segura do Supabase,
+   * com suporte opcional a chave pessoal nas configurações e cache local de 7 dias).
    */
   async function searchUSDA(query, apiKey) {
     const q = String(query || '').trim();
-    const key = String(apiKey || '').trim();
+    const customKey = String(apiKey || '').trim();
     if (!q) return { items: [], fromCache: false };
-    if (!key) {
-      throw new Error('Configure sua chave da API USDA FoodData Central em Perfil Corporal para pesquisar nesta base.');
-    }
 
     const cacheKey = `usda_search:${q.toLowerCase()}`;
     const cached = getCached(cacheKey);
     if (cached) return { items: cached, fromCache: true };
 
-    const params = new URLSearchParams({
-      api_key: key,
-      query: q,
-      pageSize: '15'
-    });
+    let url;
+    if (customKey) {
+      const params = new URLSearchParams({
+        api_key: customKey,
+        query: q,
+        pageSize: '15'
+      });
+      url = `https://api.nal.usda.gov/fdc/v1/foods/search?${params.toString()}`;
+    } else {
+      const params = new URLSearchParams({
+        query: q,
+        pageSize: '15'
+      });
+      url = `${USDA_EDGE_PROXY_URL}?${params.toString()}`;
+    }
 
-    const url = `https://api.nal.usda.gov/fdc/v1/foods/search?${params.toString()}`;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), 14000);
 
     try {
       const resp = await fetch(url, {
