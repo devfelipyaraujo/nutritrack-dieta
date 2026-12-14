@@ -3328,7 +3328,7 @@
     // Tabela cronológica (mais recente primeiro) com intervalo desde a aplicação anterior
     const tbody = $('applicationsHistoryTbody');
     if (sortedDesc.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">Nenhuma aplicação registrada ainda. Preencha o formulário ao lado para começar seu histórico.</td></tr>';
+      tbody.innerHTML = '<tr class="empty-table-row"><td colspan="7" class="muted" style="text-align:center;padding:24px;">Nenhuma aplicação registrada ainda. Preencha o formulário ao lado para começar seu histórico.</td></tr>';
     } else {
       // Mapeia intervalo de dias a partir da lista cronológica crescente
       const intervalById = {};
@@ -3343,13 +3343,13 @@
 
       tbody.innerHTML = sortedDesc.map((a) => `
         <tr>
-          <td><strong>${formatDateBR(a.date)}</strong></td>
-          <td>${escapeHtml(a.time || '—')}</td>
-          <td><span class="badge badge-accent">${formatNumber(a.doseMg, 2)} mg</span></td>
-          <td>${a.weightKg !== null && a.weightKg !== undefined ? `<strong>${formatNumber(a.weightKg, 1)} kg</strong>` : '<span class="muted">—</span>'}</td>
-          <td class="small muted">${escapeHtml(intervalById[a.id] || '—')}</td>
-          <td class="small muted">${a.notes ? escapeHtml(a.notes) : '—'}</td>
-          <td class="text-right" style="white-space:nowrap;">
+          <td data-label="Data"><strong>${formatDateBR(a.date)}</strong></td>
+          <td data-label="Hora">${escapeHtml(a.time || '—')}</td>
+          <td data-label="Dose"><span class="badge badge-accent">${formatNumber(a.doseMg, 2)} mg</span></td>
+          <td data-label="Peso">${a.weightKg !== null && a.weightKg !== undefined ? `<strong>${formatNumber(a.weightKg, 1)} kg</strong>` : '<span class="muted">—</span>'}</td>
+          <td data-label="Intervalo" class="small muted">${escapeHtml(intervalById[a.id] || '—')}</td>
+          <td data-label="Observações" class="small muted">${a.notes ? escapeHtml(a.notes) : '—'}</td>
+          <td data-label="Ações" class="text-right mobile-actions-cell" style="white-space:nowrap;">
             <button type="button" class="icon-btn" data-edit-app="${a.id}" title="Editar">✏️</button>
             <button type="button" class="icon-btn" data-del-app="${a.id}" title="Excluir">🗑️</button>
           </td>
@@ -4402,23 +4402,25 @@
     $('medCatalogCountBadge').textContent = `${allMeds.length} ${allMeds.length === 1 ? 'cadastrado' : 'cadastrados'}`;
     const tbody = $('medicationsCatalogTbody');
     if (allMeds.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="7" class="muted" style="text-align:center;padding:24px;">Nenhum medicamento cadastrado ainda.</td></tr>';
+      tbody.innerHTML = '<tr class="empty-table-row"><td colspan="7" class="muted" style="text-align:center;padding:24px;">Nenhum medicamento cadastrado ainda.</td></tr>';
     } else {
       tbody.innerHTML = allMeds.map((m) => {
         const times = Store.computeMedicationDailyTimes(m.frequency, m.startTime);
         const isActive = m.active !== false;
         return `
           <tr>
-            <td>
-              <strong>${escapeHtml(m.name)}</strong>
-              ${m.notes ? `<div class="small muted">${escapeHtml(m.notes)}</div>` : ''}
+            <td data-label="Medicamento">
+              <div class="mobile-cell-val">
+                <strong>${escapeHtml(m.name)}</strong>
+                ${m.notes ? `<div class="small muted">${escapeHtml(m.notes)}</div>` : ''}
+              </div>
             </td>
-            <td>${m.dosage ? escapeHtml(m.dosage) : '<span class="muted">—</span>'}</td>
-            <td><span class="badge badge-neutral">${escapeHtml(getFrequencyLabel(m.frequency, true))}</span></td>
-            <td class="small"><strong>${times.map(escapeHtml).join(' • ')}</strong></td>
-            <td class="small muted">${formatDateBR(m.startDate || todayIso)}</td>
-            <td><span class="badge ${isActive ? 'badge-accent' : 'badge-warn'}">${isActive ? 'Ativo' : 'Pausado'}</span></td>
-            <td class="text-right" style="white-space:nowrap;">
+            <td data-label="Dosagem">${m.dosage ? escapeHtml(m.dosage) : '<span class="muted">—</span>'}</td>
+            <td data-label="Frequência"><span class="badge badge-neutral">${escapeHtml(getFrequencyLabel(m.frequency, true))}</span></td>
+            <td data-label="Horários" class="small"><strong>${times.map(escapeHtml).join(' • ')}</strong></td>
+            <td data-label="Início" class="small muted">${formatDateBR(m.startDate || todayIso)}</td>
+            <td data-label="Status"><span class="badge ${isActive ? 'badge-accent' : 'badge-warn'}">${isActive ? 'Ativo' : 'Pausado'}</span></td>
+            <td data-label="Ações" class="text-right mobile-actions-cell" style="white-space:nowrap;">
               <button type="button" class="icon-btn" data-toggle-med="${m.id}" title="${isActive ? 'Pausar' : 'Ativar'}">${isActive ? '⏸️' : '▶️'}</button>
               <button type="button" class="icon-btn" data-edit-med="${m.id}" title="Editar">✏️</button>
               <button type="button" class="icon-btn" data-del-med="${m.id}" title="Excluir">🗑️</button>
