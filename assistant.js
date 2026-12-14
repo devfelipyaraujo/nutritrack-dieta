@@ -1,5 +1,5 @@
 /**
- * NutriTrack Pro — Assistente IA (Gemini via Supabase Edge Function)
+ * NutriTrack Pro — Assistente IA (via Supabase Edge Function)
  * - Ajuda inteligente sobre todas as funcionalidades do app
  * - Cálculo personalizado de quantidades de alimentos para bater os macros restantes do dia
  * - Entrada por texto ou voz (pt-BR) + botão de 1 clique para lançar refeição sugerida
@@ -383,7 +383,7 @@
           <div class="ai-avatar">✨</div>
           <div class="ai-bubble">
             <div class="ai-typing-dots"><span></span><span></span><span></span></div>
-            <span class="small muted">Calculando com o Gemini...</span>
+            <span class="small muted">Analisando seus dados...</span>
           </div>
         </div>
       `;
