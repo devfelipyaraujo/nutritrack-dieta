@@ -234,7 +234,8 @@
     if (['concha', 'conchas', 'concha media', 'conchas medias'].includes(u)) return 'concha';
     if (['copo', 'copos'].includes(u)) return 'copo';
     if (['xicara', 'xicaras'].includes(u)) return 'xícara';
-    if (['porcao', 'porcoes', 'scoop', 'scoops'].includes(u)) return 'porção';
+    if (['porcao', 'porcoes'].includes(u)) return 'porção';
+    if (['scoop', 'scoops', 'dosador', 'dosadores'].includes(u)) return 'scoop';
     if (['file', 'files'].includes(u)) return 'filé';
     return null;
   }
@@ -324,7 +325,13 @@
       add('colher de sopa', 'Colher de sopa', 10);
       add('colher de chá', 'Colher de chá', 5);
     } else if (/whey|proteina|creatina|colageno|suplemento/.test(name)) {
-      add('porção', 'Scoop / Porção', food.refQty || 30);
+      if (food.id === 'food_whey_concentrado' && Number(food.refQty) === 40) {
+        add('porção', 'Porção (1,5 dosador — rótulo)', 40);
+        add('scoop', 'Dosador / Scoop', 26.67);
+      } else {
+        add('porção', 'Porção', food.refQty || 30);
+        add('scoop', 'Scoop / Dosador', food.refQty || 30);
+      }
       add('colher de sopa', 'Colher de sopa', 15);
     } else if (/iogurte/.test(name)) {
       add('copo', 'Pote / Copo', 170);
@@ -395,6 +402,7 @@
         'xícara': food.unit === 'ml' ? 200 : 120,
         'fatia': 30,
         'filé': 120,
+        'scoop': food.refQty || 30,
         'porção': food.refQty || 100
       };
       if (genericFactors[parsedUnit]) {
@@ -428,7 +436,7 @@
     let name = text;
 
     // 1. Tenta número inicial (ex.: "150g de frango", "1 colher de requeijão", "2 colheres de sopa de arroz")
-    const numRegex = /^(\d+(?:[.,]\d+)?)\s*(?:(colher(?:es)?\s+de\s+(?:sopa|sobremesa|ch[aá])|colher(?:es)?|gramas?|grs?|g|kg|quilos?|mls?|ml|litros?|lts?|l|unidades?|unids?|und|un|fatias?|conchas?(?:\s+m[eé]dias?)?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?|fil[eé]s?)\b)?\s*(?:de\s+|da\s+|do\s+)?(.+)$/i;
+    const numRegex = /^(\d+(?:[.,]\d+)?)\s*(?:(colher(?:es)?\s+de\s+(?:sopa|sobremesa|ch[aá])|colher(?:es)?|gramas?|grs?|g|kg|quilos?|mls?|ml|litros?|lts?|l|unidades?|unids?|und|un|fatias?|conchas?(?:\s+m[eé]dias?)?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?|dosador(?:es)?|fil[eé]s?)\b)?\s*(?:de\s+|da\s+|do\s+)?(.+)$/i;
     const mNum = text.match(numRegex);
 
     if (mNum) {
@@ -451,7 +459,7 @@
           if (NUMBER_WORDS[wNorm] !== undefined) {
             qty = NUMBER_WORDS[wNorm];
             const rest = wordMatch[2].trim();
-            const unitRest = rest.match(/^(colher(?:es)?\s+de\s+(?:sopa|sobremesa|ch[aá])|colher(?:es)?|gramas?|grs?|g|ml|unidades?|fatias?|conchas?(?:\s+m[eé]dias?)?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?|fil[eé]s?)\b\s*(?:de\s+|da\s+|do\s+)?(.+)$/i);
+            const unitRest = rest.match(/^(colher(?:es)?\s+de\s+(?:sopa|sobremesa|ch[aá])|colher(?:es)?|gramas?|grs?|g|ml|unidades?|fatias?|conchas?(?:\s+m[eé]dias?)?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?|dosador(?:es)?|fil[eé]s?)\b\s*(?:de\s+|da\s+|do\s+)?(.+)$/i);
             if (unitRest) {
               unit = mapUnitToken(unitRest[1]);
               name = unitRest[2].trim();
@@ -509,7 +517,7 @@
       return { hasExplicitQty: false, quantity: null, parsedUnit: null, queryName: trimmed };
     }
 
-    const startsWithQty = /^(?:\d+(?:[.,]\d+)?\s*(?:colher|g|gr|kg|ml|l|un|fatia|concha|copo|x[ií]cara|por[cç]|scoop|fil[eé]|\s)|(?:um|uma|dois|duas|tr[eê]s|tres|quatro|cinco|meio|meia)\s+)/i.test(trimmed);
+    const startsWithQty = /^(?:\d+(?:[.,]\d+)?\s*(?:colher|g|gr|kg|ml|l|un|fatia|concha|copo|x[ií]cara|por[cç]|scoop|dosador|fil[eé]|\s)|(?:um|uma|dois|duas|tr[eê]s|tres|quatro|cinco|meio|meia)\s+)/i.test(trimmed);
     const endsWithQty = /\s+\d+(?:[.,]\d+)?\s*(?:gramas?|grs?|g|kg|mls?|ml|l|unidades?|un|fatias?)$/i.test(trimmed);
 
     if (!startsWithQty && !endsWithQty) {

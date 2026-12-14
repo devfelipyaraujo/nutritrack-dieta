@@ -600,18 +600,19 @@
     },
     {
       id: 'food_whey_concentrado',
-      name: 'Whey Protein concentrado (padrão — ajuste pelo rótulo)',
+      name: 'Whey Protein (Isolate Protein Fuse)',
       category: 'Suplementos',
-      refQty: 30,
+      refQty: 40,
       unit: 'g',
-      calories: 120,
-      protein: 24,
-      carbs: 3.5,
-      fat: 1.8,
+      calories: 147,
+      protein: 26,
+      carbs: 8.5,
+      fat: 1,
+      saturatedFat: 0.5,
       fiber: 0,
-      sodium: 65,
+      sodium: 230,
       sourceType: 'manual',
-      sourceDetail: 'Média comercial (30 g = 24 g proteína) — edite conforme o rótulo do seu whey'
+      sourceDetail: 'Rótulo oficial do produto (Porção: 40 g = 1 ½ dosador / ~23 porções por embalagem)'
     },
     {
       id: 'food_pao_frances',
@@ -1366,6 +1367,16 @@
           foods = foods.map((f) => {
             if (f.id === 'food_tapioca' && Number(f.calories) === 240 && Number(f.carbs) === 60) {
               return { ...f, ...defTapioca };
+            }
+            return f;
+          });
+        }
+        // Atualiza automaticamente food_whey_concentrado antigo (30 g / 120 kcal / 24 g prot) para os valores exatos do rótulo (40 g / 147 kcal / 26 g prot)
+        const defWhey = defaults.foods.find((f) => f.id === 'food_whey_concentrado');
+        if (defWhey) {
+          foods = foods.map((f) => {
+            if (f.id === 'food_whey_concentrado' && Number(f.refQty) === 30 && Number(f.calories) === 120 && Number(f.protein) === 24) {
+              return { ...f, ...defWhey };
             }
             return f;
           });
