@@ -1438,9 +1438,27 @@
       };
     },
 
-    _write(data) {
-      data.updatedAt = new Date().toISOString();
+    _write(data, preserveTimestamp = false) {
+      if (!preserveTimestamp || !data.updatedAt) {
+        data.updatedAt = new Date().toISOString();
+      }
       global.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    },
+
+    _markDeleted(id) {
+      if (!id) return;
+      if (!this.state.settings || typeof this.state.settings !== 'object') {
+        this.state.settings = {};
+      }
+      if (!Array.isArray(this.state.settings._deletedIds)) {
+        this.state.settings._deletedIds = [];
+      }
+      if (!this.state.settings._deletedIds.includes(id)) {
+        this.state.settings._deletedIds.push(id);
+        if (this.state.settings._deletedIds.length > 500) {
+          this.state.settings._deletedIds = this.state.settings._deletedIds.slice(-500);
+        }
+      }
     },
 
     save() {
@@ -1688,6 +1706,7 @@
       const inUser = this.state.foods.some((f) => f.id === id);
       if (inUser) {
         this.state.foods = this.state.foods.filter((f) => f.id !== id);
+        this._markDeleted(id);
       } else {
         // Se o usuário ocultar um alimento TACO oficial, guarda o ID na lista de ocultos
         if (!Array.isArray(this.state.settings.hiddenTacoIds)) {
@@ -1755,6 +1774,7 @@
 
     deleteMeal(id) {
       this.state.meals = this.state.meals.filter((m) => m.id !== id);
+      this._markDeleted(id);
       this.save();
     },
 
@@ -1789,6 +1809,7 @@
       if (this.state.hydration[isoDate].length === 0) {
         delete this.state.hydration[isoDate];
       }
+      this._markDeleted(entryId);
       this.save();
     },
 
@@ -1846,6 +1867,7 @@
 
     deleteWeight(id) {
       this.state.weights = this.state.weights.filter((w) => w.id !== id);
+      this._markDeleted(id);
       const sorted = this.getWeightsSorted();
       if (sorted.length > 0) {
         this.state.profile.weight = sorted[sorted.length - 1].weight;
@@ -2075,6 +2097,7 @@
     deleteAssessment(id) {
       if (!Array.isArray(this.state.assessments)) return;
       this.state.assessments = this.state.assessments.filter((a) => a.id !== id);
+      this._markDeleted(id);
       this.save();
     },
 
@@ -2145,6 +2168,7 @@
     deleteApplication(id) {
       if (!Array.isArray(this.state.applications)) return;
       this.state.applications = this.state.applications.filter((item) => item.id !== id);
+      this._markDeleted(id);
       this.save();
     },
 
@@ -2274,6 +2298,7 @@
     deleteMedication(id) {
       if (!Array.isArray(this.state.medications)) return;
       this.state.medications = this.state.medications.filter((m) => m.id !== id);
+      this._markDeleted(id);
       this.save();
     },
 
@@ -2379,6 +2404,7 @@
     deleteCardioSession(id) {
       if (!Array.isArray(this.state.cardioSessions)) return;
       this.state.cardioSessions = this.state.cardioSessions.filter((c) => c.id !== id);
+      this._markDeleted(id);
       this.save();
     },
 
@@ -2426,6 +2452,7 @@
     deleteWorkoutTemplate(id) {
       if (!Array.isArray(this.state.workoutTemplates)) return;
       this.state.workoutTemplates = this.state.workoutTemplates.filter((t) => t.id !== id);
+      this._markDeleted(id);
       this.save();
     },
 
@@ -2540,6 +2567,7 @@
     deleteStrengthSession(id) {
       if (!Array.isArray(this.state.strengthSessions)) return;
       this.state.strengthSessions = this.state.strengthSessions.filter((s) => s.id !== id);
+      this._markDeleted(id);
       this.save();
     },
 

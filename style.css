@@ -3802,12 +3802,46 @@ html, body {
   40% { opacity: 1; transform: scale(1.15); }
 }
 
+.ai-input-resizer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  cursor: ns-resize;
+  touch-action: none;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border);
+  transition: background 0.15s ease;
+}
+.ai-input-resizer:hover,
+.ai-input-resizer.dragging {
+  background: rgba(16, 185, 129, 0.12);
+}
+.ai-resizer-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 13px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 1;
+  user-select: none;
+}
+.ai-input-resizer:hover .ai-resizer-pill,
+.ai-input-resizer.dragging .ai-resizer-pill {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .ai-chat-input-bar {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--border);
+  padding: 6px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   background: var(--bg-surface);
 }
 .ai-voice-btn {
@@ -3832,7 +3866,7 @@ html, body {
   flex: 1;
   height: 42px;
   min-height: 42px;
-  max-height: 120px;
+  max-height: 280px;
   resize: none;
   overflow-y: hidden;
   padding: 10px 12px;

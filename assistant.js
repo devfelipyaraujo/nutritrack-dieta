@@ -42,6 +42,7 @@
   let isSending = false;
   let recognition = null;
   let isListening = false;
+  let manualInputHeight = null;
 
   const $ = (id) => document.getElementById(id);
 
@@ -465,15 +466,69 @@
 
   function autoResizeInput(el) {
     if (!el) return;
+    if (manualInputHeight !== null) {
+      el.style.height = manualInputHeight + 'px';
+      el.style.overflowY = el.scrollHeight > manualInputHeight ? 'auto' : 'hidden';
+      return;
+    }
     if (!el.value) {
       el.style.height = '42px';
       el.style.overflowY = 'hidden';
       return;
     }
     el.style.height = '42px';
-    const nextH = Math.min(Math.max(el.scrollHeight, 42), 120);
+    const nextH = Math.min(Math.max(el.scrollHeight, 42), 140);
     el.style.height = nextH + 'px';
-    el.style.overflowY = el.scrollHeight > 120 ? 'auto' : 'hidden';
+    el.style.overflowY = el.scrollHeight > 140 ? 'auto' : 'hidden';
+  }
+
+  function setupInputResizer() {
+    const resizer = $('aiInputResizer');
+    const input = $('aiChatInput');
+    if (!resizer || !input) return;
+
+    let dragging = false;
+    let startY = 0;
+    let startH = 42;
+
+    const onPointerMove = (e) => {
+      if (!dragging) return;
+      const clientY = e.clientY ?? (e.touches && e.touches[0] ? e.touches[0].clientY : startY);
+      const deltaY = startY - clientY; // arrastar para cima aumenta a caixa
+      const nextH = Math.round(Math.min(280, Math.max(42, startH + deltaY)));
+      manualInputHeight = nextH;
+      input.style.height = nextH + 'px';
+      input.style.overflowY = input.scrollHeight > nextH ? 'auto' : 'hidden';
+    };
+
+    const onPointerUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      resizer.classList.remove('dragging');
+      document.body.style.userSelect = '';
+    };
+
+    resizer.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      dragging = true;
+      startY = e.clientY;
+      startH = input.getBoundingClientRect().height || 42;
+      resizer.classList.add('dragging');
+      document.body.style.userSelect = 'none';
+      if (resizer.setPointerCapture) {
+        try { resizer.setPointerCapture(e.pointerId); } catch {}
+      }
+    });
+
+    resizer.addEventListener('pointermove', onPointerMove);
+    resizer.addEventListener('pointerup', onPointerUp);
+    resizer.addEventListener('pointercancel', onPointerUp);
+
+    // Duplo clique volta para o tamanho automático padrão
+    resizer.addEventListener('dblclick', () => {
+      manualInputHeight = null;
+      autoResizeInput(input);
+    });
   }
 
   function openDrawer(prefillPrompt) {
@@ -601,6 +656,7 @@
     });
 
     $('aiChatVoiceBtn')?.addEventListener('click', toggleVoiceInput);
+    setupInputResizer();
 
     // Quick starter chips
     $('aiQuickChips')?.addEventListener('click', (e) => {

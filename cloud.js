@@ -23,6 +23,8 @@
     pendingPush: false,
     _pushTimer: null,
     _isApplyingRemote: false,
+    _isSyncing: false,
+    _lastKnownRemoteTs: 0,
     _listeners: new Set(),
 
     isConfigured() {
@@ -90,8 +92,25 @@
       });
 
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && this.user && navigator.onLine && !this.pendingPush) {
-          this.syncWithCloud({ silent: true });
+        if (document.visibilityState === 'hidden' && this.user && navigator.onLine && this.pendingPush) {
+          if (this._pushTimer) {
+            clearTimeout(this._pushTimer);
+            this._pushTimer = null;
+          }
+          this.pushToCloud();
+        } else if (document.visibilityState === 'visible' && this.user && navigator.onLine) {
+          if (this.pendingPush) this.pushToCloud();
+          else this.syncWithCloud({ silent: true });
+        }
+      });
+
+      global.addEventListener('pagehide', () => {
+        if (this.user && navigator.onLine && this.pendingPush) {
+          if (this._pushTimer) {
+            clearTimeout(this._pushTimer);
+            this._pushTimer = null;
+          }
+          this.pushToCloud();
         }
       });
 
@@ -362,36 +381,133 @@
       };
     },
 
-    _applyRemoteRowToStore(row) {
+    _mergeArraysById(localArr, remoteArr, deletedSet, localIsNewer) {
+      const map = new Map();
+      const primary = localIsNewer ? (Array.isArray(localArr) ? localArr : []) : (Array.isArray(remoteArr) ? remoteArr : []);
+      const secondary = localIsNewer ? (Array.isArray(remoteArr) ? remoteArr : []) : (Array.isArray(localArr) ? localArr : []);
+
+      for (const item of secondary) {
+        if (!item || !item.id || deletedSet.has(item.id)) continue;
+        map.set(item.id, item);
+      }
+      for (const item of primary) {
+        if (!item || !item.id || deletedSet.has(item.id)) continue;
+        const prev = map.get(item.id);
+        if (!prev) {
+          map.set(item.id, item);
+        } else {
+          const prevTs = Date.parse(prev.updatedAt || prev.createdAt || 0) || 0;
+          const curTs = Date.parse(item.updatedAt || item.createdAt || 0) || 0;
+          map.set(item.id, curTs >= prevTs ? item : prev);
+        }
+      }
+      return Array.from(map.values());
+    },
+
+    _mergeHydration(localMap, remoteMap, deletedSet) {
+      const merged = {};
+      const dates = new Set([
+        ...Object.keys(localMap && typeof localMap === 'object' ? localMap : {}),
+        ...Object.keys(remoteMap && typeof remoteMap === 'object' ? remoteMap : {})
+      ]);
+      for (const d of dates) {
+        const list = this._mergeArraysById(
+          Array.isArray(localMap?.[d]) ? localMap[d] : [],
+          Array.isArray(remoteMap?.[d]) ? remoteMap[d] : [],
+          deletedSet,
+          true
+        );
+        if (list.length > 0) merged[d] = list;
+      }
+      return merged;
+    },
+
+    _mergeDateMaps(localMap, remoteMap, localIsNewer) {
+      const base = localIsNewer ? (remoteMap || {}) : (localMap || {});
+      const top = localIsNewer ? (localMap || {}) : (remoteMap || {});
+      return { ...base, ...top };
+    },
+
+    _mergeLocalAndRemote(localState, remoteRow) {
+      const localTs = Date.parse(localState?.updatedAt || 0) || 0;
+      const remoteTs = Date.parse(remoteRow?.client_updated_at || remoteRow?.updated_at || 0) || 0;
+      const localIsNewer = localTs >= remoteTs;
+
+      const localDel = Array.isArray(localState?.settings?._deletedIds) ? localState.settings._deletedIds : [];
+      const remoteDel = Array.isArray(remoteRow?.settings?._deletedIds) ? remoteRow.settings._deletedIds : [];
+      const deletedList = Array.from(new Set([...remoteDel, ...localDel])).slice(-500);
+      const deletedSet = new Set(deletedList);
+
+      const mergedSettings = {
+        ...(localIsNewer ? (remoteRow?.settings || {}) : (localState?.settings || {})),
+        ...(localIsNewer ? (localState?.settings || {}) : (remoteRow?.settings || {})),
+        _deletedIds: deletedList
+      };
+
+      const mergedProfile = {
+        ...(localIsNewer ? (remoteRow?.profile || {}) : (localState?.profile || {})),
+        ...(localIsNewer ? (localState?.profile || {}) : (remoteRow?.profile || {})),
+        email: this.user?.email || remoteRow?.email || localState?.profile?.email || ''
+      };
+
+      return this._store.migrateIfNeeded({
+        schemaVersion: Math.max(Number(localState?.schemaVersion) || 2, Number(remoteRow?.schema_version) || 2),
+        onboardingCompleted: Boolean(localState?.onboardingCompleted || remoteRow?.onboarding_completed),
+        updatedAt: new Date(Math.max(localTs, remoteTs, Date.now())).toISOString(),
+        profile: mergedProfile,
+        foods: this._mergeArraysById(localState?.foods, remoteRow?.foods, deletedSet, localIsNewer),
+        meals: this._mergeArraysById(localState?.meals, remoteRow?.meals, deletedSet, localIsNewer),
+        hydration: this._mergeHydration(localState?.hydration, remoteRow?.hydration, deletedSet),
+        weights: this._mergeArraysById(localState?.weights, remoteRow?.weights, deletedSet, localIsNewer),
+        assessments: this._mergeArraysById(localState?.assessments, remoteRow?.assessments, deletedSet, localIsNewer),
+        applications: this._mergeArraysById(localState?.applications, remoteRow?.applications, deletedSet, localIsNewer),
+        workouts: this._mergeDateMaps(localState?.workouts, remoteRow?.workouts, localIsNewer),
+        medications: this._mergeArraysById(localState?.medications, remoteRow?.medications, deletedSet, localIsNewer),
+        medicationLogs: this._mergeDateMaps(localState?.medicationLogs, remoteRow?.medication_logs, localIsNewer),
+        cardioSessions: this._mergeArraysById(localState?.cardioSessions, remoteRow?.cardio_sessions, deletedSet, localIsNewer),
+        workoutTemplates: this._mergeArraysById(localState?.workoutTemplates, remoteRow?.workout_templates, deletedSet, localIsNewer),
+        strengthSessions: this._mergeArraysById(localState?.strengthSessions, remoteRow?.strength_sessions, deletedSet, localIsNewer),
+        dailyWeights: this._mergeDateMaps(localState?.dailyWeights, remoteRow?.daily_weights, localIsNewer),
+        settings: mergedSettings
+      });
+    },
+
+    _applyStateSilently(mergedState, remoteTs = 0) {
       this._isApplyingRemote = true;
       try {
-        const merged = this._store.migrateIfNeeded({
-          schemaVersion: row.schema_version || 2,
-          onboardingCompleted: Boolean(row.onboarding_completed),
-          updatedAt: row.client_updated_at || row.updated_at || new Date().toISOString(),
-          profile: { ...(row.profile || {}), email: this.user?.email || row.email || row.profile?.email || '' },
-          foods: row.foods,
-          meals: row.meals,
-          hydration: row.hydration,
-          weights: row.weights,
-          assessments: row.assessments,
-          applications: row.applications,
-          workouts: row.workouts,
-          medications: row.medications,
-          medicationLogs: row.medication_logs,
-          cardioSessions: row.cardio_sessions,
-          workoutTemplates: row.workout_templates,
-          strengthSessions: row.strength_sessions,
-          dailyWeights: row.daily_weights,
-          settings: row.settings
-        });
-        this._store.state = merged;
-        this._store._write(merged);
+        this._store.state = mergedState;
+        this._store._write(mergedState, true);
+        if (remoteTs > this._lastKnownRemoteTs) this._lastKnownRemoteTs = remoteTs;
         this._store.notify();
       } finally {
         this._isApplyingRemote = false;
       }
       this._emit('remote_applied');
+    },
+
+    _applyRemoteRowToStore(row) {
+      const remoteTs = Date.parse(row.client_updated_at || row.updated_at || 0) || 0;
+      const merged = this._store.migrateIfNeeded({
+        schemaVersion: row.schema_version || 2,
+        onboardingCompleted: Boolean(row.onboarding_completed),
+        updatedAt: row.client_updated_at || row.updated_at || new Date().toISOString(),
+        profile: { ...(row.profile || {}), email: this.user?.email || row.email || row.profile?.email || '' },
+        foods: row.foods,
+        meals: row.meals,
+        hydration: row.hydration,
+        weights: row.weights,
+        assessments: row.assessments,
+        applications: row.applications,
+        workouts: row.workouts,
+        medications: row.medications,
+        medicationLogs: row.medication_logs,
+        cardioSessions: row.cardio_sessions,
+        workoutTemplates: row.workout_templates,
+        strengthSessions: row.strength_sessions,
+        dailyWeights: row.daily_weights,
+        settings: row.settings
+      });
+      this._applyStateSilently(merged, remoteTs);
     },
 
     schedulePush() {
@@ -404,7 +520,7 @@
       this._pushTimer = setTimeout(() => {
         this._pushTimer = null;
         this.pushToCloud();
-      }, 1200);
+      }, 350);
     },
 
     async pushToCloud() {
@@ -414,9 +530,29 @@
         this.setStatus('offline');
         return false;
       }
+      if (this._isSyncing) {
+        this.pendingPush = true;
+        return false;
+      }
 
+      this._isSyncing = true;
       this.setStatus('syncing');
       try {
+        // Proteção anti-perda entre dispositivos: verifica se outro aparelho salvou algo mais recente antes de gravar
+        const { data: existingRow } = await this.client
+          .from('user_app_state')
+          .select('*')
+          .eq('user_id', this.user.id)
+          .maybeSingle();
+
+        if (existingRow) {
+          const remoteTs = Date.parse(existingRow.client_updated_at || existingRow.updated_at || 0) || 0;
+          if (remoteTs > this._lastKnownRemoteTs) {
+            const merged = this._mergeLocalAndRemote(this._store.state, existingRow);
+            this._applyStateSilently(merged, remoteTs);
+          }
+        }
+
         const payload = this._buildCloudRowFromState(this._store.state);
         const { error } = await this.client
           .from('user_app_state')
@@ -424,6 +560,7 @@
 
         if (error) throw error;
 
+        this._lastKnownRemoteTs = Date.parse(payload.client_updated_at) || Date.now();
         this.pendingPush = false;
         this.lastSyncedAt = new Date().toISOString();
         this.setStatus('synced');
@@ -433,6 +570,8 @@
         this.pendingPush = true;
         this.setStatus('error', err.message || 'Erro de sincronização');
         return false;
+      } finally {
+        this._isSyncing = false;
       }
     },
 
@@ -442,7 +581,9 @@
         this.setStatus('offline');
         return { action: 'offline' };
       }
+      if (this._isSyncing) return { action: 'busy' };
 
+      this._isSyncing = true;
       this.setStatus('syncing');
       try {
         const { data: row, error } = await this.client
@@ -456,29 +597,27 @@
         const localState = this._store.state;
         const localHasData = this._hasMeaningfulLocalData(localState);
 
-        // Garante que o e-mail autenticado fique registrado no perfil local
+        // Garante que o e-mail autenticado fique registrado no perfil local SEM alterar updatedAt
         if (this.user.email && localState.profile && localState.profile.email !== this.user.email) {
           this._isApplyingRemote = true;
           localState.profile.email = this.user.email;
-          this._store._write(localState);
+          this._store._write(localState, true);
           this._isApplyingRemote = false;
         }
 
         if (!row) {
-          // 1º login desta conta na nuvem: migra dados locais se existirem, ou cria registro inicial
+          this._isSyncing = false;
           if (localHasData) {
             await this.pushToCloud();
             this._emit('migrated_to_cloud');
             return { action: 'pushed_initial' };
           }
-          // Conta nova e aparelho em branco -> aguarda anamnese
           this.lastSyncedAt = new Date().toISOString();
           this.setStatus('synced');
           this._emit('synced_new_account');
           return { action: 'new_account' };
         }
 
-        // Já existem dados na nuvem!
         const remoteHasData = Boolean(
           row.onboarding_completed ||
           (Array.isArray(row.meals) && row.meals.length > 0) ||
@@ -495,11 +634,9 @@
 
         const localTs = Date.parse(localState.updatedAt || 0) || 0;
         const remoteTs = Date.parse(row.client_updated_at || row.updated_at || 0) || 0;
-
-        // Se o aparelho local pertence a outro e-mail ou está vazio, sempre puxa da nuvem!
         const sameOwnerEmail = !localState.profile?.email || localState.profile.email.toLowerCase() === (this.user.email || '').toLowerCase();
 
-        if (remoteHasData && (!localHasData || !sameOwnerEmail || remoteTs >= localTs)) {
+        if (remoteHasData && (!localHasData || !sameOwnerEmail)) {
           this._applyRemoteRowToStore(row);
           this.lastSyncedAt = new Date().toISOString();
           this.pendingPush = false;
@@ -507,7 +644,27 @@
           return { action: 'pulled' };
         }
 
-        if (localHasData && sameOwnerEmail && localTs > remoteTs) {
+        if (remoteHasData && localHasData && sameOwnerEmail) {
+          if (Math.abs(localTs - remoteTs) > 1000 || this.pendingPush) {
+            // Faz fusão inteligente sem perda (preserva refeições/registros de ambos os aparelhos)
+            const merged = this._mergeLocalAndRemote(localState, row);
+            this._applyStateSilently(merged, remoteTs);
+            const payload = this._buildCloudRowFromState(merged);
+            const { error: upErr } = await this.client
+              .from('user_app_state')
+              .upsert(payload, { onConflict: 'user_id' });
+            if (upErr) throw upErr;
+            this._lastKnownRemoteTs = Date.parse(payload.client_updated_at) || Date.now();
+            this.pendingPush = false;
+            this.lastSyncedAt = new Date().toISOString();
+            this.setStatus('synced');
+            return { action: 'merged' };
+          }
+          if (remoteTs > this._lastKnownRemoteTs) this._lastKnownRemoteTs = remoteTs;
+        }
+
+        if (localHasData && sameOwnerEmail && !remoteHasData) {
+          this._isSyncing = false;
           await this.pushToCloud();
           return { action: 'pushed_newer' };
         }
@@ -520,6 +677,8 @@
         this.setStatus('error', err.message || 'Erro ao sincronizar');
         if (!options.silent) throw err;
         return { action: 'error', error: err };
+      } finally {
+        this._isSyncing = false;
       }
     }
   };

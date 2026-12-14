@@ -7430,9 +7430,14 @@
 
     if ('serviceWorker' in navigator && isSecureContext) {
       let swReloading = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
+      navigator.serviceWorker.addEventListener('controllerchange', async () => {
         if (swReloading) return;
         swReloading = true;
+        try {
+          if (Cloud && Cloud.pendingPush && Cloud.user && navigator.onLine) {
+            await Cloud.pushToCloud();
+          }
+        } catch (e) {}
         global.location.reload();
       });
       navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
