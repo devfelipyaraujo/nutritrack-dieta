@@ -3997,9 +3997,27 @@
     const weights = Store.getWeightsSorted();
     const gp = Store.getWeightGoalProgress();
     const latestEval = Store.getAssessmentsSorted()[0] || null;
-    const apps = Store.getApplicationsSorted().slice(0, 12);
+    const allAppsChrono = Store.getApplicationsChronological();
+    const allAppsDesc = Store.getApplicationsSorted();
+    const appIntervalById = {};
+    for (let i = 0; i < allAppsChrono.length; i++) {
+      if (i === 0) {
+        appIntervalById[allAppsChrono[i].id] = '1ª aplicação';
+      } else {
+        const diffD = diffDaysBetweenISO(allAppsChrono[i - 1].date, allAppsChrono[i].date);
+        appIntervalById[allAppsChrono[i].id] = diffD !== null ? (diffD === 0 ? 'Mesmo dia' : `+${diffD} ${diffD === 1 ? 'dia' : 'dias'}`) : '—';
+      }
+    }
+    const appTotalMg = allAppsChrono.reduce((sum, a) => sum + (Number(a.doseMg) || 0), 0);
+    const appLatest = allAppsChrono.length > 0 ? allAppsChrono[allAppsChrono.length - 1] : null;
+    const appWeights = allAppsChrono.filter((a) => a.weightKg !== null && a.weightKg !== undefined);
+    const appWeightDelta = appWeights.length >= 2
+      ? Number((appWeights[appWeights.length - 1].weightKg - appWeights[0].weightKg).toFixed(2))
+      : null;
+    const appsInPeriodCount = allAppsChrono.filter((a) => a.date >= dates[0] && a.date <= dates[dates.length - 1]).length;
     const activeMeds = Store.getMedications().filter((m) => m.active !== false);
     const bmiObj = p.weight && p.height ? Calc.calculateBMI(p.weight, p.height) : { bmi: null, classification: '' };
+    const nextSecNum = latestEval ? 5 : 4;
 
     const reportHtml = `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -4099,17 +4117,23 @@
     </tbody>
   </table>
 
-  ${apps.length > 0 ? `
-  <h2>Histórico de Aplicações (Últimos ${apps.length} registros)</h2>
+  <h2>${nextSecNum}. Aplicações Realizadas (${allAppsDesc.length} ${allAppsDesc.length === 1 ? 'registro no total' : 'registros no total'}${UI.reportDays !== 'all' ? ` • ${appsInPeriodCount} no período` : ''})</h2>
+  ${allAppsDesc.length > 0 ? `
+  <div class="grid-4" style="margin-bottom:8px;">
+    <div class="box"><span>Total de Aplicações</span><strong>${formatInt(allAppsDesc.length)}</strong><small>${appsInPeriodCount} no período selecionado</small></div>
+    <div class="box"><span>Última Aplicação</span><strong>${appLatest ? formatDateBR(appLatest.date) : '—'}</strong><small>${appLatest ? `${escapeHtml(appLatest.time || '—')} • ${formatNumber(appLatest.doseMg, 2)} mg` : '—'}</small></div>
+    <div class="box"><span>Total Acumulado</span><strong>${formatNumber(appTotalMg, 2)} mg</strong><small>Soma de todas as aplicações</small></div>
+    <div class="box"><span>Peso nas Aplicações</span><strong>${appWeights.length > 0 ? `${formatNumber(appWeights[appWeights.length - 1].weightKg, 1)} kg` : '—'}</strong><small>${appWeightDelta !== null ? `Desde a 1ª: ${appWeightDelta > 0 ? '+' : ''}${formatNumber(appWeightDelta, 1)} kg` : 'Último peso registrado'}</small></div>
+  </div>
   <table>
-    <thead><tr><th>Data</th><th>Hora</th><th>Dose (mg)</th><th>Peso (kg)</th><th>Observações</th></tr></thead>
+    <thead><tr><th>Data</th><th>Hora</th><th>Dose (mg)</th><th>Peso na Aplicação</th><th>Intervalo</th><th>Observações</th></tr></thead>
     <tbody>
-      ${apps.map((a) => `<tr><td>${formatDateBR(a.date)}</td><td>${escapeHtml(a.time || '—')}</td><td><strong>${formatNumber(a.doseMg, 2)} mg</strong></td><td>${a.weightKg !== null ? formatNumber(a.weightKg, 1) + ' kg' : '—'}</td><td>${escapeHtml(a.notes || '—')}</td></tr>`).join('')}
+      ${allAppsDesc.map((a) => `<tr><td><strong>${formatDateBR(a.date)}</strong></td><td>${escapeHtml(a.time || '—')}</td><td><strong>${formatNumber(a.doseMg, 2)} mg</strong></td><td>${a.weightKg !== null && a.weightKg !== undefined ? `${formatNumber(a.weightKg, 1)} kg` : '—'}</td><td>${escapeHtml(appIntervalById[a.id] || '—')}</td><td>${escapeHtml(a.notes || '—')}</td></tr>`).join('')}
     </tbody>
-  </table>` : ''}
+  </table>` : '<p style="color:#64748b;margin:6px 0 0;">Nenhuma aplicação registrada até o momento.</p>'}
 
   ${activeMeds.length > 0 ? `
-  <h2>Medicações Ativas Cadastradas</h2>
+  <h2>${nextSecNum + 1}. Medicações Ativas Cadastradas</h2>
   <table>
     <thead><tr><th>Medicamento</th><th>Dosagem</th><th>Frequência</th><th>Horários</th><th>Início</th></tr></thead>
     <tbody>
