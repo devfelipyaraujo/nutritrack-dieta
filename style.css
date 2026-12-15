@@ -4607,3 +4607,70 @@ html, body {
 .social-highlight-pulse {
   animation: socialHighlightPulse 1.1s ease-out 2;
 }
+
+/* ==========================================================================
+   METAS SEMANAIS DE MACROS & FIBRAS — COMPENSAÇÃO SEG–DOM (v50)
+   ========================================================================== */
+.weekly-macros-chart-wrap {
+  position: relative;
+  height: 175px;
+  width: 100%;
+}
+.weekly-macros-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.wm-macro-card {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.wm-macro-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.wm-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.wm-pct {
+  margin-left: auto;
+  font-weight: 700;
+  font-size: 12px;
+}
+.wm-macro-nums {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.wm-macro-comp {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.wm-comp.ok {
+  color: var(--accent);
+  font-weight: 600;
+}
+@media (max-width: 1024px) {
+  .weekly-macros-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .weekly-macros-grid {
+    grid-template-columns: 1fr;
+  }
+}

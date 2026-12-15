@@ -2919,6 +2919,88 @@
       };
     },
 
+    // --- METAS SEMANAIS DE MACROS & FIBRAS (COMPENSAÇÃO SEG–DOM) ---
+    getWeeklyMacrosBudget(anchorIsoDate) {
+      const anchor = anchorIsoDate || getTodayISO();
+      const anchorDate = parseISODate(anchor);
+      // Semana segunda (0) a domingo (6)
+      const jsDay = anchorDate.getDay(); // 0=Dom..6=Sáb
+      const mondayOffset = jsDay === 0 ? -6 : 1 - jsDay;
+      const mondayIso = shiftISODate(anchor, mondayOffset);
+      const sundayIso = shiftISODate(mondayIso, 6);
+      const dayOfWeekIndex = Math.abs(mondayOffset) + 1; // 1=Seg..7=Dom
+      const remainingDaysAfterAnchor = Math.max(0, 7 - dayOfWeekIndex);
+
+      const p = this.state.profile || {};
+      const defs = [
+        { key: 'protein', label: 'Proteínas', unit: 'g', dailyGoal: Math.max(1, Number(p.proteinGoal) || 150), color: '#10b981' },
+        { key: 'carbs', label: 'Carboidratos', unit: 'g', dailyGoal: Math.max(1, Number(p.carbsGoal) || 220), color: '#3b82f6' },
+        { key: 'fat', label: 'Gorduras', unit: 'g', dailyGoal: Math.max(1, Number(p.fatGoal) || 65), color: '#f59e0b' },
+        { key: 'fiber', label: 'Fibras', unit: 'g', dailyGoal: Math.max(1, Number(p.fiberGoal) || 30), color: '#a855f7' }
+      ];
+
+      const totals = { protein: 0, carbs: 0, fat: 0, fiber: 0, calories: 0 };
+      let loggedDays = 0;
+      const dailyBreakdown = [];
+      const wdNames = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+
+      for (let i = 0; i < 7; i++) {
+        const iso = shiftISODate(mondayIso, i);
+        const dt = this.getDayTotals(iso);
+        const hasMeals = dt.mealCount > 0;
+        if (hasMeals) loggedDays++;
+        totals.protein += Number(dt.protein) || 0;
+        totals.carbs += Number(dt.carbs) || 0;
+        totals.fat += Number(dt.fat) || 0;
+        totals.fiber += Number(dt.fiber) || 0;
+        totals.calories += Number(dt.calories) || 0;
+        dailyBreakdown.push({
+          date: iso,
+          weekday: wdNames[i],
+          hasMeals,
+          protein: dt.protein,
+          carbs: dt.carbs,
+          fat: dt.fat,
+          fiber: dt.fiber
+        });
+      }
+
+      const items = defs.map((d) => {
+        const weeklyGoal = Number((d.dailyGoal * 7).toFixed(1));
+        const consumed = Number(totals[d.key].toFixed(1));
+        const remaining = Number(Math.max(0, weeklyGoal - consumed).toFixed(1));
+        const excess = Number(Math.max(0, consumed - weeklyGoal).toFixed(1));
+        const pct = Number(((consumed / Math.max(1, weeklyGoal)) * 100).toFixed(1));
+        const perRemainingDay = remainingDaysAfterAnchor > 0
+          ? Number((remaining / remainingDaysAfterAnchor).toFixed(1))
+          : remaining;
+        const deltaPerDay = remainingDaysAfterAnchor > 0
+          ? Number((perRemainingDay - d.dailyGoal).toFixed(1))
+          : Number((remaining - d.dailyGoal).toFixed(1));
+        return {
+          ...d,
+          weeklyGoal,
+          consumed,
+          remaining,
+          excess,
+          pct,
+          perRemainingDay,
+          deltaPerDay
+        };
+      });
+
+      return {
+        mondayIso,
+        sundayIso,
+        anchorIso: anchor,
+        dayOfWeekIndex,
+        remainingDaysAfterAnchor,
+        loggedDays,
+        dailyBreakdown,
+        items
+      };
+    },
+
     // --- SEQUÊNCIA DE CONSISTÊNCIA (STREAKS) ---
     getConsistencyStreaks(anchorIsoDate) {
       const anchor = anchorIsoDate || getTodayISO();

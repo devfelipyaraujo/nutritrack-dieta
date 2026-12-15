@@ -682,6 +682,148 @@
         </div>
       `;
     }).join('');
+
+    renderWeeklyMacrosBudget(date);
+  }
+
+  function renderWeeklyMacrosBudget(date) {
+    const cardsEl = $('dashWeeklyMacrosCards');
+    const rangeEl = $('dashWeeklyMacrosRange');
+    const badgeEl = $('dashWeeklyMacrosBadge');
+    const canvas = $('dashWeeklyMacrosChart');
+    if (!cardsEl || !canvas) return;
+
+    const wm = Store.getWeeklyMacrosBudget(date);
+    const fmtShort = (iso) => {
+      const [, m, d] = iso.split('-');
+      return `${d}/${m}`;
+    };
+
+    if (rangeEl) {
+      rangeEl.textContent = `Semana ${fmtShort(wm.mondayIso)} a ${fmtShort(wm.sundayIso)} (Seg–Dom)`;
+    }
+    if (badgeEl) {
+      if (wm.remainingDaysAfterAnchor > 0) {
+        badgeEl.textContent = `${wm.remainingDaysAfterAnchor} ${wm.remainingDaysAfterAnchor === 1 ? 'dia restante' : 'dias restantes'} até Dom`;
+        badgeEl.className = 'badge badge-accent';
+      } else {
+        badgeEl.textContent = 'Último dia da semana (Dom)';
+        badgeEl.className = 'badge badge-neutral';
+      }
+    }
+
+    // Cards detalhados por macro (Falta na semana + Compensação sugerida por dia restante)
+    cardsEl.innerHTML = wm.items.map((item) => {
+      const barPct = Math.min(100, Math.max(0, Math.round(item.pct)));
+      let compLine = '';
+      if (item.remaining <= 0.1) {
+        compLine = `<span class="wm-comp ok">✅ Meta semanal concluída${item.excess >= 1 ? ` (+${formatNumber(item.excess, 0)} g)` : ''}</span>`;
+      } else if (wm.remainingDaysAfterAnchor > 0) {
+        const deltaSign = item.deltaPerDay > 0 ? '+' : '';
+        const deltaBadge = Math.abs(item.deltaPerDay) >= 1
+          ? ` (${deltaSign}${formatNumber(item.deltaPerDay, 0)} g/dia vs meta)`
+          : ' (na meta diária)';
+        compLine = `<span class="wm-comp">📅 Compensação: <strong>~${formatNumber(item.perRemainingDay, 0)} g/dia</strong> nos ${wm.remainingDaysAfterAnchor}d restantes<small class="muted">${deltaBadge}</small></span>`;
+      } else {
+        compLine = `<span class="wm-comp">📅 Restam <strong>${formatNumber(item.remaining, 0)} g</strong> hoje para fechar a semana</span>`;
+      }
+
+      return `
+        <div class="wm-macro-card">
+          <div class="wm-macro-head">
+            <span class="wm-dot" style="background:${item.color};"></span>
+            <strong>${item.label}</strong>
+            <span class="wm-pct" style="color:${item.color};">${formatNumber(item.pct, 0)}%</span>
+          </div>
+          <div class="progress-track progress-sm mt-4">
+            <div class="progress-fill" style="width:${barPct}%;background:${item.color};"></div>
+          </div>
+          <div class="wm-macro-nums mt-4">
+            <span><strong>${formatNumber(item.consumed, 0)} g</strong> / ${formatNumber(item.weeklyGoal, 0)} g</span>
+            <span class="muted">${item.remaining > 0.1 ? `Falta: <strong>${formatNumber(item.remaining, 0)} g</strong>` : 'Concluído'}</span>
+          </div>
+          <div class="wm-macro-comp mt-4">${compLine}</div>
+        </div>
+      `;
+    }).join('');
+
+    // Gráfico horizontal Chart.js (% da Meta Semanal + barra de referência 100%)
+    if (typeof Chart === 'undefined') return;
+    if (UI.charts.weeklyMacros) {
+      UI.charts.weeklyMacros.destroy();
+      UI.charts.weeklyMacros = null;
+    }
+
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const textColor = isLight ? '#334155' : '#cbd5e1';
+    const gridColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.14)';
+    const remBarColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.18)';
+
+    const consumedPcts = wm.items.map((it) => Math.min(130, Number(it.pct.toFixed(1))));
+    const remainingPcts = wm.items.map((it) => Math.max(0, Number((100 - it.pct).toFixed(1))));
+
+    UI.charts.weeklyMacros = new Chart(canvas.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: wm.items.map((it) => it.label),
+        datasets: [
+          {
+            label: 'Consumido na semana (%)',
+            data: consumedPcts,
+            backgroundColor: wm.items.map((it) => it.color),
+            borderRadius: 6,
+            barThickness: 20
+          },
+          {
+            label: 'Restante para 100% (%)',
+            data: remainingPcts,
+            backgroundColor: remBarColor,
+            borderRadius: 6,
+            barThickness: 20
+          }
+        ]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label(ctx) {
+                const it = wm.items[ctx.dataIndex];
+                if (!it) return '';
+                if (ctx.datasetIndex === 0) {
+                  return `Consumido: ${formatNumber(it.consumed, 0)} g de ${formatNumber(it.weeklyGoal, 0)} g (${formatNumber(it.pct, 1)}%)`;
+                }
+                const comp = wm.remainingDaysAfterAnchor > 0 && it.remaining > 0
+                  ? ` (~${formatNumber(it.perRemainingDay, 0)} g/dia nos ${wm.remainingDaysAfterAnchor}d restantes)`
+                  : '';
+                return `Falta na semana: ${formatNumber(it.remaining, 0)} g${comp}`;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            stacked: true,
+            min: 0,
+            max: Math.max(100, ...consumedPcts),
+            grid: { color: gridColor },
+            ticks: {
+              color: textColor,
+              callback: (v) => `${v}%`
+            }
+          },
+          y: {
+            stacked: true,
+            grid: { display: false },
+            ticks: { color: textColor, font: { weight: '600' } }
+          }
+        }
+      }
+    });
   }
 
   const DASH_ALERT_DISMISS_STORAGE_KEY = 'nutritrack_dismissed_dash_alerts_v1';
