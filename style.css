@@ -4391,6 +4391,44 @@ html, body {
   overflow-y: auto;
 }
 
+.aw-global-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(59, 130, 246, 0.12));
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+.aw-global-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.aw-live-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.28);
+  animation: pulseDot 1.4s infinite;
+  flex-shrink: 0;
+}
+.aw-global-clock {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  color: var(--accent);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
 @media (max-width: 720px) {
   .topbar-right {
     flex-wrap: wrap;

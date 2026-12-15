@@ -98,6 +98,7 @@
     activeWorkout: null, // { templateId, templateName, startedAtMs, exercises: [{ exerciseId, namePt, group, restSec, sets: [{ weightKg, reps, done }] }] }
     activeWorkoutClockId: null,
     restTimerSecLeft: 0,
+    restEndAtMs: null,
     restTimerId: null,
     exAnimFrame: 0,
     exDetailPaused: false,
@@ -4891,14 +4892,91 @@
   }
 
   // --- PLAYER DE TREINO ATIVO (CARGAS, REPS, SÉRIES E CRONÔMETRO DE DESCANSO) ---
+  const ACTIVE_WORKOUT_STORAGE_KEY = 'nutritrack_active_workout_v1';
+
+  function persistActiveWorkout() {
+    try {
+      if (!UI.activeWorkout) {
+        global.localStorage.removeItem(ACTIVE_WORKOUT_STORAGE_KEY);
+        return;
+      }
+      const payload = {
+        activeWorkout: UI.activeWorkout,
+        restEndAtMs: UI.restEndAtMs || null,
+        notes: $('activeWorkoutNotes')?.value ?? UI.activeWorkout.notes ?? ''
+      };
+      UI.activeWorkout.notes = payload.notes;
+      global.localStorage.setItem(ACTIVE_WORKOUT_STORAGE_KEY, JSON.stringify(payload));
+    } catch (e) {
+      console.warn('Falha ao persistir treino ativo:', e);
+    }
+  }
+
+  function clearPersistedActiveWorkout() {
+    try {
+      global.localStorage.removeItem(ACTIVE_WORKOUT_STORAGE_KEY);
+    } catch (e) {}
+  }
+
+  function updateActiveWorkoutGlobalBanner() {
+    const bar = $('activeWorkoutGlobalBar');
+    if (!bar) return;
+    if (!UI.activeWorkout) {
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.classList.remove('hidden');
+    if ($('awGlobalTitle')) {
+      $('awGlobalTitle').textContent = `Treino ativo: ${UI.activeWorkout.templateName}`;
+    }
+    if ($('awGlobalClock')) {
+      const sec = Math.max(0, Math.floor((Date.now() - UI.activeWorkout.startedAtMs) / 1000));
+      $('awGlobalClock').textContent = Exercises.formatDurationSec(sec);
+    }
+  }
+
+  function restorePersistedActiveWorkout() {
+    try {
+      const raw = global.localStorage.getItem(ACTIVE_WORKOUT_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.activeWorkout || !parsed.activeWorkout.startedAtMs) return;
+
+      UI.activeWorkout = parsed.activeWorkout;
+      if ($('activeWorkoutNotes') && typeof parsed.notes === 'string') {
+        $('activeWorkoutNotes').value = parsed.notes;
+      }
+      if (UI.activeWorkoutClockId) clearInterval(UI.activeWorkoutClockId);
+      UI.activeWorkoutClockId = setInterval(updateActiveWorkoutClock, 1000);
+      updateActiveWorkoutClock();
+      updateActiveWorkoutGlobalBanner();
+
+      // Restaura timer de descanso se ainda houver tempo restante
+      if (parsed.restEndAtMs && Number(parsed.restEndAtMs) > Date.now()) {
+        const secsLeft = Math.ceil((Number(parsed.restEndAtMs) - Date.now()) / 1000);
+        if (secsLeft > 0) startRestTimer(secsLeft, Number(parsed.restEndAtMs));
+      }
+    } catch (e) {
+      console.warn('Não foi possível restaurar treino ativo:', e);
+    }
+  }
+
   function startWorkoutFromTemplate(tplId) {
     const tpl = Store.getWorkoutTemplates().find((t) => t.id === tplId);
     if (!tpl) return;
+
+    if (UI.activeWorkout) {
+      if (!confirm(`Você já tem "${UI.activeWorkout.templateName}" em andamento. Deseja substituí-lo por "${tpl.name}"?`)) {
+        $('activeWorkoutRunnerCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
 
     UI.activeWorkout = {
       templateId: tpl.id,
       templateName: tpl.name,
       startedAtMs: Date.now(),
+      notes: '',
       exercises: tpl.exercises.map((ex) => {
         const hist = Store.getExerciseLoadHistory(ex.exerciseId);
         const lastSets = hist.lastEntry?.sets || [];
@@ -4923,28 +5001,35 @@
       })
     };
 
+    if ($('activeWorkoutNotes')) $('activeWorkoutNotes').value = '';
     if (UI.activeWorkoutClockId) clearInterval(UI.activeWorkoutClockId);
     UI.activeWorkoutClockId = setInterval(updateActiveWorkoutClock, 1000);
+    persistActiveWorkout();
+    updateActiveWorkoutGlobalBanner();
     renderActiveWorkoutRunner();
     $('activeWorkoutRunnerCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    showToast(`🏋️ ${tpl.name} iniciado! Bons treinos!`);
+    showToast(`🏋️ ${tpl.name} iniciado! O tempo continua rodando mesmo se atualizar a tela.`);
   }
 
   function updateActiveWorkoutClock() {
-    if (!UI.activeWorkout || !$('activeWorkoutClock')) return;
-    const sec = Math.floor((Date.now() - UI.activeWorkout.startedAtMs) / 1000);
-    $('activeWorkoutClock').textContent = Exercises.formatDurationSec(sec);
+    if (!UI.activeWorkout) return;
+    const sec = Math.max(0, Math.floor((Date.now() - UI.activeWorkout.startedAtMs) / 1000));
+    const formatted = Exercises.formatDurationSec(sec);
+    if ($('activeWorkoutClock')) $('activeWorkoutClock').textContent = formatted;
+    if ($('awGlobalClock')) $('awGlobalClock').textContent = formatted;
   }
 
-  function startRestTimer(seconds) {
-    const secs = Math.max(5, Math.round(Number(seconds) || 90));
-    UI.restTimerSecLeft = secs;
+  function startRestTimer(seconds, explicitEndMs = null) {
+    const secs = Math.max(1, Math.round(Number(seconds) || 90));
+    UI.restEndAtMs = explicitEndMs || (Date.now() + secs * 1000);
+    UI.restTimerSecLeft = Math.max(0, Math.ceil((UI.restEndAtMs - Date.now()) / 1000));
     $('restTimerBar')?.classList.remove('hidden');
     if ($('restTimerDisplay')) $('restTimerDisplay').textContent = Exercises.formatDurationSec(UI.restTimerSecLeft);
+    persistActiveWorkout();
 
     if (UI.restTimerId) clearInterval(UI.restTimerId);
     UI.restTimerId = setInterval(() => {
-      UI.restTimerSecLeft--;
+      UI.restTimerSecLeft = UI.restEndAtMs ? Math.max(0, Math.ceil((UI.restEndAtMs - Date.now()) / 1000)) : 0;
       if (UI.restTimerSecLeft <= 0) {
         stopRestTimer();
         playMedicationChime();
@@ -4952,7 +5037,7 @@
       } else if ($('restTimerDisplay')) {
         $('restTimerDisplay').textContent = Exercises.formatDurationSec(UI.restTimerSecLeft);
       }
-    }, 1000);
+    }, 500);
   }
 
   function stopRestTimer() {
@@ -4961,11 +5046,14 @@
       UI.restTimerId = null;
     }
     UI.restTimerSecLeft = 0;
+    UI.restEndAtMs = null;
     $('restTimerBar')?.classList.add('hidden');
+    persistActiveWorkout();
   }
 
   function renderActiveWorkoutRunner() {
     const card = $('activeWorkoutRunnerCard');
+    updateActiveWorkoutGlobalBanner();
     if (!card) return;
     if (!UI.activeWorkout) {
       card.classList.add('hidden');
@@ -4974,6 +5062,9 @@
 
     card.classList.remove('hidden');
     $('activeWorkoutTitle').textContent = `🏋️ ${UI.activeWorkout.templateName}`;
+    if ($('activeWorkoutNotes') && typeof UI.activeWorkout.notes === 'string' && !$('activeWorkoutNotes').value) {
+      $('activeWorkoutNotes').value = UI.activeWorkout.notes;
+    }
     updateActiveWorkoutClock();
 
     let totalSets = 0;
@@ -6743,7 +6834,17 @@
       }
     });
 
+    // Banner global de treino em andamento
+    $('awGlobalResumeBtn')?.addEventListener('click', () => {
+      navigateTo('exercises');
+      switchExerciseTab('templates');
+      setTimeout(() => $('activeWorkoutRunnerCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120);
+    });
+
     // Player de Treino Ativo
+    $('activeWorkoutNotes')?.addEventListener('input', () => {
+      if (UI.activeWorkout) persistActiveWorkout();
+    });
     $('activeWorkoutExercisesList')?.addEventListener('input', (e) => {
       const inp = e.target.closest('[data-aw-input]');
       if (!inp || !UI.activeWorkout) return;
@@ -6751,7 +6852,10 @@
       const sIdx = Number(inp.dataset.awS);
       const field = inp.dataset.awInput;
       const target = UI.activeWorkout.exercises[eIdx]?.sets[sIdx];
-      if (target) target[field] = inp.value;
+      if (target) {
+        target[field] = inp.value;
+        persistActiveWorkout();
+      }
     });
     $('activeWorkoutExercisesList')?.addEventListener('click', (e) => {
       const addSetBtn = e.target.closest('[data-aw-add-set]');
@@ -6761,6 +6865,7 @@
         if (ex) {
           const last = ex.sets[ex.sets.length - 1] || { weightKg: '', reps: 10 };
           ex.sets.push({ weightKg: last.weightKg, reps: last.reps, done: false });
+          persistActiveWorkout();
           renderActiveWorkoutRunner();
         }
         return;
@@ -6772,6 +6877,7 @@
         const st = ex?.sets[sIdx];
         if (st) {
           st.done = !st.done;
+          persistActiveWorkout();
           renderActiveWorkoutRunner();
           if (st.done) {
             startRestTimer(ex.restSec || 90);
@@ -6781,11 +6887,23 @@
     });
 
     $('restMinus15Btn')?.addEventListener('click', () => {
-      UI.restTimerSecLeft = Math.max(5, UI.restTimerSecLeft - 15);
+      if (UI.restEndAtMs) {
+        UI.restEndAtMs = Math.max(Date.now() + 5000, UI.restEndAtMs - 15000);
+        UI.restTimerSecLeft = Math.max(5, Math.ceil((UI.restEndAtMs - Date.now()) / 1000));
+        persistActiveWorkout();
+      } else {
+        UI.restTimerSecLeft = Math.max(5, UI.restTimerSecLeft - 15);
+      }
       if ($('restTimerDisplay')) $('restTimerDisplay').textContent = Exercises.formatDurationSec(UI.restTimerSecLeft);
     });
     $('restPlus15Btn')?.addEventListener('click', () => {
-      UI.restTimerSecLeft += 15;
+      if (UI.restEndAtMs) {
+        UI.restEndAtMs += 15000;
+        UI.restTimerSecLeft = Math.ceil((UI.restEndAtMs - Date.now()) / 1000);
+        persistActiveWorkout();
+      } else {
+        UI.restTimerSecLeft += 15;
+      }
       if ($('restTimerDisplay')) $('restTimerDisplay').textContent = Exercises.formatDurationSec(UI.restTimerSecLeft);
     });
     $('restSkipBtn')?.addEventListener('click', stopRestTimer);
@@ -6812,8 +6930,10 @@
         });
         if (UI.activeWorkoutClockId) clearInterval(UI.activeWorkoutClockId);
         UI.activeWorkoutClockId = null;
-        stopRestTimer();
         UI.activeWorkout = null;
+        stopRestTimer();
+        clearPersistedActiveWorkout();
+        updateActiveWorkoutGlobalBanner();
         if ($('activeWorkoutNotes')) $('activeWorkoutNotes').value = '';
         renderWorkoutTemplatesTab();
         switchExerciseTab('history');
@@ -6827,8 +6947,10 @@
       if (!confirm('Deseja cancelar o treino em andamento sem salvar?')) return;
       if (UI.activeWorkoutClockId) clearInterval(UI.activeWorkoutClockId);
       UI.activeWorkoutClockId = null;
-      stopRestTimer();
       UI.activeWorkout = null;
+      stopRestTimer();
+      clearPersistedActiveWorkout();
+      updateActiveWorkoutGlobalBanner();
       renderActiveWorkoutRunner();
     });
 
@@ -7434,6 +7556,11 @@
       let swReloading = false;
       navigator.serviceWorker.addEventListener('controllerchange', async () => {
         if (swReloading) return;
+        // Não interrompe treino em andamento com reload automático
+        if (UI.activeWorkout) {
+          showToast('🔄 Nova versão pronta — será aplicada após finalizar seu treino.');
+          return;
+        }
         swReloading = true;
         try {
           if (Cloud && Cloud.pendingPush && Cloud.user && navigator.onLine) {
@@ -7498,6 +7625,7 @@
     initPWA();
     startMedicationReminderEngine();
     startExerciseAnimationLoop();
+    restorePersistedActiveWorkout();
     if (global.NutriAssistant) {
       global.NutriAssistant.init({
         Store,
