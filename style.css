@@ -607,6 +607,9 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   gap: 10px;
   margin-bottom: 18px;
 }
+.alerts-stack:empty {
+  margin-bottom: 0;
+}
 
 .alert-banner {
   padding: 13px 16px;
@@ -616,6 +619,37 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
   align-items: flex-start;
   gap: 11px;
   font-size: 13px;
+}
+.alert-banner-icon {
+  flex-shrink: 0;
+  line-height: 1.4;
+}
+.alert-banner-body {
+  flex: 1;
+  min-width: 0;
+}
+.alert-dismiss-btn {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-left: 4px;
+  margin-top: -2px;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.alert-dismiss-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border);
+  color: var(--text);
 }
 .alert-banner.warn {
   background: var(--amber-soft);

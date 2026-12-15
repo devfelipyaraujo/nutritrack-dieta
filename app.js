@@ -684,8 +684,50 @@
     }).join('');
   }
 
+  const DASH_ALERT_DISMISS_STORAGE_KEY = 'nutritrack_dismissed_dash_alerts_v1';
+  const DASH_ALERT_SNOOZE_MS = 60 * 60 * 1000; // 1 hora
+
+  function getDismissedDashboardAlerts() {
+    try {
+      const raw = localStorage.getItem(DASH_ALERT_DISMISS_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function dismissDashboardAlert(date, alertKey) {
+    const map = getDismissedDashboardAlerts();
+    const now = Date.now();
+    // Limpa entradas já expiradas
+    for (const k of Object.keys(map)) {
+      if (!map[k] || map[k] <= now) delete map[k];
+    }
+    map[`${date}:${alertKey}`] = now + DASH_ALERT_SNOOZE_MS;
+    try {
+      localStorage.setItem(DASH_ALERT_DISMISS_STORAGE_KEY, JSON.stringify(map));
+    } catch { /* ignore */ }
+  }
+
+  function isDashboardAlertDismissed(date, alertKey) {
+    const map = getDismissedDashboardAlerts();
+    const until = map[`${date}:${alertKey}`];
+    if (!until) return false;
+    if (until <= Date.now()) {
+      delete map[`${date}:${alertKey}`];
+      try {
+        localStorage.setItem(DASH_ALERT_DISMISS_STORAGE_KEY, JSON.stringify(map));
+      } catch { /* ignore */ }
+      return false;
+    }
+    return true;
+  }
+
   function renderDashboardAlerts(date, totals, waterL, profile) {
     const container = $('dashboardAlerts');
+    if (!container) return;
     const alerts = [];
     const isPastDay = date < getTodayISO();
 
@@ -695,18 +737,21 @@
 
       if (totals.calories < profile.bmr * 0.82 && (isPastDay || totals.mealCount >= 3)) {
         alerts.push({
+          key: 'cal_very_low',
           type: 'danger',
           icon: '⚠️',
           text: `<strong>Ingestão calórica muito baixa (${formatInt(totals.calories)} kcal):</strong> valor bem abaixo do seu metabolismo basal estimado (${formatInt(profile.bmr)} kcal) e da meta (${formatInt(profile.caloriesGoal)} kcal). Déficits excessivos podem comprometer massa muscular, recuperação nos treinos e aporte de micronutrientes.`
         });
       } else if (calRatio < 0.75 && (isPastDay || totals.mealCount >= 3)) {
         alerts.push({
+          key: 'cal_low',
           type: 'warn',
           icon: '⚡',
           text: `<strong>Calorias abaixo da meta (${Math.round(calRatio * 100)}%):</strong> faltam cerca de ${formatInt(profile.caloriesGoal - totals.calories)} kcal para atingir sua meta diária. Considere incluir alimentos nutritivos para manter energia e preservar massa magra.`
         });
       } else if (calRatio >= 0.85 && calRatio <= 1.08 && protRatio >= 0.90) {
         alerts.push({
+          key: 'cal_balanced',
           type: 'success',
           icon: '✅',
           text: `<strong>Excelente equilíbrio nutricional!</strong> Você está dentro da faixa planejada de calorias (${Math.round(calRatio * 100)}%) e com ótimo aporte proteico (${formatNumber(totals.protein, 1)} g).`
@@ -715,6 +760,7 @@
 
       if ((isPastDay || totals.mealCount >= 3) && protRatio < 0.75) {
         alerts.push({
+          key: 'protein_low',
           type: 'warn',
           icon: '🥩',
           text: `<strong>Proteína abaixo do alvo (${formatNumber(totals.protein, 1)} g / ${profile.proteinGoal} g):</strong> priorizar proteínas nas próximas refeições ajuda na saciedade e na preservação muscular.`
@@ -723,6 +769,7 @@
 
       if ((isPastDay || totals.mealCount >= 3) && totals.fiber < (profile.fiberGoal || 30) * 0.5) {
         alerts.push({
+          key: 'fiber_low',
           type: 'warn',
           icon: '🌿',
           text: `<strong>Fibras baixas neste dia (${formatNumber(totals.fiber, 1)} g):</strong> incluir feijão, aveia, frutas, legumes ou psyllium (sempre com bastante água) ajuda no funcionamento intestinal.`
@@ -730,12 +777,45 @@
       }
     }
 
-    container.innerHTML = alerts.map((a) => `
-      <div class="alert-banner ${a.type}">
-        <span>${a.icon}</span>
-        <div>${a.text}</div>
+    const visibleAlerts = alerts.filter((a) => !isDashboardAlertDismissed(date, a.key));
+
+    container.innerHTML = visibleAlerts.map((a) => `
+      <div class="alert-banner ${a.type}" data-alert-key="${a.key}">
+        <span class="alert-banner-icon">${a.icon}</span>
+        <div class="alert-banner-body">${a.text}</div>
+        <button type="button" class="alert-dismiss-btn" data-dismiss-alert="${a.key}" title="Ocultar por 1 hora" aria-label="Fechar aviso por 1 hora">&times;</button>
       </div>
     `).join('');
+
+    container.querySelectorAll('[data-dismiss-alert]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.dismissAlert;
+        dismissDashboardAlert(date, key);
+        renderDashboardAlerts(date, totals, waterL, profile);
+        if (typeof showToast === 'function') {
+          showToast('Aviso ocultado por 1 hora.');
+        }
+      });
+    });
+
+    // Reagenda reexibição automática caso o usuário permaneça no Dashboard após 1 hora
+    if (UI._dashAlertReappearTimer) {
+      clearTimeout(UI._dashAlertReappearTimer);
+      UI._dashAlertReappearTimer = null;
+    }
+    const hiddenAlerts = alerts.filter((a) => isDashboardAlertDismissed(date, a.key));
+    if (hiddenAlerts.length > 0) {
+      const map = getDismissedDashboardAlerts();
+      const soonest = Math.min(...hiddenAlerts.map((a) => map[`${date}:${a.key}`] || Infinity));
+      if (Number.isFinite(soonest)) {
+        const waitMs = Math.max(1000, soonest - Date.now() + 250);
+        UI._dashAlertReappearTimer = setTimeout(() => {
+          if (UI.activeView === 'dashboard') {
+            renderDashboard();
+          }
+        }, Math.min(waitMs, DASH_ALERT_SNOOZE_MS + 5000));
+      }
+    }
   }
 
   function renderMealsListContainer(container, meals, options = {}) {
