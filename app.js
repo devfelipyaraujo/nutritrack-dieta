@@ -4620,23 +4620,58 @@
     }, 950);
   }
 
-  // --- SUB-ABA 1: CARDIO (STRAVA OCR + GASTO CALÓRICO) ---
+  // --- SUB-ABA 1: CARDIO (STRAVA OCR + ESTEIRA ACSM + GASTO CALÓRICO) ---
+  function toggleCardioModalityFields() {
+    const mod = $('cardioModality')?.value || 'corrida_ar_livre';
+    const isTreadmill = mod === 'esteira';
+    $('cardioTreadmillFields')?.classList.toggle('hidden', !isTreadmill);
+    const elevGroup = $('cardioElevM')?.closest('.form-group');
+    if (elevGroup) elevGroup.classList.toggle('hidden', isTreadmill);
+    updateCardioKcalLiveHint();
+  }
+
   function updateCardioKcalLiveHint() {
+    const modality = $('cardioModality')?.value || 'corrida_ar_livre';
+    const isTreadmill = modality === 'esteira';
+    const treadmillActivity = $('cardioTreadmillType')?.value || 'caminhada';
+    const speedKmh = Number($('cardioSpeedKmh')?.value) || 0;
+    const inclinePct = Math.min(30, Math.max(0, Number($('cardioInclinePct')?.value) || 0));
     const dist = Number($('cardioDistKm')?.value) || 0;
     const pace = $('cardioPace')?.value.trim() || '';
     const durSec = Exercises ? Exercises.parseDurationToSeconds($('cardioDuration')?.value) : 0;
     const elev = Number($('cardioElevM')?.value) || 0;
-    const est = Store.estimateCardioKcal({ distanceKm: dist, durationSec: durSec, pace, elevationGainM: elev });
+
+    const detail = Store.estimateCardioKcalDetail({
+      modality,
+      treadmillActivity,
+      speedKmh,
+      inclinePct,
+      distanceKm: dist,
+      durationSec: durSec,
+      pace,
+      elevationGainM: elev
+    });
+    const est = detail.calories;
     const hint = $('cardioKcalHint');
     if (hint) {
       if (est > 0) {
-        hint.innerHTML = `🔥 <strong>Gasto calórico estimado:</strong> ~<strong>${formatInt(est)} kcal</strong> (peso ${formatNumber(Store.state.profile.weight || 75, 1)} kg${dist ? ` • ${formatNumber(dist, 2)} km` : ''}${pace ? ` • ritmo ${escapeHtml(pace)}/km` : ''}${elev ? ` • +${elev} m elevação` : ''}).`;
+        if (isTreadmill) {
+          const durMin = durSec > 0 ? Math.round(durSec / 60) : (dist > 0 && detail.speedKmh > 0 ? Math.round((dist / detail.speedKmh) * 60) : 0);
+          const warnHtml = detail.lowReliability && detail.reliabilityWarning
+            ? `<div class="small" style="color:#f59e0b;margin-top:4px;">⚠️ ${escapeHtml(detail.reliabilityWarning)}</div>`
+            : '';
+          hint.innerHTML = `🔥 <strong>Calorias estimadas (Esteira · ACSM ${treadmillActivity === 'corrida' ? 'Corrida' : 'Caminhada'}):</strong> ~<strong>${formatInt(est)} kcal</strong>.<div class="small muted" style="margin-top:2px;">Estimativa calculada considerando peso corporal (${formatNumber(detail.weightKg, 1)} kg), velocidade (${formatNumber(detail.speedKmh, 1)} km/h), duração (${durMin} min) e inclinação da esteira (${formatNumber(detail.inclinePct, 1)}%).</div>${warnHtml}`;
+        } else {
+          hint.innerHTML = `🔥 <strong>Gasto calórico estimado:</strong> ~<strong>${formatInt(est)} kcal</strong> (peso ${formatNumber(detail.weightKg, 1)} kg${dist ? ` • ${formatNumber(dist, 2)} km` : ''}${pace ? ` • ritmo ${escapeHtml(pace)}/km` : ''}${elev ? ` • +${elev} m elevação` : ''}).`;
+        }
       } else {
-        hint.textContent = '🔥 Informe distância e ritmo (ou suba o print do Strava) para calcular o gasto calórico real com base no seu peso corporal.';
+        hint.textContent = isTreadmill
+          ? '🔥 Informe velocidade (km/h) ou distância, tempo decorrido e inclinação (%) da esteira para estimar as calorias pela equação ACSM.'
+          : '🔥 Informe distância e ritmo (ou suba o print do Strava) para calcular o gasto calórico estimado com base no seu peso corporal.';
       }
     }
-    if ($('cardioKcal') && document.activeElement !== $('cardioKcal') && est > 0) {
-      $('cardioKcal').value = est;
+    if ($('cardioKcal') && document.activeElement !== $('cardioKcal')) {
+      $('cardioKcal').value = est > 0 ? est : '';
     }
   }
 
@@ -4644,6 +4679,10 @@
     UI.editingCardioId = null;
     if ($('cardioEditId')) $('cardioEditId').value = '';
     if ($('cardioSource')) $('cardioSource').value = 'manual';
+    if ($('cardioModality')) $('cardioModality').value = 'corrida_ar_livre';
+    if ($('cardioTreadmillType')) $('cardioTreadmillType').value = 'caminhada';
+    if ($('cardioSpeedKmh')) $('cardioSpeedKmh').value = '';
+    if ($('cardioInclinePct')) $('cardioInclinePct').value = '0';
     if ($('cardioTitle')) $('cardioTitle').value = '';
     if ($('cardioDate')) $('cardioDate').value = UI.activeDate || getTodayISO();
     if ($('cardioTime')) $('cardioTime').value = getCurrentTimeHHMM();
@@ -4656,7 +4695,7 @@
     if ($('saveCardioBtn')) $('saveCardioBtn').textContent = '💾 Salvar Corrida / Cardio';
     $('cancelCardioEditBtn')?.classList.add('hidden');
     $('cardioOcrPreviewRow')?.classList.add('hidden');
-    updateCardioKcalLiveHint();
+    toggleCardioModalityFields();
   }
 
   function openEditCardio(id) {
@@ -4665,6 +4704,10 @@
     UI.editingCardioId = item.id;
     $('cardioEditId').value = item.id;
     $('cardioSource').value = item.source || 'manual';
+    if ($('cardioModality')) $('cardioModality').value = item.modality || 'corrida_ar_livre';
+    if ($('cardioTreadmillType')) $('cardioTreadmillType').value = item.treadmillActivity || 'caminhada';
+    if ($('cardioSpeedKmh')) $('cardioSpeedKmh').value = item.speedKmh || '';
+    if ($('cardioInclinePct')) $('cardioInclinePct').value = (item.incline_percentage !== null && item.incline_percentage !== undefined) ? item.incline_percentage : 0;
     $('cardioTitle').value = item.title || '';
     $('cardioDate').value = item.date || getTodayISO();
     $('cardioTime').value = item.time || '07:00';
@@ -4676,7 +4719,8 @@
     $('cardioFormTitle').textContent = '✏️ Editar Corrida / Cardio';
     $('saveCardioBtn').textContent = '💾 Atualizar Corrida';
     $('cancelCardioEditBtn').classList.remove('hidden');
-    updateCardioKcalLiveHint();
+    toggleCardioModalityFields();
+    if (item.caloriesKcal && $('cardioKcal')) $('cardioKcal').value = item.caloriesKcal;
     $('cardioSessionForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
@@ -4767,7 +4811,7 @@
           <td data-label="Atividade">
             <div class="mobile-cell-val">
               <strong>${escapeHtml(c.title || 'Corrida')}</strong>
-              <div class="small muted">${formatDateBR(c.date)} às ${escapeHtml(c.time || '—')}${c.source === 'strava_ocr' ? ' • 📸 Print' : ''}</div>
+              <div class="small muted">${formatDateBR(c.date)} às ${escapeHtml(c.time || '—')}${c.modality === 'esteira' ? ` • Esteira (${formatNumber(c.incline_percentage ?? 0, 1)}% incl.)` : ''}${c.source === 'strava_ocr' ? ' • 📸 Print' : ''}</div>
             </div>
           </td>
           <td data-label="Distância"><strong>${formatNumber(c.distanceKm, 2)} km</strong>${c.elevationGainM ? `<div class="small muted">+${c.elevationGainM} m</div>` : ''}</td>
@@ -6689,7 +6733,9 @@
       });
     }
 
-    ['cardioDistKm', 'cardioPace', 'cardioDuration', 'cardioElevM'].forEach((id) => {
+    $('cardioModality')?.addEventListener('change', toggleCardioModalityFields);
+    $('cardioTreadmillType')?.addEventListener('change', updateCardioKcalLiveHint);
+    ['cardioDistKm', 'cardioPace', 'cardioDuration', 'cardioElevM', 'cardioSpeedKmh', 'cardioInclinePct'].forEach((id) => {
       $(id)?.addEventListener('input', updateCardioKcalLiveHint);
     });
 
@@ -6699,16 +6745,22 @@
         const editId = $('cardioEditId').value || null;
         const durText = $('cardioDuration').value.trim();
         const durSec = Exercises.parseDurationToSeconds(durText);
+        const modality = $('cardioModality')?.value || 'corrida_ar_livre';
+        const isTreadmill = modality === 'esteira';
         Store.saveCardioSession({
           id: editId,
-          title: $('cardioTitle').value.trim() || 'Corrida / Cardio',
+          modality,
+          treadmillActivity: isTreadmill ? ($('cardioTreadmillType')?.value || 'caminhada') : null,
+          speedKmh: isTreadmill ? $('cardioSpeedKmh')?.value : null,
+          incline_percentage: isTreadmill ? $('cardioInclinePct')?.value : null,
+          title: $('cardioTitle').value.trim() || (isTreadmill ? `Esteira (${$('cardioTreadmillType')?.value === 'corrida' ? 'Corrida' : 'Caminhada'})` : 'Corrida / Cardio'),
           date: $('cardioDate').value,
           time: $('cardioTime').value,
           distanceKm: $('cardioDistKm').value,
           pace: $('cardioPace').value,
           durationSec: durSec,
           durationText: durText || (durSec ? Exercises.formatDurationSec(durSec) : ''),
-          elevationGainM: $('cardioElevM').value,
+          elevationGainM: isTreadmill ? 0 : $('cardioElevM').value,
           caloriesKcal: $('cardioKcal').value,
           source: $('cardioSource').value || 'manual'
         });

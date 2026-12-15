@@ -230,6 +230,58 @@
      * Gasto adicional detalhado de corrida/cardio (líquido acima do repouso)
      * Usa distância (km), peso (kg) e fator de intensidade ajustado pelo pace (min/km).
      */
+    estimateTreadmillAcsmKcal({ weightKg, speedKmh, inclinePct = 0, durationMin, activityType = 'caminhada' }) {
+      const w = Math.max(20, Number(weightKg) || 75);
+      const spd = Math.max(0, Number(speedKmh) || 0);
+      const dur = Math.max(0, Number(durationMin) || 0);
+      const incPct = Math.min(30, Math.max(0, Number(inclinePct) || 0));
+      if (spd <= 0 || dur <= 0) {
+        return {
+          calories: 0,
+          vo2: 0,
+          kcalPerMin: 0,
+          speedKmh: spd,
+          inclinePct: incPct,
+          weightKg: Number(w.toFixed(1)),
+          method: activityType === 'corrida' ? 'acsm_treadmill_run' : 'acsm_treadmill_walk',
+          lowReliability: false,
+          reliabilityWarning: null
+        };
+      }
+
+      const vMetersPerMin = (spd * 1000) / 60;
+      const inclineDec = incPct / 100;
+      const isRun = activityType === 'corrida';
+      const vo2 = isRun
+        ? (0.2 * vMetersPerMin) + (0.9 * vMetersPerMin * inclineDec) + 3.5
+        : (0.1 * vMetersPerMin) + (1.8 * vMetersPerMin * inclineDec) + 3.5;
+
+      const kcalPerMin = ((vo2 * w) / 1000) * 5;
+      const calories = Math.round(kcalPerMin * dur);
+
+      let lowReliability = false;
+      let reliabilityWarning = null;
+      if (!isRun && (spd < 3.0 || spd > 6.5)) {
+        lowReliability = true;
+        reliabilityWarning = 'Velocidade fora da faixa ideal da equação ACSM para caminhada (3,0–6,5 km/h) — estimativa de menor confiabilidade.';
+      } else if (isRun && spd < 8.0) {
+        lowReliability = true;
+        reliabilityWarning = 'Velocidade abaixo da faixa ideal da equação ACSM para corrida (≥ 8,0 km/h) — estimativa de menor confiabilidade.';
+      }
+
+      return {
+        calories,
+        vo2: Number(vo2.toFixed(2)),
+        kcalPerMin: Number(kcalPerMin.toFixed(2)),
+        speedKmh: Number(spd.toFixed(2)),
+        inclinePct: Number(incPct.toFixed(1)),
+        weightKg: Number(w.toFixed(1)),
+        method: isRun ? 'acsm_treadmill_run' : 'acsm_treadmill_walk',
+        lowReliability,
+        reliabilityWarning
+      };
+    },
+
     estimateCardioSessionKcal(profile) {
       const w = Number(profile.weight) || 70;
       const km = Math.max(0, Number(profile.cardioDistanceKm) || 0);
@@ -2341,31 +2393,101 @@
       );
     },
 
-    estimateCardioKcal({ distanceKm, durationSec, pace, elevationGainM }) {
-      const w = Number(this.state?.profile?.weight) || 75;
+    getLatestCalculationWeight() {
+      const sorted = this.getWeightsSorted();
+      if (sorted.length > 0 && Number(sorted[sorted.length - 1].weight) > 20) {
+        return Number(sorted[sorted.length - 1].weight);
+      }
+      return Number(this.state?.profile?.weight) || 75;
+    },
+
+    estimateCardioKcalDetail({ modality = 'corrida_ar_livre', treadmillActivity = 'caminhada', speedKmh = 0, inclinePct = 0, distanceKm = 0, durationSec = 0, pace = '', elevationGainM = 0, weightKg = null }) {
+      const w = (weightKg !== null && weightKg !== undefined && Number(weightKg) > 20)
+        ? Number(weightKg)
+        : this.getLatestCalculationWeight();
       const dist = Math.max(0, Number(distanceKm) || 0);
       const elev = Math.max(0, Number(elevationGainM) || 0);
+      let durMin = Math.max(0, Number(durationSec) || 0) / 60;
+
+      if (modality === 'esteira') {
+        let spd = Math.max(0, Number(speedKmh) || 0);
+        if (spd <= 0 && dist > 0 && durMin > 0) {
+          spd = dist / (durMin / 60);
+        } else if (spd <= 0 && pace) {
+          const paceMin = parsePaceToMinutes(pace);
+          if (paceMin > 0) spd = 60 / paceMin;
+        }
+        if (durMin <= 0 && dist > 0 && spd > 0) {
+          durMin = (dist / spd) * 60;
+        }
+        return Calc.estimateTreadmillAcsmKcal({
+          weightKg: w,
+          speedKmh: spd,
+          inclinePct,
+          durationMin: durMin,
+          activityType: treadmillActivity === 'corrida' ? 'corrida' : 'caminhada'
+        });
+      }
+
+      // Demais modalidades: mantém o cálculo padrão existente intacto
+      let calories = 0;
       if (dist > 0) {
         const base = Calc.estimateCardioSessionKcal({ weight: w, cardioDistanceKm: dist, cardioPace: pace });
-        // Aclive adiciona ~1.4 kcal por 10m de ganho para 70kg
         const climbBonus = Math.round((elev / 10) * 1.4 * (w / 70));
-        return Math.max(10, base + climbBonus);
+        calories = Math.max(10, base + climbBonus);
+      } else if (durMin > 0) {
+        calories = Math.round(6.5 * w * (durMin / 60));
       }
-      const mins = Math.max(0, Number(durationSec) || 0) / 60;
-      if (mins > 0) {
-        return Math.round(6.5 * w * (mins / 60));
-      }
-      return 0;
+      return {
+        calories,
+        weightKg: Number(w.toFixed(1)),
+        method: 'standard_cardio',
+        lowReliability: false,
+        reliabilityWarning: null
+      };
+    },
+
+    estimateCardioKcal(params) {
+      return this.estimateCardioKcalDetail(params || {}).calories;
     },
 
     saveCardioSession(entry) {
       if (!Array.isArray(this.state.cardioSessions)) this.state.cardioSessions = [];
       const date = entry.date || getTodayISO();
       const time = (entry.time || '').trim() || '07:00';
-      const distanceKm = Number(entry.distanceKm) || 0;
-      const durationSec = Math.max(0, Math.round(Number(entry.durationSec) || 0));
+      const modality = entry.modality || 'corrida_ar_livre';
+      const isTreadmill = modality === 'esteira';
+      const treadmillActivity = isTreadmill ? (entry.treadmillActivity === 'corrida' ? 'corrida' : 'caminhada') : null;
+
+      let inclinePct = null;
+      if (isTreadmill) {
+        const rawInc = entry.incline_percentage ?? entry.inclinePct ?? 0;
+        const parsedInc = Number(String(rawInc).replace(',', '.'));
+        if (Number.isNaN(parsedInc) || parsedInc < 0 || parsedInc > 30) {
+          throw new Error('A inclinação da esteira deve estar entre 0% e 30%.');
+        }
+        inclinePct = Number(parsedInc.toFixed(1));
+      }
+
+      let distanceKm = Number(entry.distanceKm) || 0;
+      let durationSec = Math.max(0, Math.round(Number(entry.durationSec) || 0));
+      let speedKmh = Math.max(0, Number(String(entry.speedKmh || 0).replace(',', '.')) || 0);
+
+      if (isTreadmill) {
+        if (distanceKm <= 0 && speedKmh > 0 && durationSec > 0) {
+          distanceKm = speedKmh * (durationSec / 3600);
+        } else if (speedKmh <= 0 && distanceKm > 0 && durationSec > 0) {
+          speedKmh = distanceKm / (durationSec / 3600);
+        } else if (durationSec <= 0 && distanceKm > 0 && speedKmh > 0) {
+          durationSec = Math.round((distanceKm / speedKmh) * 3600);
+        }
+      }
+
       if (distanceKm <= 0 && durationSec <= 0) {
         throw new Error('Informe ao menos a distância (km) ou o tempo decorrido.');
+      }
+      if (isTreadmill && speedKmh <= 0 && !entry.pace) {
+        throw new Error('Para esteira, informe a velocidade (km/h) ou distância + tempo decorrido.');
       }
 
       let pace = (entry.pace || '').trim();
@@ -2374,19 +2496,46 @@
         const pm = Math.floor(secPerKm / 60);
         const ps = secPerKm % 60;
         pace = `${pm}:${String(ps).padStart(2, '0')}`;
+      } else if (!pace && speedKmh > 0) {
+        const secPerKm = Math.round(3600 / speedKmh);
+        pace = `${Math.floor(secPerKm / 60)}:${String(secPerKm % 60).padStart(2, '0')}`;
       }
+
       const elevationGainM = entry.elevationGainM !== '' && entry.elevationGainM !== null && entry.elevationGainM !== undefined
         ? Math.max(0, Number(entry.elevationGainM) || 0)
         : 0;
+
+      const calcWeight = (entry.calculation_weight !== undefined && entry.calculation_weight !== null && Number(entry.calculation_weight) > 20)
+        ? Number(entry.calculation_weight)
+        : this.getLatestCalculationWeight();
+
+      const estDetail = this.estimateCardioKcalDetail({
+        modality,
+        treadmillActivity: treadmillActivity || 'caminhada',
+        speedKmh,
+        inclinePct: inclinePct || 0,
+        distanceKm,
+        durationSec,
+        pace,
+        elevationGainM,
+        weightKg: calcWeight
+      });
+
       const caloriesKcal = Number(entry.caloriesKcal) > 0
         ? Math.round(Number(entry.caloriesKcal))
-        : this.estimateCardioKcal({ distanceKm, durationSec, pace, elevationGainM });
+        : estDetail.calories;
 
       const record = {
         id: entry.id || generateId('crd'),
         date,
         time,
-        title: String(entry.title || 'Corrida / Cardio').trim(),
+        title: String(entry.title || (isTreadmill ? `Esteira (${treadmillActivity === 'corrida' ? 'Corrida' : 'Caminhada'})` : 'Corrida / Cardio')).trim(),
+        modality,
+        treadmillActivity,
+        speedKmh: speedKmh > 0 ? Number(speedKmh.toFixed(2)) : null,
+        incline_percentage: inclinePct,
+        calculation_method: estDetail.method || 'standard_cardio',
+        calculation_weight: Number(calcWeight.toFixed(1)),
         distanceKm: Number(distanceKm.toFixed(2)),
         durationSec,
         durationText: entry.durationText || '',

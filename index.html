@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=43" />
+  <link rel="stylesheet" href="style.css?v=44" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
@@ -45,7 +45,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NutriTrack</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v43</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v44</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -2062,9 +2062,44 @@
                   <input type="hidden" id="cardioEditId" value="" />
                   <input type="hidden" id="cardioSource" value="manual" />
 
-                  <div class="form-group">
-                    <label for="cardioTitle">Título da atividade</label>
-                    <input type="text" id="cardioTitle" class="input" placeholder="Ex.: Corrida matinal, Cardio de idoso..." />
+                  <div class="form-grid-2">
+                    <div class="form-group">
+                      <label for="cardioModality">Modalidade *</label>
+                      <select id="cardioModality" class="input">
+                        <option value="corrida_ar_livre">Corrida ao ar livre</option>
+                        <option value="esteira">Esteira</option>
+                        <option value="caminhada_ar_livre">Caminhada ao ar livre</option>
+                        <option value="bicicleta">Bicicleta</option>
+                        <option value="eliptico">Elíptico</option>
+                        <option value="outro">Outro cardio</option>
+                      </select>
+                    </div>
+                    <div class="form-group">
+                      <label for="cardioTitle">Título da atividade</label>
+                      <input type="text" id="cardioTitle" class="input" placeholder="Ex.: Corrida matinal, Esteira inclinada..." />
+                    </div>
+                  </div>
+
+                  <!-- Campos exclusivos da modalidade ESTEIRA (equação ACSM) -->
+                  <div id="cardioTreadmillFields" class="hidden" style="padding:10px 12px;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border);margin-bottom:12px;">
+                    <div class="form-grid-3">
+                      <div class="form-group" style="margin-bottom:0;">
+                        <label for="cardioTreadmillType">Tipo na esteira *</label>
+                        <select id="cardioTreadmillType" class="input">
+                          <option value="caminhada">Caminhada</option>
+                          <option value="corrida">Corrida</option>
+                        </select>
+                      </div>
+                      <div class="form-group" style="margin-bottom:0;">
+                        <label for="cardioSpeedKmh">Velocidade (km/h)</label>
+                        <input type="number" id="cardioSpeedKmh" class="input" step="0.1" min="0" max="30" placeholder="Ex.: 5,0" />
+                      </div>
+                      <div class="form-group" style="margin-bottom:0;">
+                        <label for="cardioInclinePct">Inclinação (%)</label>
+                        <input type="number" id="cardioInclinePct" class="input" step="0.5" min="0" max="30" value="0" placeholder="0" />
+                      </div>
+                    </div>
+                    <small class="muted" style="display:block;margin-top:6px;">Informe a inclinação configurada na esteira (0% reta · 3% leve · 5% moderada · 10% elevada · 15% acentuada).</small>
                   </div>
 
                   <div class="form-grid-2">
@@ -2080,8 +2115,8 @@
 
                   <div class="form-grid-3">
                     <div class="form-group">
-                      <label for="cardioDistKm">Distância (km) *</label>
-                      <input type="number" id="cardioDistKm" class="input" step="0.01" min="0" placeholder="Ex.: 3,75" required />
+                      <label for="cardioDistKm">Distância (km)</label>
+                      <input type="number" id="cardioDistKm" class="input" step="0.01" min="0" placeholder="Ex.: 3,75" />
                     </div>
                     <div class="form-group">
                       <label for="cardioPace">Ritmo médio (/km)</label>
@@ -3316,16 +3351,16 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=43"></script>
-  <script src="exercises-db.js?v=43"></script>
-  <script src="data.js?v=43"></script>
-  <script src="api.js?v=43"></script>
-  <script src="parser.js?v=43"></script>
-  <script src="assessment.js?v=43"></script>
-  <script src="exercises.js?v=43"></script>
-  <script src="cloud.js?v=43"></script>
-  <script src="assistant.js?v=43"></script>
-  <script src="social.js?v=43"></script>
-  <script src="app.js?v=43"></script>
+  <script src="taco-db.js?v=44"></script>
+  <script src="exercises-db.js?v=44"></script>
+  <script src="data.js?v=44"></script>
+  <script src="api.js?v=44"></script>
+  <script src="parser.js?v=44"></script>
+  <script src="assessment.js?v=44"></script>
+  <script src="exercises.js?v=44"></script>
+  <script src="cloud.js?v=44"></script>
+  <script src="assistant.js?v=44"></script>
+  <script src="social.js?v=44"></script>
+  <script src="app.js?v=44"></script>
 </body>
 </html>
