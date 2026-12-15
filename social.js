@@ -28,6 +28,9 @@
   ];
 
   const CHALLENGE_TEMPLATES = [
+    { group: 'Academia 📍', type: 'gym_checkin_week', title: 'Semana completa 3x na academia', desc: 'Completar 3 treinos na semana com check-in verificado por GPS na academia.', target: 3, days: 7, unit: 'check-ins', geo: true },
+    { group: 'Academia 📍', type: 'gym_checkin_week', title: 'Semana completa 4x na academia', desc: 'Completar 4 treinos na semana com check-in verificado por GPS na academia.', target: 4, days: 7, unit: 'check-ins', geo: true },
+    { group: 'Academia 📍', type: 'gym_checkin_week', title: 'Semana completa 5x na academia', desc: 'Completar 5 treinos na semana com check-in verificado por GPS na academia.', target: 5, days: 7, unit: 'check-ins', geo: true },
     { group: 'Treinamento', type: 'workouts_count', title: '20 treinos em 30 dias', desc: 'Completar 20 treinos (musculação ou cardio) em 30 dias.', target: 20, days: 30, unit: 'treinos' },
     { group: 'Treinamento', type: 'cardio_count', title: '12 sessões de cardio em 30 dias', desc: 'Realizar 12 sessões de corrida ou cardio em 30 dias.', target: 12, days: 30, unit: 'cardios' },
     { group: 'Treinamento', type: 'weekly_workouts', title: 'Treinar 4x por semana', desc: 'Manter constância de pelo menos 4 treinos na semana.', target: 4, days: 7, unit: 'treinos' },
@@ -82,6 +85,8 @@
     requests: { received: [], sent: [] },
     blocked: [],
     challenges: [],
+    myGym: null,
+    showGymForm: false,
     notifications: { unread_count: 0, items: [] },
     searchQuery: '',
     searchResults: [],
@@ -294,6 +299,63 @@
     }
   }
 
+  async function refreshMyGym() {
+    if (!getUser()) return;
+    try {
+      State.myGym = await rpc('social_get_my_gym');
+    } catch {
+      State.myGym = null;
+    }
+  }
+
+  function requestCurrentGpsPosition() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error('Seu navegador ou aparelho não suporta geolocalização (GPS).'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({
+          latitude: Number(pos.coords.latitude.toFixed(6)),
+          longitude: Number(pos.coords.longitude.toFixed(6)),
+          accuracy: Math.round(pos.coords.accuracy || 0)
+        }),
+        (err) => {
+          if (err && err.code === 1) {
+            reject(new Error('Permissão de localização negada. Ative o GPS/localização para o site nas configurações do navegador.'));
+          } else if (err && err.code === 2) {
+            reject(new Error('Não foi possível obter o sinal de GPS agora. Verifique se a localização do aparelho está ligada.'));
+          } else if (err && err.code === 3) {
+            reject(new Error('Tempo esgotado ao buscar o GPS. Tente novamente perto de uma janela ou área aberta.'));
+          } else {
+            reject(new Error('Erro ao capturar sua localização atual.'));
+          }
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 }
+      );
+    });
+  }
+
+  function parseCoordsFromText(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return null;
+    // Aceita link do Google Maps (@-23.55,-46.63 ou q=-23.55,-46.63) ou par "lat, lng"
+    const m = str.match(/(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})/);
+    if (!m) return null;
+    const lat = Number(m[1]);
+    const lng = Number(m[2]);
+    if (Number.isNaN(lat) || Number.isNaN(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+    return { latitude: Number(lat.toFixed(6)), longitude: Number(lng.toFixed(6)) };
+  }
+
+  function getLocalISODate() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
   async function refreshNotifications() {
     if (!getUser()) return;
     try {
@@ -320,6 +382,7 @@
         refreshRequests(),
         refreshBlocked(),
         refreshChallenges(),
+        refreshMyGym(),
         refreshNotifications()
       ]);
       subscribeNotificationsRealtime();
@@ -1387,85 +1450,186 @@
   // --- SUB-ABA 6: DESAFIOS ENTRE AMIGOS ---
   function renderChallengesTab(root) {
     const list = State.challenges || [];
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getLocalISODate();
+    const gym = State.myGym;
+    const showGymEditor = !gym || State.showGymForm;
 
     root.innerHTML = `
       <div class="social-challenges-layout">
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <span class="eyebrow">MODELOS RÁPIDOS</span>
-              <h3>Criar desafio</h3>
-            </div>
-          </div>
-          <div class="social-template-chips">
-            ${CHALLENGE_TEMPLATES.map((t, idx) => `
-              <button type="button" class="social-tpl-chip" data-ch-tpl="${idx}">
-                <small class="muted">${esc(t.group)}</small>
-                <strong>${esc(t.title)}</strong>
-              </button>
-            `).join('')}
-          </div>
-
-          <form id="socialCreateChallengeForm" class="social-form" style="margin-top:14px;">
-            <div class="form-grid-2">
-              <div class="form-group">
-                <label for="chTitle">Nome do desafio *</label>
-                <input type="text" id="chTitle" class="input" required minlength="3" maxlength="100" value="${esc(CHALLENGE_TEMPLATES[0].title)}" />
+        <div>
+          <!-- Card Privado: Minha Academia para Check-in por GPS -->
+          <div class="card mb-16" id="socialMyGymCard">
+            <div class="card-head">
+              <div>
+                <span class="eyebrow">CHECK-IN VERIFICADO (PRIVADO)</span>
+                <h3>📍 Minha Academia</h3>
               </div>
-              <div class="form-group">
-                <label for="chType">Tipo mensurável *</label>
-                <select id="chType" class="input">
-                  <option value="workouts_count">Treinos concluídos</option>
-                  <option value="cardio_count">Sessões de cardio</option>
-                  <option value="weekly_workouts">Treinos na semana</option>
-                  <option value="protein_days">Dias batendo meta de proteína</option>
-                  <option value="food_streak">Dias consecutivos registrando dieta</option>
-                  <option value="calorie_days">Dias cumprindo meta calórica</option>
-                  <option value="activity_streak">Dias consecutivos ativos</option>
-                  <option value="weekly_goals">Dias batendo metas completas</option>
-                  <option value="routine_days">Dias com rotina ativa</option>
-                </select>
-              </div>
-            </div>
-            <div class="form-group">
-              <label for="chDesc">Descrição</label>
-              <input type="text" id="chDesc" class="input" maxlength="300" value="${esc(CHALLENGE_TEMPLATES[0].desc)}" />
-            </div>
-            <div class="form-grid-3">
-              <div class="form-group">
-                <label for="chTarget">Meta numérica *</label>
-                <input type="number" id="chTarget" class="input" min="1" max="365" required value="20" />
-              </div>
-              <div class="form-group">
-                <label for="chStart">Início *</label>
-                <input type="date" id="chStart" class="input" required value="${todayIso}" min="${todayIso}" />
-              </div>
-              <div class="form-group">
-                <label for="chDuration">Duração (dias) *</label>
-                <input type="number" id="chDuration" class="input" min="1" max="180" required value="30" />
-              </div>
+              ${gym ? `<button type="button" class="btn btn-ghost btn-xs" id="toggleMyGymFormBtn">${State.showGymForm ? 'Fechar' : '✏️ Alterar'}</button>` : ''}
             </div>
 
-            ${State.friends.length > 0 ? `
-              <div class="form-group">
-                <label>Convidar amigos (opcional)</label>
-                <div class="social-invite-checks">
-                  ${State.friends.map((f) => `
-                    <label class="checkbox-pill">
-                      <input type="checkbox" name="chInvite" value="${esc(f.id)}" />
-                      <span>${esc(f.display_name)}</span>
-                    </label>
-                  `).join('')}
+            ${gym && !State.showGymForm ? `
+              <div class="social-gym-summary">
+                <div>
+                  <strong>${esc(gym.gym_name)}</strong>
+                  <div class="muted small">Raio de validação: ${gym.radius_meters} m · Coordenadas privadas (só você vê).</div>
+                </div>
+                <span class="badge badge-taco">GPS configurado</span>
+              </div>
+            ` : `
+              <p class="muted small" style="margin-bottom:10px;">
+                Cadastre o local da sua academia para participar de desafios com check-in por GPS. Suas coordenadas ficam <strong>privadas</strong> — o servidor apenas confirma se você está dentro do raio.
+              </p>
+              <form id="socialMyGymForm" class="social-form">
+                <div class="form-grid-2">
+                  <div class="form-group">
+                    <label for="myGymName">Nome da academia *</label>
+                    <input type="text" id="myGymName" class="input" required minlength="2" maxlength="100" placeholder="Ex.: Smart Fit Centro" value="${esc(gym?.gym_name || '')}" />
+                  </div>
+                  <div class="form-group">
+                    <label for="myGymRadius">Raio de validação</label>
+                    <select id="myGymRadius" class="input">
+                      <option value="150" ${gym?.radius_meters === 150 ? 'selected' : ''}>150 metros</option>
+                      <option value="200" ${!gym || gym?.radius_meters === 200 ? 'selected' : ''}>200 metros (recomendado)</option>
+                      <option value="300" ${gym?.radius_meters === 300 ? 'selected' : ''}>300 metros</option>
+                      <option value="500" ${gym?.radius_meters === 500 ? 'selected' : ''}>500 metros</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="myGymCoords">Localização (GPS atual ou link/coordenadas do Google Maps) *</label>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <input type="text" id="myGymCoords" class="input" style="flex:1;min-width:200px;" placeholder="Ex.: -23.550520, -46.633308 ou cole link do Maps" value="${gym ? `${gym.latitude}, ${gym.longitude}` : ''}" required />
+                    <button type="button" class="btn btn-secondary btn-sm" id="captureMyGymGpsBtn">📍 Usar GPS atual</button>
+                  </div>
+                  <small class="muted">Dica: se estiver na academia agora, toque em "Usar GPS atual". Se estiver em casa, cole um link ou coordenadas do Google Maps.</small>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary btn-sm" id="saveMyGymBtn">💾 Salvar Minha Academia</button>
+                </div>
+              </form>
+            `}
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="eyebrow">MODELOS RÁPIDOS</span>
+                <h3>Criar desafio</h3>
+              </div>
+            </div>
+            <div class="social-template-chips">
+              ${CHALLENGE_TEMPLATES.map((t, idx) => `
+                <button type="button" class="social-tpl-chip" data-ch-tpl="${idx}">
+                  <small class="muted">${esc(t.group)}</small>
+                  <strong>${esc(t.title)}</strong>
+                </button>
+              `).join('')}
+            </div>
+
+            <form id="socialCreateChallengeForm" class="social-form" style="margin-top:14px;">
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label for="chTitle">Nome do desafio *</label>
+                  <input type="text" id="chTitle" class="input" required minlength="3" maxlength="100" value="${esc(CHALLENGE_TEMPLATES[0].title)}" />
+                </div>
+                <div class="form-group">
+                  <label for="chType">Tipo mensurável *</label>
+                  <select id="chType" class="input">
+                    <option value="gym_checkin_week">Check-ins na academia (GPS)</option>
+                    <option value="weekly_workouts">Treinos na semana</option>
+                    <option value="workouts_count">Treinos concluídos</option>
+                    <option value="cardio_count">Sessões de cardio</option>
+                    <option value="protein_days">Dias batendo meta de proteína</option>
+                    <option value="food_streak">Dias consecutivos registrando dieta</option>
+                    <option value="calorie_days">Dias cumprindo meta calórica</option>
+                    <option value="activity_streak">Dias consecutivos ativos</option>
+                    <option value="weekly_goals">Dias batendo metas completas</option>
+                    <option value="routine_days">Dias com rotina ativa</option>
+                  </select>
                 </div>
               </div>
-            ` : `<p class="muted small">Você pode criar um desafio individual agora ou adicionar amigos para convidá-los.</p>`}
+              <div class="form-group">
+                <label for="chDesc">Descrição</label>
+                <input type="text" id="chDesc" class="input" maxlength="300" value="${esc(CHALLENGE_TEMPLATES[0].desc)}" />
+              </div>
+              <div class="form-grid-3">
+                <div class="form-group">
+                  <label for="chTarget">Meta numérica *</label>
+                  <input type="number" id="chTarget" class="input" min="1" max="365" required value="${CHALLENGE_TEMPLATES[0].target}" />
+                </div>
+                <div class="form-group">
+                  <label for="chStart">Início *</label>
+                  <input type="date" id="chStart" class="input" required value="${todayIso}" min="${todayIso}" />
+                </div>
+                <div class="form-group">
+                  <label for="chDuration">Duração (dias) *</label>
+                  <input type="number" id="chDuration" class="input" min="1" max="180" required value="${CHALLENGE_TEMPLATES[0].days}" />
+                </div>
+              </div>
 
-            <p class="muted small">🛡️ O progresso é calculado automaticamente a partir dos registros reais do aplicativo (lançamentos retroativos não contam).</p>
-            <div class="form-actions">
-              <button type="submit" class="btn btn-primary" id="chCreateBtn">🏆 Criar desafio</button>
-            </div>
-          </form>
+              <!-- Opção de Check-in por Geolocalização -->
+              <div class="social-geo-box">
+                <label class="checkbox-pill" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input type="checkbox" id="chRequireGeo" checked />
+                  <span><strong>📍 Exigir check-in por geolocalização (Academia)</strong></span>
+                </label>
+                <div id="chGeoOptions" style="margin-top:10px;">
+                  <div class="form-grid-2">
+                    <div class="form-group" style="margin-bottom:0;">
+                      <label for="chGeoMode">Validação do local</label>
+                      <select id="chGeoMode" class="input">
+                        <option value="own_gym">Cada amigo na sua academia cadastrada</option>
+                        <option value="shared_gym">Mesma academia para todos</option>
+                      </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom:0;">
+                      <label for="chGeoRadius">Raio permitido</label>
+                      <select id="chGeoRadius" class="input">
+                        <option value="150">150 m</option>
+                        <option value="200" selected>200 m (recomendado)</option>
+                        <option value="300">300 m</option>
+                        <option value="500">500 m</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div id="chSharedGymFields" class="hidden" style="margin-top:10px;">
+                    <div class="form-grid-2">
+                      <div class="form-group" style="margin-bottom:0;">
+                        <label for="chSharedGymName">Nome da academia do desafio</label>
+                        <input type="text" id="chSharedGymName" class="input" maxlength="100" placeholder="Ex.: Academia Ironberg" value="${esc(gym?.gym_name || '')}" />
+                      </div>
+                      <div class="form-group" style="margin-bottom:0;">
+                        <label for="chSharedGymCoords">Coordenadas (lat, lng)</label>
+                        <div style="display:flex;gap:6px;">
+                          <input type="text" id="chSharedGymCoords" class="input" placeholder="-23.5505, -46.6333" value="${gym ? `${gym.latitude}, ${gym.longitude}` : ''}" />
+                          <button type="button" class="btn btn-secondary btn-xs" id="captureChGymGpsBtn" title="Capturar GPS atual">📍</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              ${State.friends.length > 0 ? `
+                <div class="form-group">
+                  <label>Convidar amigos (opcional)</label>
+                  <div class="social-invite-checks">
+                    ${State.friends.map((f) => `
+                      <label class="checkbox-pill">
+                        <input type="checkbox" name="chInvite" value="${esc(f.id)}" />
+                        <span>${esc(f.display_name)}</span>
+                      </label>
+                    `).join('')}
+                  </div>
+                </div>
+              ` : `<p class="muted small">Você pode criar um desafio individual agora ou adicionar amigos para convidá-los.</p>`}
+
+              <p class="muted small">🛡️ O progresso é validado automaticamente no servidor (check-ins por GPS são limitados a 1 por dia dentro do raio da academia).</p>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="chCreateBtn">🏆 Criar desafio</button>
+              </div>
+            </form>
+          </div>
         </div>
 
         <div class="card">
@@ -1485,6 +1649,85 @@
       </div>
     `;
 
+    // Handlers: Minha Academia
+    $('toggleMyGymFormBtn')?.addEventListener('click', () => {
+      State.showGymForm = !State.showGymForm;
+      render();
+    });
+
+    $('captureMyGymGpsBtn')?.addEventListener('click', async () => {
+      const btn = $('captureMyGymGpsBtn');
+      const prev = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '📡 Buscando GPS...';
+      try {
+        const pos = await requestCurrentGpsPosition();
+        $('myGymCoords').value = `${pos.latitude}, ${pos.longitude}`;
+        toast(`📍 Localização capturada (precisão ~${pos.accuracy} m)!`);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prev;
+      }
+    });
+
+    $('socialMyGymForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('saveMyGymBtn');
+      const coords = parseCoordsFromText($('myGymCoords')?.value);
+      if (!coords) {
+        toast('Informe coordenadas válidas ou clique em "Usar GPS atual".', 'error');
+        return;
+      }
+      btn.disabled = true;
+      try {
+        State.myGym = await rpc('social_save_my_gym', {
+          p_gym_name: $('myGymName').value.trim(),
+          p_latitude: coords.latitude,
+          p_longitude: coords.longitude,
+          p_radius_meters: Number($('myGymRadius').value) || 200
+        });
+        State.showGymForm = false;
+        toast('📍 Minha Academia salva com sucesso!');
+        render();
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+
+    // Toggle campos de GPS no formulário de criar desafio
+    const syncGeoUi = () => {
+      const req = Boolean($('chRequireGeo')?.checked);
+      $('chGeoOptions')?.classList.toggle('hidden', !req);
+      const isShared = $('chGeoMode')?.value === 'shared_gym';
+      $('chSharedGymFields')?.classList.toggle('hidden', !req || !isShared);
+    };
+    $('chRequireGeo')?.addEventListener('change', syncGeoUi);
+    $('chGeoMode')?.addEventListener('change', syncGeoUi);
+    $('chType')?.addEventListener('change', () => {
+      if ($('chType').value === 'gym_checkin_week' && $('chRequireGeo')) {
+        $('chRequireGeo').checked = true;
+      }
+      syncGeoUi();
+    });
+    syncGeoUi();
+
+    $('captureChGymGpsBtn')?.addEventListener('click', async () => {
+      const btn = $('captureChGymGpsBtn');
+      btn.disabled = true;
+      try {
+        const pos = await requestCurrentGpsPosition();
+        $('chSharedGymCoords').value = `${pos.latitude}, ${pos.longitude}`;
+        toast(`📍 GPS da academia capturado (~${pos.accuracy} m)!`);
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     root.querySelectorAll('[data-ch-tpl]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const tpl = CHALLENGE_TEMPLATES[Number(btn.dataset.chTpl)];
@@ -1494,12 +1737,28 @@
         $('chDesc').value = tpl.desc;
         $('chTarget').value = tpl.target;
         $('chDuration').value = tpl.days;
+        if ($('chRequireGeo')) {
+          $('chRequireGeo').checked = Boolean(tpl.geo);
+          syncGeoUi();
+        }
       });
     });
 
     $('socialCreateChallengeForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = $('chCreateBtn');
+      const requireGeo = Boolean($('chRequireGeo')?.checked) || $('chType').value === 'gym_checkin_week';
+      const geoMode = $('chGeoMode')?.value || 'own_gym';
+      const geoRadius = Number($('chGeoRadius')?.value) || 200;
+      let sharedCoords = null;
+      if (requireGeo && geoMode === 'shared_gym') {
+        sharedCoords = parseCoordsFromText($('chSharedGymCoords')?.value);
+        if (!sharedCoords) {
+          toast('Informe ou capture as coordenadas da academia compartilhada.', 'error');
+          return;
+        }
+      }
+
       btn.disabled = true;
       try {
         const startStr = $('chStart').value;
@@ -1516,15 +1775,48 @@
           p_target_value: Number($('chTarget').value),
           p_start_date: startStr,
           p_end_date: endStr,
-          p_invite_user_ids: invitees
+          p_invite_user_ids: invitees,
+          p_require_geo_checkin: requireGeo,
+          p_geo_mode: geoMode,
+          p_geo_gym_name: requireGeo && geoMode === 'shared_gym' ? ($('chSharedGymName')?.value.trim() || null) : null,
+          p_geo_latitude: sharedCoords ? sharedCoords.latitude : null,
+          p_geo_longitude: sharedCoords ? sharedCoords.longitude : null,
+          p_geo_radius_meters: geoRadius
         });
-        toast('Desafio criado com sucesso!');
+        toast(requireGeo ? '🏆 Desafio com check-in GPS criado!' : 'Desafio criado com sucesso!');
         await refreshChallenges();
         render();
       } catch (err) {
         toast(err.message, 'error');
         btn.disabled = false;
       }
+    });
+
+    // Handler: Fazer Check-in por GPS no desafio
+    root.querySelectorAll('[data-ch-geo-checkin]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const chId = btn.dataset.chGeoCheckin;
+        const prev = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '📡 Validando GPS...';
+        try {
+          const pos = await requestCurrentGpsPosition();
+          const res = await rpc('social_challenge_geo_checkin', {
+            p_challenge_id: chId,
+            p_latitude: pos.latitude,
+            p_longitude: pos.longitude,
+            p_accuracy_meters: pos.accuracy,
+            p_local_date: getLocalISODate()
+          });
+          toast(`📍 Check-in verificado em ${res.gym_name} (${res.distance_meters} m)! Progresso: ${res.progress}/${res.target_value}`);
+          await refreshChallenges();
+          render();
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+          btn.textContent = prev;
+        }
+      });
     });
 
     root.querySelectorAll('[data-ch-accept]').forEach((btn) => {
@@ -1565,6 +1857,11 @@
     const isCreator = c.creator_id === uid;
     const statusMap = { active: 'Ativo', completed: 'Concluído', cancelled: 'Cancelado' };
     const myPct = Math.min(100, Math.round(((Number(c.my_progress) || 0) / Math.max(1, Number(c.target_value))) * 100));
+    const isGeo = Boolean(c.require_geo_checkin);
+    const geoLabel = c.geo_mode === 'shared_gym'
+      ? `${c.geo_gym_name || 'Academia do desafio'} · raio ${c.geo_radius_meters || 200} m`
+      : `Academia própria · raio ${c.geo_radius_meters || 200} m`;
+    const recentCheckins = Array.isArray(c.recent_checkins) ? c.recent_checkins : [];
 
     return `
       <div class="social-challenge-card">
@@ -1573,9 +1870,13 @@
             <strong>🏆 ${esc(c.title)}</strong>
             <div class="muted small">${fmtDateShort(c.start_date)} até ${fmtDateShort(c.end_date)} · ${c.status === 'active' ? `${c.days_remaining}d restantes` : statusMap[c.status]}</div>
           </div>
-          <span class="badge ${c.status === 'active' ? 'badge-taco' : 'badge-source'}">${statusMap[c.status] || c.status}</span>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            ${isGeo ? `<span class="badge badge-accent" title="${esc(geoLabel)}">📍 GPS</span>` : ''}
+            <span class="badge ${c.status === 'active' ? 'badge-taco' : 'badge-source'}">${statusMap[c.status] || c.status}</span>
+          </div>
         </div>
         ${c.description ? `<p class="muted small" style="margin:6px 0;">${esc(c.description)}</p>` : ''}
+        ${isGeo ? `<div class="muted small" style="margin-bottom:6px;">📍 Check-in por geolocalização: ${esc(geoLabel)}</div>` : ''}
 
         ${c.my_status === 'invited' && c.status === 'active' ? `
           <div class="social-ch-invite-bar">
@@ -1593,6 +1894,14 @@
             </div>
             <div class="progress-track"><div class="progress-fill" style="width:${myPct}%;"></div></div>
           </div>
+          ${isGeo && c.status === 'active' ? `
+            <div class="social-geo-checkin-bar">
+              ${c.checked_in_today
+                ? `<span class="social-geo-verified-pill">✅ Check-in na academia verificado hoje!</span>`
+                : `<button type="button" class="btn btn-primary btn-sm" data-ch-geo-checkin="${esc(c.id)}">📍 Fazer Check-in na Academia (GPS)</button>`
+              }
+            </div>
+          ` : ''}
         `}
 
         <div class="social-ch-participants">
@@ -1611,6 +1920,18 @@
             </div>
           `).join('')}
         </div>
+
+        ${isGeo && recentCheckins.length > 0 ? `
+          <div class="social-geo-log">
+            <small class="muted">Últimos check-ins verificados:</small>
+            ${recentCheckins.slice(0, 4).map((ck) => `
+              <div class="social-geo-log-row">
+                <span>📍 <strong>${esc(ck.display_name)}</strong> · ${esc(ck.gym_name)}</span>
+                <span class="muted">${fmtDateShort(ck.checkin_date)} · ✓ ${ck.distance_meters} m</span>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
 
         ${isCreator && c.status === 'active' ? `
           <div style="margin-top:8px;text-align:right;">
