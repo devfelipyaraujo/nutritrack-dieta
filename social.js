@@ -91,6 +91,8 @@
     compareFriendId: null,
     compareDays: 30,
     compareData: null,
+    compareLoading: false,
+    compareError: null,
     charts: {},
     realtimeChannel: null,
     loading: false,
@@ -1189,17 +1191,25 @@
 
   // --- SUB-ABA 5: COMPARAÇÕES ---
   async function loadCompareData() {
-    if (!State.compareFriendId) return;
+    if (!State.compareFriendId || State.compareLoading) return;
+    State.compareLoading = true;
+    State.compareError = null;
     State.compareData = null;
-    render();
+    const bodyEl = $('socialCompareBody');
+    if (bodyEl) {
+      bodyEl.innerHTML = `<p class="muted small">Carregando comparação...</p>`;
+    }
     try {
       State.compareData = await rpc('social_compare_friends', {
         p_friend_id: State.compareFriendId,
         p_days: State.compareDays
       });
-      render();
     } catch (err) {
-      toast(err.message, 'error');
+      State.compareError = err.message || 'Não foi possível carregar a comparação.';
+      toast(State.compareError, 'error');
+    } finally {
+      State.compareLoading = false;
+      if (State.activeTab === 'compare') render();
     }
   }
 
@@ -1211,6 +1221,24 @@
     }
     if (!State.compareFriendId || !friends.some((f) => f.id === State.compareFriendId)) {
       State.compareFriendId = friends[0].id;
+    }
+
+    const needsFetch = !State.compareLoading && !State.compareError && (
+      !State.compareData ||
+      State.compareData.friend?.profile?.id !== State.compareFriendId ||
+      State.compareData.periodDays !== State.compareDays
+    );
+
+    let bodyHtml = `<p class="muted small">Carregando comparação...</p>`;
+    if (State.compareError) {
+      bodyHtml = `
+        <div class="social-empty-box">
+          <p class="muted small">⚠️ ${esc(State.compareError)}</p>
+          <button type="button" class="btn btn-secondary btn-sm" id="socialRetryCompareBtn">🔄 Tentar novamente</button>
+        </div>
+      `;
+    } else if (State.compareData && !needsFetch) {
+      bodyHtml = renderCompareBodyHtml(State.compareData);
     }
 
     root.innerHTML = `
@@ -1230,26 +1258,33 @@
           </div>
         </div>
         <div id="socialCompareBody" style="margin-top:14px;">
-          ${State.compareData ? renderCompareBodyHtml(State.compareData) : `<p class="muted small">Carregando comparação...</p>`}
+          ${bodyHtml}
         </div>
       </div>
     `;
 
     $('socialCompareFriendSelect')?.addEventListener('change', (e) => {
       State.compareFriendId = e.target.value;
+      State.compareError = null;
       loadCompareData();
     });
     root.querySelectorAll('[data-cmp-days]').forEach((btn) => {
       btn.addEventListener('click', () => {
         State.compareDays = Number(btn.dataset.cmpDays);
+        State.compareError = null;
         loadCompareData();
       });
     });
+    $('socialRetryCompareBtn')?.addEventListener('click', () => {
+      State.compareError = null;
+      loadCompareData();
+    });
 
-    if (!State.compareData || State.compareData.friend?.profile?.id !== State.compareFriendId || State.compareData.periodDays !== State.compareDays) {
+    if (needsFetch) {
       loadCompareData();
       return;
     }
+    if (!State.compareData) return;
 
     // Gráfico comparativo de consistência (Chart.js)
     const c = State.compareData;
