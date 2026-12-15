@@ -652,10 +652,13 @@
             ? `<p class="muted small">Nenhuma notificação ainda. Pesquise amigos pelo nome, @username ou código público para começar!</p>`
             : `<div class="social-notif-list">
                 ${recentNotifs.map((n) => `
-                  <div class="social-notif-item ${n.read_at ? '' : 'unread'}">
+                  <div class="social-notif-item clickable ${n.read_at ? '' : 'unread'}" data-notif-open="${esc(n.id)}" role="button" tabindex="0">
                     <div class="social-notif-body">
                       <span>${esc(n.message)}</span>
-                      <small class="muted">${fmtTimeAgo(n.created_at)}</small>
+                      <div class="social-notif-meta">
+                        <small class="muted">${fmtTimeAgo(n.created_at)}</small>
+                        <small class="social-notif-cta">${esc(getNotificationTargetLabel(n))} →</small>
+                      </div>
                     </div>
                   </div>
                 `).join('')}
@@ -673,6 +676,13 @@
     $('socialOverviewPrivacyKpi')?.addEventListener('click', openPrivacyModal);
     $('socialRefreshBtn')?.addEventListener('click', () => refreshAll());
     $('socialOverviewAllNotifsBtn')?.addEventListener('click', openNotificationsModal);
+    root.querySelectorAll('[data-notif-open]').forEach((el) => {
+      const trigger = () => handleNotificationClick(el.dataset.notifOpen);
+      el.addEventListener('click', trigger);
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); trigger(); }
+      });
+    });
     root.querySelectorAll('[data-jump-tab]').forEach((el) => {
       el.addEventListener('click', () => switchTab(el.dataset.jumpTab));
     });
@@ -1864,7 +1874,7 @@
     const recentCheckins = Array.isArray(c.recent_checkins) ? c.recent_checkins : [];
 
     return `
-      <div class="social-challenge-card">
+      <div class="social-challenge-card" data-challenge-id="${esc(c.id)}">
         <div class="social-ch-head">
           <div>
             <strong>🏆 ${esc(c.title)}</strong>
@@ -2081,6 +2091,94 @@
     refreshNotifications();
   }
 
+  function getNotificationTargetLabel(n) {
+    switch (n?.notification_type) {
+      case 'friend_request': return 'Ver solicitação';
+      case 'friend_accepted': return 'Ver amigo';
+      case 'challenge_invite': return 'Abrir convite';
+      case 'challenge_checkin':
+      case 'challenge_ending': return 'Ver desafio';
+      case 'encouragement':
+      case 'reaction': return 'Ver amigo';
+      default: return 'Abrir';
+    }
+  }
+
+  async function handleNotificationClick(notifId) {
+    const items = State.notifications?.items || [];
+    const n = items.find((item) => item.id === notifId);
+    if (!n) return;
+
+    closeSocialModal();
+
+    // Marca como lida em segundo plano se ainda não foi lida
+    if (!n.read_at) {
+      rpc('social_mark_notifications_read', { p_ids: [n.id] })
+        .then(() => refreshNotifications())
+        .catch(() => {});
+    }
+
+    // Garante que estamos na tela Social (mesmo se clicou no sininho estando no Dashboard)
+    const socialView = $('view-social');
+    if (socialView && !socialView.classList.contains('active')) {
+      const navBtn = document.querySelector('.nav-item[data-view="social"]');
+      if (navBtn) navBtn.click();
+    }
+
+    const type = n.notification_type;
+    if (type === 'friend_request') {
+      State.activeTab = 'requests';
+      render();
+      await refreshRequests();
+      render();
+      return;
+    }
+
+    if (type === 'challenge_invite' || type === 'challenge_ending' || type === 'challenge_checkin') {
+      State.activeTab = 'challenges';
+      render();
+      await refreshChallenges();
+      render();
+      if (n.reference_id) {
+        setTimeout(() => {
+          const card = document.querySelector(`[data-challenge-id="${CSS.escape(n.reference_id)}"]`);
+          if (card) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            card.classList.add('social-highlight-pulse');
+            setTimeout(() => card.classList.remove('social-highlight-pulse'), 2400);
+          }
+        }, 80);
+      }
+      return;
+    }
+
+    if (type === 'friend_accepted' || type === 'encouragement' || type === 'reaction') {
+      State.activeTab = 'friends';
+      if (n.actor_id && State.friends.some((f) => f.id === n.actor_id)) {
+        State.selectedFriendId = n.actor_id;
+        State.friendStats = null;
+        render();
+        loadFriendStats(n.actor_id, State.friendPeriod);
+      } else {
+        State.selectedFriendId = null;
+        render();
+        await refreshFriends();
+        if (n.actor_id && State.friends.some((f) => f.id === n.actor_id)) {
+          State.selectedFriendId = n.actor_id;
+          State.friendStats = null;
+          render();
+          loadFriendStats(n.actor_id, State.friendPeriod);
+        } else {
+          render();
+        }
+      }
+      return;
+    }
+
+    State.activeTab = 'overview';
+    render();
+  }
+
   function renderNotificationsModalContent() {
     const modal = $('socialModal');
     const body = $('socialModalBody');
@@ -2097,12 +2195,15 @@
         ? `<p class="muted small">Nenhuma notificação por enquanto.</p>`
         : `<div class="social-notif-list">
             ${items.map((n) => `
-              <div class="social-notif-item ${n.read_at ? '' : 'unread'}">
+              <div class="social-notif-item clickable ${n.read_at ? '' : 'unread'}" data-notif-open="${esc(n.id)}" role="button" tabindex="0">
                 <div class="social-notif-body">
                   <span>${esc(n.message)}</span>
-                  <small class="muted">${fmtTimeAgo(n.created_at)}</small>
+                  <div class="social-notif-meta">
+                    <small class="muted">${fmtTimeAgo(n.created_at)}</small>
+                    <small class="social-notif-cta">${esc(getNotificationTargetLabel(n))} →</small>
+                  </div>
                 </div>
-                ${!n.read_at ? `<button type="button" class="btn btn-ghost btn-xs" data-mark-one="${esc(n.id)}">✓</button>` : ''}
+                ${!n.read_at ? `<button type="button" class="btn btn-ghost btn-xs" data-mark-one="${esc(n.id)}" title="Marcar como lida">✓</button>` : ''}
               </div>
             `).join('')}
           </div>`
@@ -2116,11 +2217,19 @@
       } catch (err) { toast(err.message, 'error'); }
     });
     body.querySelectorAll('[data-mark-one]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
         try {
           await rpc('social_mark_notifications_read', { p_ids: [btn.dataset.markOne] });
           await refreshNotifications();
         } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+    body.querySelectorAll('[data-notif-open]').forEach((el) => {
+      const trigger = () => handleNotificationClick(el.dataset.notifOpen);
+      el.addEventListener('click', trigger);
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); trigger(); }
       });
     });
   }
