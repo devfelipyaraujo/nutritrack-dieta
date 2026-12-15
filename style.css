@@ -93,6 +93,7 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 .mb-8 { margin-bottom: 8px; }
 .mb-12 { margin-bottom: 12px; }
 .mb-16 { margin-bottom: 16px; }
+.mb-20 { margin-bottom: 20px; }
 
 /* ==========================================================================
    LAYOUT PRINCIPAL
