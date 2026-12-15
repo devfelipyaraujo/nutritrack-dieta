@@ -149,7 +149,13 @@
     if (hm) sec += Number(hm[1]) * 3600;
     if (mm) sec += Number(mm[1]) * 60;
     if (sm) sec += Number(sm[1]);
-    return sec;
+    if (sec > 0) return sec;
+    // Número isolado interpretado como minutos (ex.: "30" ou "45,5")
+    const plainMin = raw.match(/^(\d+(?:[.,]\d+)?)$/);
+    if (plainMin) {
+      return Math.round(Number(plainMin[1].replace(',', '.')) * 60);
+    }
+    return 0;
   }
 
   /**
