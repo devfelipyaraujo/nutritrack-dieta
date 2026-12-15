@@ -274,9 +274,86 @@
       .join('\n');
   }
 
+  function buildAppDataContext() {
+    const Store = deps.Store;
+    if (!Store || !Store.state) return '';
+    const st = Store.state;
+    const sections = [];
+
+    // 1. Fichas de treino personalizadas (Meus Treinos)
+    const templates = Array.isArray(st.workoutTemplates) ? st.workoutTemplates : [];
+    if (templates.length > 0) {
+      const tplLines = templates.slice(0, 12).map((tpl) => {
+        const exList = (tpl.exercises || [])
+          .map((ex) => {
+            const grp = ex.group ? ` [${ex.group}]` : '';
+            const sets = ex.targetSets || 3;
+            const reps = ex.targetReps || '10-12';
+            const rest = ex.restSec ? ` (${ex.restSec}s desc.)` : '';
+            return `${ex.namePt || ex.name || 'Exercício'}${grp} ${sets}x${reps}${rest}`;
+          })
+          .join('; ');
+        return `- ${tpl.name}${tpl.description ? ` (${tpl.description})` : ''}: ${exList || 'sem exercícios'}`;
+      });
+      sections.push(`TREINOS PERSONALIZADOS CADASTRADOS (aba Exercícios -> Meus Treinos):\n${tplLines.join('\n')}`);
+    } else {
+      sections.push('TREINOS PERSONALIZADOS CADASTRADOS: nenhum treino personalizado criado ainda.');
+    }
+
+    // 2. Últimas sessões de musculação e cargas
+    const strength = Array.isArray(st.strengthSessions) ? [...st.strengthSessions] : [];
+    if (strength.length > 0) {
+      strength.sort((a, b) => `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`));
+      const sLines = strength.slice(0, 5).map((s) => {
+        const exSummary = (s.exercises || []).map((ex) => {
+          const sets = ex.sets || [];
+          const maxKg = sets.reduce((m, set) => Math.max(m, Number(set.weightKg) || 0), 0);
+          return `${ex.namePt || ex.name} (${sets.length} séries, máx ${formatDec(maxKg)} kg)`;
+        }).join('; ');
+        return `- ${s.date || ''} ${s.templateName || 'Musculação'}${s.durationMin ? ` (${s.durationMin} min)` : ''}: ${exSummary}`;
+      });
+      sections.push(`ÚLTIMAS SESSÕES DE MUSCULAÇÃO E CARGAS:\n${sLines.join('\n')}`);
+    }
+
+    // 3. Últimas sessões de cardio / corrida
+    const cardio = Array.isArray(st.cardioSessions) ? [...st.cardioSessions] : [];
+    if (cardio.length > 0) {
+      cardio.sort((a, b) => `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`));
+      const cLines = cardio.slice(0, 5).map((c) =>
+        `- ${c.date || ''} ${c.title || 'Cardio'}: ${formatDec(c.distanceKm, 2)} km${c.pace ? `, pace ${c.pace}/km` : ''}${c.durationText ? `, tempo ${c.durationText}` : ''}${c.caloriesKcal ? `, ${formatInt(c.caloriesKcal)} kcal` : ''}`
+      );
+      sections.push(`ÚLTIMAS SESSÕES DE CARDIO / CORRIDA:\n${cLines.join('\n')}`);
+    }
+
+    // 4. Meta de peso e última avaliação física
+    const p = st.profile || {};
+    const bodyExtras = [];
+    if (p.targetWeight) bodyExtras.push(`Meta de peso: ${formatDec(p.targetWeight)} kg`);
+    if (p.strengthDaysPerWeek) bodyExtras.push(`Rotina planejada: musculação ${p.strengthDaysPerWeek}x/sem${p.strengthDurationMin ? ` (${p.strengthDurationMin} min)` : ''}, cardio ${p.cardioDaysPerWeek || 0}x/sem`);
+    const assessments = Array.isArray(st.assessments) ? [...st.assessments] : [];
+    if (assessments.length > 0) {
+      assessments.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      const latest = assessments[0];
+      const parts = [
+        latest.date ? `data ${latest.date}` : null,
+        latest.weight ? `peso ${formatDec(latest.weight)} kg` : null,
+        latest.bmi ? `IMC ${formatDec(latest.bmi)}` : null,
+        latest.bodyFatPct ? `% gordura ${formatDec(latest.bodyFatPct)}%` : null,
+        latest.leanMassKg ? `massa magra ${formatDec(latest.leanMassKg)} kg` : null,
+        latest.fatMassKg ? `massa gorda ${formatDec(latest.fatMassKg)} kg` : null
+      ].filter(Boolean);
+      if (parts.length > 0) bodyExtras.push(`Última avaliação física: ${parts.join(', ')}`);
+    }
+    if (bodyExtras.length > 0) {
+      sections.push(`PERFIL CORPORAL E AVALIAÇÃO:\n- ${bodyExtras.join('\n- ')}`);
+    }
+
+    return sections.join('\n\n').slice(0, 4500);
+  }
+
   function buildContextPayload(userMessage) {
     const snap = getDaySnapshot();
-    if (!snap) return { summaryText: '', matchedFoodsText: '' };
+    if (!snap) return { summaryText: '', matchedFoodsText: '', appDataText: '' };
 
     const lines = [
       `Usuário: ${snap.userName} | Objetivo: ${snap.goalType}${snap.weight ? ` | Peso perfil: ${snap.weight} kg` : ''}`,
@@ -290,7 +367,8 @@
 
     return {
       summaryText: lines.join('\n'),
-      matchedFoodsText: extractMatchedFoodsContext(userMessage)
+      matchedFoodsText: extractMatchedFoodsContext(userMessage),
+      appDataText: buildAppDataContext()
     };
   }
 
