@@ -4429,6 +4429,23 @@ html, body {
   border: 1px solid rgba(16, 185, 129, 0.35);
 }
 
+.brand-name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.brand-version {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  letter-spacing: 0.02em;
+}
+
 @media (max-width: 720px) {
   .topbar-right {
     flex-wrap: wrap;
