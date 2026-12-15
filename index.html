@@ -17,7 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=37" />
+  <link rel="stylesheet" href="style.css?v=38" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
@@ -90,6 +90,11 @@
           <span class="nav-icon" aria-hidden="true">📈</span>
           <span>Relatórios</span>
         </button>
+        <button class="nav-item" data-view="social">
+          <span class="nav-icon" aria-hidden="true">👥</span>
+          <span>Social</span>
+          <span class="nav-badge hidden" id="navSocialBadge">0</span>
+        </button>
         <button class="nav-item" data-view="settings">
           <span class="nav-icon" aria-hidden="true">🧬</span>
           <span>Perfil Corporal</span>
@@ -157,6 +162,11 @@
             <button class="icon-btn" id="nextDayBtn" title="Próximo dia" aria-label="Próximo dia">›</button>
             <button class="btn-chip" id="todayBtn" title="Voltar para hoje">Hoje</button>
           </div>
+
+          <button class="icon-btn topbar-notif-btn" id="topbarNotifBtn" title="Notificações sociais" aria-label="Notificações sociais">
+            <span>🔔</span>
+            <span class="topbar-notif-badge hidden" id="topbarNotifBadge">0</span>
+          </button>
 
           <button class="ai-topbar-btn" id="topbarAiBtn" title="Abrir Assistente IA" aria-label="Abrir Assistente IA">
             <span class="ai-spark">✨</span>
@@ -2648,6 +2658,22 @@
             </div>
           </div>
         </section>
+
+        <!-- VIEW: MÓDULO SOCIAL (AMIGOS, EVOLUÇÃO, COMPARAÇÕES E DESAFIOS) -->
+        <section class="view" id="view-social" aria-label="Módulo Social">
+          <div class="subtabs-bar social-subtabs hidden" id="socialSubTabs" role="tablist">
+            <button type="button" class="subtab-btn active" data-social-tab="overview" role="tab">🏠 Visão geral</button>
+            <button type="button" class="subtab-btn" data-social-tab="find" role="tab">🔍 Encontrar amigos</button>
+            <button type="button" class="subtab-btn" data-social-tab="requests" role="tab">
+              ✉️ Solicitações
+              <span class="nav-badge hidden" id="socialReqTabBadge">0</span>
+            </button>
+            <button type="button" class="subtab-btn" data-social-tab="friends" role="tab">👥 Meus amigos</button>
+            <button type="button" class="subtab-btn" data-social-tab="compare" role="tab">⚔️ Comparações</button>
+            <button type="button" class="subtab-btn" data-social-tab="challenges" role="tab">🏆 Desafios</button>
+          </div>
+          <div id="socialViewContent"></div>
+        </section>
       </main>
     </div>
   </div>
@@ -3263,19 +3289,31 @@
     </div>
   </div>
 
+  <!-- MODAL SOCIAL (PERFIL, PRIVACIDADE E NOTIFICAÇÕES) -->
+  <div class="modal-backdrop hidden" id="socialModal" role="dialog" aria-modal="true" aria-labelledby="socialModalTitle">
+    <div class="modal-card social-modal-card">
+      <div class="modal-header">
+        <h3 id="socialModalTitle">Social</h3>
+        <button type="button" class="icon-btn" id="socialModalCloseBtn" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body" id="socialModalBody"></div>
+    </div>
+  </div>
+
   <!-- TOAST CONTAINER -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=37"></script>
-  <script src="exercises-db.js?v=37"></script>
-  <script src="data.js?v=37"></script>
-  <script src="api.js?v=37"></script>
-  <script src="parser.js?v=37"></script>
-  <script src="assessment.js?v=37"></script>
-  <script src="exercises.js?v=37"></script>
-  <script src="cloud.js?v=37"></script>
-  <script src="assistant.js?v=37"></script>
-  <script src="app.js?v=37"></script>
+  <script src="taco-db.js?v=38"></script>
+  <script src="exercises-db.js?v=38"></script>
+  <script src="data.js?v=38"></script>
+  <script src="api.js?v=38"></script>
+  <script src="parser.js?v=38"></script>
+  <script src="assessment.js?v=38"></script>
+  <script src="exercises.js?v=38"></script>
+  <script src="cloud.js?v=38"></script>
+  <script src="assistant.js?v=38"></script>
+  <script src="social.js?v=38"></script>
+  <script src="app.js?v=38"></script>
 </body>
 </html>

@@ -1,0 +1,1836 @@
+/**
+ * NutriTrack Pro — Módulo Social (Amigos, Privacidade, Evolução, Comparações, Incentivos, Desafios e Notificações)
+ * Toda regra de amizade, bloqueio, privacidade e cálculo de progresso é validada no backend Supabase (RLS + RPCs).
+ */
+(function (global) {
+  'use strict';
+
+  const GOAL_LABELS = {
+    emagrecimento: 'Emagrecimento',
+    hipertrofia: 'Hipertrofia',
+    manutencao: 'Manutenção'
+  };
+
+  const ENCOURAGEMENTS = [
+    { key: 'train_today', label: 'Vamos treinar hoje?' },
+    { key: 'good_workout', label: 'Boa! Mais um treino concluído!' },
+    { key: 'dont_give_up', label: 'Não desista agora!' },
+    { key: 'congrats_progress', label: 'Parabéns pela evolução!' },
+    { key: 'hit_weekly_goal', label: 'Vamos bater a meta desta semana!' },
+    { key: 'following_progress', label: 'Estou acompanhando sua evolução!' }
+  ];
+
+  const REACTIONS = [
+    { type: 'like', icon: '👍', label: 'Curtir' },
+    { type: 'fire', icon: '🔥', label: 'Fogo' },
+    { type: 'strength', icon: '💪', label: 'Força' },
+    { type: 'congrats', icon: '🎉', label: 'Parabéns' }
+  ];
+
+  const CHALLENGE_TEMPLATES = [
+    { group: 'Treinamento', type: 'workouts_count', title: '20 treinos em 30 dias', desc: 'Completar 20 treinos (musculação ou cardio) em 30 dias.', target: 20, days: 30, unit: 'treinos' },
+    { group: 'Treinamento', type: 'cardio_count', title: '12 sessões de cardio em 30 dias', desc: 'Realizar 12 sessões de corrida ou cardio em 30 dias.', target: 12, days: 30, unit: 'cardios' },
+    { group: 'Treinamento', type: 'weekly_workouts', title: 'Treinar 4x por semana', desc: 'Manter constância de pelo menos 4 treinos na semana.', target: 4, days: 7, unit: 'treinos' },
+    { group: 'Nutricionais', type: 'protein_days', title: 'Meta de proteína por 7 dias', desc: 'Atingir pelo menos 90% da meta diária de proteína durante 7 dias.', target: 7, days: 10, unit: 'dias' },
+    { group: 'Nutricionais', type: 'food_streak', title: '14 dias seguidos registrando', desc: 'Registrar alimentação por 14 dias consecutivos.', target: 14, days: 21, unit: 'dias seguidos' },
+    { group: 'Nutricionais', type: 'calorie_days', title: 'Meta calórica 5 dias na semana', desc: 'Cumprir a faixa calórica diária em 5 dias da semana.', target: 5, days: 7, unit: 'dias' },
+    { group: 'Consistência', type: 'activity_streak', title: '7 dias consecutivos ativos', desc: 'Registrar alimentação ou treino por 7 dias seguidos.', target: 7, days: 14, unit: 'dias seguidos' },
+    { group: 'Consistência', type: 'weekly_goals', title: 'Completar metas semanais', desc: 'Cumprir proteína e calorias juntas em 5 dias da semana.', target: 5, days: 7, unit: 'dias' },
+    { group: 'Consistência', type: 'routine_days', title: 'Rotina ativa por 30 dias', desc: 'Manter rotina de registros ou treinos em 30 dias.', target: 30, days: 35, unit: 'dias' }
+  ];
+
+  const PRIVACY_META = [
+    {
+      key: 'body',
+      icon: '⚖️',
+      title: 'Evolução corporal',
+      desc: 'Peso atual, histórico de peso, variação (7/30/90d) e % de gordura corporal.'
+    },
+    {
+      key: 'nutrition',
+      icon: '🥗',
+      title: 'Alimentação (resumo)',
+      desc: 'Média de calorias, meta calórica, média de proteínas/carbos/gorduras e aderência. Nunca mostra refeições detalhadas nem alimentos individuais.'
+    },
+    {
+      key: 'training',
+      icon: '🏋️',
+      title: 'Treinamento',
+      desc: 'Treinos concluídos, frequência semanal, histórico resumido de atividades e evolução de cargas.'
+    },
+    {
+      key: 'consistency',
+      icon: '🔥',
+      title: 'Consistência',
+      desc: 'Sequência de dias ativos, metas cumpridas, frequência de registros e percentual de aderência.'
+    }
+  ];
+
+  let deps = {
+    Cloud: null,
+    Store: null,
+    showToast: null,
+    openCloudLogin: null,
+    getThemeChartColors: null
+  };
+
+  const State = {
+    activeTab: 'overview', // overview | find | requests | friends | compare | challenges
+    profile: null,
+    privacy: { body: false, nutrition: false, training: false, consistency: false },
+    friends: [],
+    requests: { received: [], sent: [] },
+    blocked: [],
+    challenges: [],
+    notifications: { unread_count: 0, items: [] },
+    searchQuery: '',
+    searchResults: [],
+    selectedFriendId: null,
+    friendStats: null,
+    friendStatsDays: 30,
+    compareFriendId: null,
+    compareDays: 30,
+    compareData: null,
+    charts: {},
+    realtimeChannel: null,
+    loading: false,
+    initialized: false
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function fmtNum(val, dec = 1) {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return 'Sem registro';
+    return Number(val).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: dec });
+  }
+
+  function fmtDelta(val, unit = 'kg') {
+    if (val === null || val === undefined || Number.isNaN(Number(val))) return 'Sem registro';
+    const n = Number(val);
+    const sign = n > 0 ? '+' : '';
+    return `${sign}${fmtNum(n, 1)} ${unit}`;
+  }
+
+  function fmtDateShort(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  }
+
+  function fmtTimeAgo(iso) {
+    if (!iso) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+    if (diffSec < 60) return 'agora';
+    if (diffSec < 3600) return `há ${Math.floor(diffSec / 60)} min`;
+    if (diffSec < 86400) return `há ${Math.floor(diffSec / 3600)} h`;
+    return `há ${Math.floor(diffSec / 86400)} d`;
+  }
+
+  function renderAvatar(avatarUrl, name, sizeClass = 'social-avatar-md') {
+    const initials = String(name || '?')
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((s) => s[0] || '')
+      .join('')
+      .toUpperCase() || '?';
+    if (avatarUrl) {
+      return `<img src="${esc(avatarUrl)}" alt="${esc(name || 'Avatar')}" class="social-avatar ${sizeClass}" loading="lazy" />`;
+    }
+    return `<div class="social-avatar social-avatar-fallback ${sizeClass}">${esc(initials)}</div>`;
+  }
+
+  function toast(msg, type = 'success') {
+    if (deps.showToast) deps.showToast(msg, type);
+  }
+
+  function getClient() {
+    return deps.Cloud && deps.Cloud.client ? deps.Cloud.client : null;
+  }
+
+  function getUser() {
+    return deps.Cloud && deps.Cloud.user ? deps.Cloud.user : null;
+  }
+
+  async function rpc(name, params = {}) {
+    const client = getClient();
+    if (!client || !getUser()) {
+      throw new Error('Conecte sua conta na nuvem para usar o módulo Social.');
+    }
+    const { data, error } = await client.rpc(name, params);
+    if (error) {
+      throw new Error(error.message || 'Erro ao comunicar com o servidor.');
+    }
+    return data;
+  }
+
+  function destroySocialChart(key) {
+    if (State.charts[key]) {
+      State.charts[key].destroy();
+      State.charts[key] = null;
+    }
+  }
+
+  // =========================================================================
+  // CARREGAMENTO DE DADOS & REALTIME DE NOTIFICAÇÕES
+  // =========================================================================
+
+  function updateNotificationBadges() {
+    const unread = Number(State.notifications?.unread_count) || 0;
+    const reqCount = Array.isArray(State.requests?.received) ? State.requests.received.length : 0;
+
+    const topBadge = $('topbarNotifBadge');
+    if (topBadge) {
+      topBadge.textContent = unread > 99 ? '99+' : String(unread);
+      topBadge.classList.toggle('hidden', unread <= 0);
+    }
+    const navBadge = $('navSocialBadge');
+    const totalAlert = unread + reqCount;
+    if (navBadge) {
+      navBadge.textContent = totalAlert > 99 ? '99+' : String(totalAlert);
+      navBadge.classList.toggle('hidden', totalAlert <= 0);
+    }
+    const reqTabBadge = $('socialReqTabBadge');
+    if (reqTabBadge) {
+      reqTabBadge.textContent = String(reqCount);
+      reqTabBadge.classList.toggle('hidden', reqCount <= 0);
+    }
+  }
+
+  function subscribeNotificationsRealtime() {
+    const client = getClient();
+    const user = getUser();
+    if (!client || !user) return;
+    if (State.realtimeChannel) {
+      try { client.removeChannel(State.realtimeChannel); } catch {}
+      State.realtimeChannel = null;
+    }
+    try {
+      State.realtimeChannel = client
+        .channel(`social-notifs-${user.id}`)
+        .on(
+          'postgres_changes',
+          { event: 'INSERT', schema: 'public', table: 'social_notifications', filter: `user_id=eq.${user.id}` },
+          () => {
+            refreshNotifications();
+            refreshRequests();
+          }
+        )
+        .subscribe();
+    } catch {
+      // Realtime opcional; polling/refresh manual continua funcionando
+    }
+  }
+
+  async function refreshProfile() {
+    const client = getClient();
+    const user = getUser();
+    if (!client || !user) {
+      State.profile = null;
+      return null;
+    }
+    const { data, error } = await client
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .maybeSingle();
+    if (!error) State.profile = data || null;
+    return State.profile;
+  }
+
+  async function refreshPrivacy() {
+    if (!getUser()) return;
+    try {
+      State.privacy = await rpc('social_get_my_privacy');
+    } catch {}
+  }
+
+  async function refreshFriends() {
+    if (!getUser()) return;
+    try {
+      State.friends = (await rpc('social_get_friends')) || [];
+    } catch {
+      State.friends = [];
+    }
+  }
+
+  async function refreshRequests() {
+    if (!getUser()) return;
+    try {
+      State.requests = (await rpc('social_get_requests')) || { received: [], sent: [] };
+    } catch {
+      State.requests = { received: [], sent: [] };
+    }
+    updateNotificationBadges();
+  }
+
+  async function refreshBlocked() {
+    if (!getUser()) return;
+    try {
+      State.blocked = (await rpc('social_get_blocked_users')) || [];
+    } catch {
+      State.blocked = [];
+    }
+  }
+
+  async function refreshChallenges() {
+    if (!getUser()) return;
+    try {
+      State.challenges = (await rpc('social_get_my_challenges')) || [];
+    } catch {
+      State.challenges = [];
+    }
+  }
+
+  async function refreshNotifications() {
+    if (!getUser()) return;
+    try {
+      State.notifications = (await rpc('social_get_notifications', { p_limit: 40 })) || { unread_count: 0, items: [] };
+    } catch {
+      State.notifications = { unread_count: 0, items: [] };
+    }
+    updateNotificationBadges();
+    renderNotificationsModalContent();
+  }
+
+  async function refreshAll() {
+    if (!getUser()) {
+      render();
+      return;
+    }
+    State.loading = true;
+    render();
+    try {
+      await refreshProfile();
+      await Promise.all([
+        refreshPrivacy(),
+        refreshFriends(),
+        refreshRequests(),
+        refreshBlocked(),
+        refreshChallenges(),
+        refreshNotifications()
+      ]);
+      subscribeNotificationsRealtime();
+    } finally {
+      State.loading = false;
+      render();
+    }
+  }
+
+  // =========================================================================
+  // UPLOAD DE AVATAR (REDIMENSIONADO PARA 256x256 JPEG NO NAVEGADOR)
+  // =========================================================================
+
+  function resizeImageToJpegBlob(file, maxSize = 256) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const canvas = document.createElement('canvas');
+        canvas.width = maxSize;
+        canvas.height = maxSize;
+        const ctx = canvas.getContext('2d');
+        const side = Math.min(img.width, img.height);
+        const sx = (img.width - side) / 2;
+        const sy = (img.height - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, maxSize, maxSize);
+        canvas.toBlob(
+          (blob) => (blob ? resolve(blob) : reject(new Error('Falha ao processar imagem.'))),
+          'image/jpeg',
+          0.86
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Arquivo de imagem inválido.'));
+      };
+      img.src = url;
+    });
+  }
+
+  async function uploadAvatarFile(file) {
+    const client = getClient();
+    const user = getUser();
+    if (!client || !user) throw new Error('Faça login para enviar foto.');
+    if (!file || !file.type.startsWith('image/')) throw new Error('Selecione uma imagem válida (JPG, PNG ou WebP).');
+
+    const blob = await resizeImageToJpegBlob(file, 256);
+    const path = `${user.id}/avatar.jpg`;
+    const { error } = await client.storage.from('avatars').upload(path, blob, {
+      contentType: 'image/jpeg',
+      upsert: true
+    });
+    if (error) throw new Error(error.message || 'Erro ao enviar foto.');
+
+    const { data } = client.storage.from('avatars').getPublicUrl(path);
+    return `${data.publicUrl}?t=${Date.now()}`;
+  }
+
+  // =========================================================================
+  // RENDERIZAÇÃO PRINCIPAL
+  // =========================================================================
+
+  function render() {
+    const root = $('socialViewContent');
+    if (!root) return;
+
+    const user = getUser();
+    if (!user) {
+      root.innerHTML = `
+        <div class="card social-empty-hero">
+          <div class="social-empty-icon">👥</div>
+          <h3>Conecte sua conta para usar o Módulo Social</h3>
+          <p class="muted">Encontre amigos, acompanhe evoluções autorizadas, compare consistência e participe de desafios reais — com privacidade total controlada por você.</p>
+          <button type="button" class="btn btn-primary" id="socialConnectCloudBtn">🔐 Entrar / Criar conta na nuvem</button>
+        </div>
+      `;
+      $('socialConnectCloudBtn')?.addEventListener('click', () => {
+        if (deps.openCloudLogin) deps.openCloudLogin();
+      });
+      return;
+    }
+
+    if (State.loading && !State.profile) {
+      root.innerHTML = `<div class="card social-loading-card"><p class="muted">Carregando módulo Social...</p></div>`;
+      return;
+    }
+
+    // Se o usuário ainda não criou seu perfil social, exibe o formulário de criação rápida
+    if (!State.profile) {
+      renderProfileSetup(root);
+      return;
+    }
+
+    // Atualiza barra de sub-abas
+    document.querySelectorAll('#socialSubTabs [data-social-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.socialTab === State.activeTab);
+    });
+    $('socialSubTabs')?.classList.remove('hidden');
+
+    switch (State.activeTab) {
+      case 'overview': renderOverviewTab(root); break;
+      case 'find': renderFindTab(root); break;
+      case 'requests': renderRequestsTab(root); break;
+      case 'friends': renderFriendsTab(root); break;
+      case 'compare': renderCompareTab(root); break;
+      case 'challenges': renderChallengesTab(root); break;
+      default: renderOverviewTab(root);
+    }
+  }
+
+  function renderProfileSetup(root) {
+    $('socialSubTabs')?.classList.add('hidden');
+    const localProfile = deps.Store?.state?.profile || {};
+    const suggestedName = localProfile.name || '';
+    const suggestedUser = suggestedName
+      .toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9_.]/g, '')
+      .slice(0, 16) || '';
+    const goalMap = {
+      emagrecimento: 'emagrecimento',
+      ganho_massa: 'hipertrofia',
+      hipertrofia: 'hipertrofia',
+      manutencao: 'manutencao'
+    };
+    const suggestedGoal = goalMap[localProfile.goal] || 'emagrecimento';
+
+    root.innerHTML = `
+      <div class="card social-setup-card">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">PRIMEIRO ACESSO AO SOCIAL</span>
+            <h3>Crie seu Perfil Social</h3>
+          </div>
+        </div>
+        <p class="muted small">Seu perfil social é independente dos seus dados privados. Seu e-mail nunca é exibido, e todas as categorias de compartilhamento começam desativadas (<strong>Não compartilhar</strong>).</p>
+        <form id="socialSetupForm" class="social-form">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="spDisplayName">Nome de exibição *</label>
+              <input type="text" id="spDisplayName" class="input" required minlength="2" maxlength="60" value="${esc(suggestedName)}" placeholder="Ex.: Felipy Araujo" />
+            </div>
+            <div class="form-group">
+              <label for="spUsername">Username exclusivo *</label>
+              <input type="text" id="spUsername" class="input" required minlength="3" maxlength="20" pattern="[a-z0-9_.]+" value="${esc(suggestedUser)}" placeholder="ex.: felipy.araujo" />
+              <small class="muted">3 a 20 caracteres (letras minúsculas, números, _ ou .)</small>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label for="spGoal">Objetivo principal</label>
+              <select id="spGoal" class="input">
+                <option value="emagrecimento" ${suggestedGoal === 'emagrecimento' ? 'selected' : ''}>Emagrecimento</option>
+                <option value="hipertrofia" ${suggestedGoal === 'hipertrofia' ? 'selected' : ''}>Hipertrofia</option>
+                <option value="manutencao" ${suggestedGoal === 'manutencao' ? 'selected' : ''}>Manutenção</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="spAvatarFile">Foto de perfil (opcional)</label>
+              <input type="file" id="spAvatarFile" class="input" accept="image/jpeg,image/png,image/webp" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="spBio">Breve descrição (opcional)</label>
+            <input type="text" id="spBio" class="input" maxlength="180" placeholder="Ex.: Foco na consistência e corrida 3x na semana" />
+          </div>
+          <label class="checkbox-row">
+            <input type="checkbox" id="spSearchable" checked />
+            <span>Permitir que outros usuários me encontrem na pesquisa (mostra apenas foto, nome, username e objetivo)</span>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="spSubmitBtn">Criar Perfil Social</button>
+          </div>
+        </form>
+      </div>
+    `;
+
+    $('socialSetupForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('spSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Salvando...';
+      try {
+        let avatarUrl = null;
+        const file = $('spAvatarFile')?.files?.[0];
+        if (file) avatarUrl = await uploadAvatarFile(file);
+
+        await rpc('social_upsert_profile', {
+          p_username: $('spUsername').value.trim().toLowerCase(),
+          p_display_name: $('spDisplayName').value.trim(),
+          p_bio: $('spBio').value.trim(),
+          p_fitness_goal: $('spGoal').value,
+          p_avatar_url: avatarUrl,
+          p_searchable: $('spSearchable').checked
+        });
+        toast('Perfil social criado! Suas permissões de privacidade iniciaram fechadas.');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message || 'Não foi possível criar o perfil.', 'error');
+        btn.disabled = false;
+        btn.textContent = 'Criar Perfil Social';
+      }
+    });
+  }
+
+  // --- SUB-ABA 1: VISÃO GERAL ---
+  function renderOverviewTab(root) {
+    const p = State.profile;
+    const enabledCount = Object.values(State.privacy || {}).filter(Boolean).length;
+    const activeChallenges = State.challenges.filter((c) => c.status === 'active').length;
+    const pendingReqs = State.requests.received.length;
+    const recentNotifs = (State.notifications.items || []).slice(0, 5);
+
+    root.innerHTML = `
+      <div class="social-overview-grid">
+        <div class="card social-profile-hero">
+          <div class="social-profile-top">
+            ${renderAvatar(p.avatar_url, p.display_name, 'social-avatar-lg')}
+            <div class="social-profile-info">
+              <div class="social-name-row">
+                <h3>${esc(p.display_name)}</h3>
+                <span class="badge badge-taco">${esc(GOAL_LABELS[p.fitness_goal] || p.fitness_goal)}</span>
+              </div>
+              <p class="muted small">@${esc(p.username)} · Código: <strong class="social-code-pill">${esc(p.public_code)}</strong>
+                <button type="button" class="btn btn-ghost btn-xs" id="socialCopyCodeBtn" title="Copiar código público">📋 Copiar</button>
+              </p>
+              ${p.bio ? `<p class="small social-bio">${esc(p.bio)}</p>` : ''}
+              <p class="muted small">No app desde ${fmtDateShort(p.created_at)} · ${p.searchable ? 'Visível na busca' : 'Oculto na busca'}</p>
+            </div>
+          </div>
+          <div class="social-profile-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="socialEditProfileBtn">✏️ Editar perfil</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="socialOpenPrivacyBtn">🔒 Privacidade (${enabledCount}/4 ativas)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="socialRefreshBtn">🔄 Atualizar</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid-4 social-kpi-strip">
+          <div class="card kpi-card social-kpi-click" data-jump-tab="friends">
+            <span class="muted small">Amigos</span>
+            <strong>${State.friends.length}</strong>
+          </div>
+          <div class="card kpi-card social-kpi-click" data-jump-tab="requests">
+            <span class="muted small">Solicitações recebidas</span>
+            <strong>${pendingReqs}</strong>
+          </div>
+          <div class="card kpi-card social-kpi-click" data-jump-tab="challenges">
+            <span class="muted small">Desafios ativos</span>
+            <strong>${activeChallenges}</strong>
+          </div>
+          <div class="card kpi-card" id="socialOverviewPrivacyKpi" style="cursor:pointer;">
+            <span class="muted small">Categorias compartilhadas</span>
+            <strong>${enabledCount} / 4</strong>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">ATIVIDADE RECENTE</span>
+              <h3>Notificações sociais</h3>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="socialOverviewAllNotifsBtn">Ver todas</button>
+          </div>
+          ${recentNotifs.length === 0
+            ? `<p class="muted small">Nenhuma notificação ainda. Pesquise amigos pelo nome, @username ou código público para começar!</p>`
+            : `<div class="social-notif-list">
+                ${recentNotifs.map((n) => `
+                  <div class="social-notif-item ${n.read_at ? '' : 'unread'}">
+                    <div class="social-notif-body">
+                      <span>${esc(n.message)}</span>
+                      <small class="muted">${fmtTimeAgo(n.created_at)}</small>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`
+          }
+        </div>
+      </div>
+    `;
+
+    $('socialCopyCodeBtn')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText(p.public_code).then(() => toast(`Código ${p.public_code} copiado!`));
+    });
+    $('socialEditProfileBtn')?.addEventListener('click', openEditProfileModal);
+    $('socialOpenPrivacyBtn')?.addEventListener('click', openPrivacyModal);
+    $('socialOverviewPrivacyKpi')?.addEventListener('click', openPrivacyModal);
+    $('socialRefreshBtn')?.addEventListener('click', () => refreshAll());
+    $('socialOverviewAllNotifsBtn')?.addEventListener('click', openNotificationsModal);
+    root.querySelectorAll('[data-jump-tab]').forEach((el) => {
+      el.addEventListener('click', () => switchTab(el.dataset.jumpTab));
+    });
+  }
+
+  // --- SUB-ABA 2: ENCONTRAR AMIGOS ---
+  function renderFindTab(root) {
+    root.innerHTML = `
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">CONEXÕES</span>
+            <h3>Encontrar amigos</h3>
+          </div>
+        </div>
+        <form id="socialSearchForm" class="social-search-row">
+          <input type="search" id="socialSearchInput" class="input" value="${esc(State.searchQuery)}" placeholder="Pesquisar por @username, nome ou código (ex.: NT-7K3Q9X)..." autocomplete="off" />
+          <button type="submit" class="btn btn-primary">🔍 Buscar</button>
+        </form>
+        <p class="muted small" style="margin-top:8px;">Seu código para compartilhar: <strong>${esc(State.profile.public_code)}</strong> · Username: <strong>@${esc(State.profile.username)}</strong></p>
+        <div id="socialSearchResults" class="social-cards-list" style="margin-top:14px;">
+          ${renderSearchResultsHtml()}
+        </div>
+      </div>
+    `;
+
+    $('socialSearchForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const q = ($('socialSearchInput')?.value || '').trim();
+      State.searchQuery = q;
+      if (q.length < 2) {
+        toast('Digite pelo menos 2 caracteres para pesquisar.', 'warn');
+        return;
+      }
+      const box = $('socialSearchResults');
+      if (box) box.innerHTML = `<p class="muted small">Pesquisando...</p>`;
+      try {
+        State.searchResults = (await rpc('social_search_users', { p_query: q })) || [];
+        if (box) box.innerHTML = renderSearchResultsHtml();
+        bindSearchResultButtons(box);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    bindSearchResultButtons($('socialSearchResults'));
+  }
+
+  function renderSearchResultsHtml() {
+    if (!State.searchQuery) {
+      return `<div class="social-empty-box"><p class="muted small">Digite o nome, @username ou código público de um amigo para encontrá-lo.</p></div>`;
+    }
+    if (State.searchResults.length === 0) {
+      return `<div class="social-empty-box"><p class="muted small">Nenhum usuário encontrado para "${esc(State.searchQuery)}".</p></div>`;
+    }
+    return State.searchResults.map((u) => {
+      let actionBtn = '';
+      if (u.relation_status === 'friend') {
+        actionBtn = `<span class="badge badge-taco">✓ Já são amigos</span>`;
+      } else if (u.relation_status === 'request_sent') {
+        actionBtn = `
+          <span class="badge badge-source">Solicitação enviada</span>
+          <button type="button" class="btn btn-ghost btn-xs" data-cancel-req="${esc(u.pending_request_id)}">Cancelar</button>
+        `;
+      } else if (u.relation_status === 'request_received') {
+        actionBtn = `
+          <button type="button" class="btn btn-primary btn-xs" data-accept-req="${esc(u.pending_request_id)}">✓ Aceitar</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-reject-req="${esc(u.pending_request_id)}">Recusar</button>
+        `;
+      } else {
+        actionBtn = `<button type="button" class="btn btn-primary btn-sm" data-send-req="${esc(u.id)}">+ Adicionar amigo</button>`;
+      }
+      return `
+        <div class="social-user-card">
+          <div class="social-user-left">
+            ${renderAvatar(u.avatar_url, u.display_name, 'social-avatar-md')}
+            <div>
+              <strong>${esc(u.display_name)}</strong>
+              <div class="muted small">@${esc(u.username)} · ${esc(GOAL_LABELS[u.fitness_goal] || u.fitness_goal)}</div>
+            </div>
+          </div>
+          <div class="social-user-actions">${actionBtn}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function bindSearchResultButtons(container) {
+    if (!container) return;
+    container.querySelectorAll('[data-send-req]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await rpc('social_send_request', { p_target_id: btn.dataset.sendReq });
+          toast('Solicitação de amizade enviada!');
+          State.searchResults = (await rpc('social_search_users', { p_query: State.searchQuery })) || [];
+          await refreshRequests();
+          renderFindTab($('socialViewContent'));
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+    });
+    container.querySelectorAll('[data-cancel-req]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_cancel_request', { p_request_id: btn.dataset.cancelReq });
+          toast('Solicitação cancelada.');
+          State.searchResults = (await rpc('social_search_users', { p_query: State.searchQuery })) || [];
+          await refreshRequests();
+          renderFindTab($('socialViewContent'));
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+    container.querySelectorAll('[data-accept-req]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_respond_request', { p_request_id: btn.dataset.acceptReq, p_accept: true });
+          toast('Amizade aceita!');
+          await Promise.all([refreshFriends(), refreshRequests()]);
+          State.searchResults = (await rpc('social_search_users', { p_query: State.searchQuery })) || [];
+          renderFindTab($('socialViewContent'));
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+    container.querySelectorAll('[data-reject-req]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_respond_request', { p_request_id: btn.dataset.rejectReq, p_accept: false });
+          toast('Solicitação recusada.');
+          await refreshRequests();
+          State.searchResults = (await rpc('social_search_users', { p_query: State.searchQuery })) || [];
+          renderFindTab($('socialViewContent'));
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+  }
+
+  // --- SUB-ABA 3: SOLICITAÇÕES DE AMIZADE ---
+  function renderRequestsTab(root) {
+    const rec = State.requests.received || [];
+    const sent = State.requests.sent || [];
+    const statusLabels = { pending: 'Pendente', accepted: 'Aceita', rejected: 'Recusada', cancelled: 'Cancelada' };
+
+    root.innerHTML = `
+      <div class="social-two-col">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">RECEBIDAS</span>
+              <h3>Solicitações recebidas (${rec.length})</h3>
+            </div>
+          </div>
+          ${rec.length === 0
+            ? `<p class="muted small">Nenhuma solicitação recebida pendente no momento.</p>`
+            : `<div class="social-cards-list">
+                ${rec.map((r) => `
+                  <div class="social-user-card">
+                    <div class="social-user-left">
+                      ${renderAvatar(r.avatar_url, r.display_name, 'social-avatar-md')}
+                      <div>
+                        <strong>${esc(r.display_name)}</strong>
+                        <div class="muted small">@${esc(r.username)} · ${fmtTimeAgo(r.created_at)}</div>
+                      </div>
+                    </div>
+                    <div class="social-user-actions">
+                      <button type="button" class="btn btn-primary btn-xs" data-req-accept="${esc(r.id)}">✓ Aceitar</button>
+                      <button type="button" class="btn btn-ghost btn-xs" data-req-reject="${esc(r.id)}">✕ Rejeitar</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`
+          }
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">ENVIADAS</span>
+              <h3>Solicitações enviadas (${sent.length})</h3>
+            </div>
+          </div>
+          ${sent.length === 0
+            ? `<p class="muted small">Você ainda não enviou solicitações recentes.</p>`
+            : `<div class="social-cards-list">
+                ${sent.map((s) => `
+                  <div class="social-user-card">
+                    <div class="social-user-left">
+                      ${renderAvatar(s.avatar_url, s.display_name, 'social-avatar-md')}
+                      <div>
+                        <strong>${esc(s.display_name)}</strong>
+                        <div class="muted small">@${esc(s.username)} · <span class="badge badge-source">${statusLabels[s.status] || s.status}</span></div>
+                      </div>
+                    </div>
+                    <div class="social-user-actions">
+                      ${s.status === 'pending'
+                        ? `<button type="button" class="btn btn-ghost btn-xs" data-req-cancel="${esc(s.id)}">Cancelar</button>`
+                        : `<small class="muted">${fmtTimeAgo(s.responded_at || s.created_at)}</small>`
+                      }
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`
+          }
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-req-accept]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_respond_request', { p_request_id: btn.dataset.reqAccept, p_accept: true });
+          toast('Amizade confirmada!');
+          await Promise.all([refreshFriends(), refreshRequests(), refreshNotifications()]);
+          render();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+    root.querySelectorAll('[data-req-reject]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_respond_request', { p_request_id: btn.dataset.reqReject, p_accept: false });
+          toast('Solicitação rejeitada.');
+          await refreshRequests();
+          render();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+    root.querySelectorAll('[data-req-cancel]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_cancel_request', { p_request_id: btn.dataset.reqCancel });
+          toast('Solicitação cancelada.');
+          await refreshRequests();
+          render();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+  }
+
+  // --- SUB-ABA 4: MEUS AMIGOS + DASHBOARD DE EVOLUÇÃO INDIVIDUAL ---
+  function renderFriendsTab(root) {
+    if (State.selectedFriendId) {
+      renderFriendDashboard(root);
+      return;
+    }
+
+    const friends = State.friends || [];
+    root.innerHTML = `
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">SUA REDE</span>
+            <h3>Meus amigos (${friends.length})</h3>
+          </div>
+          <div class="social-header-btns">
+            <button type="button" class="btn btn-secondary btn-sm" id="socialFriendsPrivacyBtn">🔒 Minha privacidade</button>
+            <button type="button" class="btn btn-primary btn-sm" id="socialFriendsAddBtn">+ Adicionar</button>
+          </div>
+        </div>
+        ${friends.length === 0
+          ? `<div class="social-empty-box">
+              <p class="muted">Você ainda não adicionou amigos.</p>
+              <button type="button" class="btn btn-primary btn-sm" id="socialEmptyFindBtn">🔍 Encontrar amigos</button>
+            </div>`
+          : `<div class="social-friends-grid">
+              ${friends.map((f) => {
+                const actBadge = f.active_days_7d !== null && f.active_days_7d !== undefined
+                  ? `<span class="badge badge-taco">🏋️ ${f.active_days_7d}d ativos (7d)</span>`
+                  : `<span class="badge badge-source">🔒 Atividade privada</span>`;
+                return `
+                  <div class="social-friend-card">
+                    <div class="social-friend-head">
+                      ${renderAvatar(f.avatar_url, f.display_name, 'social-avatar-md')}
+                      <div class="social-friend-meta">
+                        <strong>${esc(f.display_name)}</strong>
+                        <span class="muted small">@${esc(f.username)}</span>
+                        <div class="social-pill-row">
+                          <span class="badge badge-source">${esc(GOAL_LABELS[f.fitness_goal] || f.fitness_goal)}</span>
+                          ${actBadge}
+                        </div>
+                      </div>
+                    </div>
+                    ${f.bio ? `<p class="muted small social-friend-bio">${esc(f.bio)}</p>` : ''}
+                    <div class="social-friend-actions">
+                      <button type="button" class="btn btn-primary btn-xs" data-view-friend="${esc(f.id)}">📊 Ver evolução</button>
+                      <button type="button" class="btn btn-secondary btn-xs" data-compare-friend="${esc(f.id)}">⚔️ Comparar</button>
+                      <button type="button" class="btn btn-ghost btn-xs" data-remove-friend="${esc(f.id)}" title="Remover amizade">Remover</button>
+                      <button type="button" class="btn btn-ghost btn-xs danger-text" data-block-friend="${esc(f.id)}" title="Bloquear usuário">Bloquear</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>`
+        }
+      </div>
+
+      ${State.blocked.length > 0 ? `
+        <div class="card" style="margin-top:16px;">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">SEGURANÇA</span>
+              <h3>Usuários bloqueados (${State.blocked.length})</h3>
+            </div>
+          </div>
+          <div class="social-cards-list">
+            ${State.blocked.map((b) => `
+              <div class="social-user-card">
+                <div class="social-user-left">
+                  ${renderAvatar(b.avatar_url, b.display_name, 'social-avatar-sm')}
+                  <div>
+                    <strong>${esc(b.display_name)}</strong>
+                    <div class="muted small">@${esc(b.username)}</div>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-secondary btn-xs" data-unblock-user="${esc(b.user_id)}">Desbloquear</button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : ''}
+    `;
+
+    $('socialFriendsPrivacyBtn')?.addEventListener('click', openPrivacyModal);
+    $('socialFriendsAddBtn')?.addEventListener('click', () => switchTab('find'));
+    $('socialEmptyFindBtn')?.addEventListener('click', () => switchTab('find'));
+
+    root.querySelectorAll('[data-view-friend]').forEach((btn) => {
+      btn.addEventListener('click', () => openFriendEvolution(btn.dataset.viewFriend, 30));
+    });
+    root.querySelectorAll('[data-compare-friend]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        State.compareFriendId = btn.dataset.compareFriend;
+        switchTab('compare');
+      });
+    });
+    root.querySelectorAll('[data-remove-friend]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Remover esta amizade? O acesso aos dados compartilhados será encerrado imediatamente.')) return;
+        try {
+          await rpc('social_remove_friend', { p_friend_id: btn.dataset.removeFriend });
+          toast('Amizade removida.');
+          await refreshFriends();
+          render();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+    root.querySelectorAll('[data-block-friend]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Bloquear este usuário? Ele perderá acesso imediato e não poderá enviar novas solicitações ou interações.')) return;
+        try {
+          await rpc('social_block_user', { p_target_id: btn.dataset.blockFriend });
+          toast('Usuário bloqueado.');
+          await Promise.all([refreshFriends(), refreshBlocked(), refreshRequests()]);
+          render();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+    root.querySelectorAll('[data-unblock-user]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_unblock_user', { p_target_id: btn.dataset.unblockUser });
+          toast('Usuário desbloqueado.');
+          await refreshBlocked();
+          render();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+  }
+
+  async function openFriendEvolution(friendId, days = 30) {
+    State.selectedFriendId = friendId;
+    State.friendStatsDays = days;
+    State.friendStats = null;
+    State.activeTab = 'friends';
+    render();
+    try {
+      State.friendStats = await rpc('social_get_friend_stats', { p_friend_id: friendId, p_days: days });
+      render();
+    } catch (err) {
+      toast(err.message, 'error');
+      State.selectedFriendId = null;
+      render();
+    }
+  }
+
+  function renderFriendDashboard(root) {
+    if (!State.friendStats) {
+      root.innerHTML = `<div class="card"><p class="muted">Carregando evolução do amigo...</p></div>`;
+      return;
+    }
+
+    const d = State.friendStats;
+    const p = d.profile;
+    const perms = d.permissions || {};
+
+    const lockedBox = (label) => `
+      <div class="social-locked-box">
+        <span>🔒</span>
+        <p class="muted small">${esc(p.display_name)} optou por não compartilhar <strong>${label}</strong>.</p>
+      </div>
+    `;
+
+    root.innerHTML = `
+      <div class="social-friend-dash">
+        <div class="card">
+          <div class="social-dash-topbar">
+            <button type="button" class="btn btn-ghost btn-sm" id="socialBackToFriendsBtn">← Voltar aos amigos</button>
+            <div class="social-period-pills">
+              ${[7, 30, 90].map((days) => `<button type="button" class="btn btn-xs ${State.friendStatsDays === days ? 'btn-primary' : 'btn-secondary'}" data-fstats-days="${days}">${days} dias</button>`).join('')}
+            </div>
+          </div>
+
+          <div class="social-profile-top" style="margin-top:12px;">
+            ${renderAvatar(p.avatar_url, p.display_name, 'social-avatar-lg')}
+            <div>
+              <h3>${esc(p.display_name)}</h3>
+              <p class="muted small">@${esc(p.username)} · ${esc(GOAL_LABELS[p.fitness_goal] || p.fitness_goal)}</p>
+              ${p.bio ? `<p class="small">${esc(p.bio)}</p>` : ''}
+            </div>
+          </div>
+
+          <!-- REACOES E INCENTIVOS -->
+          <div class="social-interact-bar">
+            <div class="social-reactions-row">
+              ${REACTIONS.map((r) => `<button type="button" class="btn btn-secondary btn-xs" data-send-react="${r.type}">${r.icon} ${r.label}</button>`).join('')}
+            </div>
+            <div class="social-encourage-row">
+              <select id="socialEncourageSelect" class="input input-sm">
+                ${ENCOURAGEMENTS.map((m) => `<option value="${m.key}">${esc(m.label)}</option>`).join('')}
+              </select>
+              <button type="button" class="btn btn-primary btn-xs" id="socialSendEncourageBtn">💬 Enviar incentivo</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="socialDashCompareBtn">⚔️ Comparar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 1. CORPORAL -->
+        <div class="card">
+          <div class="card-head"><div><span class="eyebrow">EVOLUÇÃO CORPORAL</span><h3>Peso & Composição</h3></div></div>
+          ${!perms.body || !d.body ? lockedBox('Evolução corporal') : `
+            <div class="kpi-grid-4">
+              <div class="mini-kpi"><span class="muted small">Peso atual</span><strong>${d.body.currentWeight !== null ? fmtNum(d.body.currentWeight) + ' kg' : 'Sem registro'}</strong></div>
+              <div class="mini-kpi"><span class="muted small">Variação 7d</span><strong>${fmtDelta(d.body.weightDelta7d)}</strong></div>
+              <div class="mini-kpi"><span class="muted small">Variação 30d</span><strong>${fmtDelta(d.body.weightDelta30d)}</strong></div>
+              <div class="mini-kpi"><span class="muted small">% Gordura</span><strong>${d.body.bodyFatPct !== null ? fmtNum(d.body.bodyFatPct) + '%' : 'Sem registro'}</strong></div>
+            </div>
+            ${(d.body.weightSeries || []).length >= 2
+              ? `<div class="chart-box" style="height:220px;margin-top:14px;"><canvas id="socialFriendWeightChart"></canvas></div>`
+              : `<p class="muted small" style="margin-top:10px;">Sem registros suficientes de peso neste período para gerar gráfico.</p>`
+            }
+          `}
+        </div>
+
+        <!-- 2. ALIMENTAÇÃO -->
+        <div class="card">
+          <div class="card-head"><div><span class="eyebrow">INDICADORES NUTRICIONAIS</span><h3>Médias & Aderência (${d.periodDays}d)</h3></div></div>
+          ${!perms.nutrition || !d.nutrition ? lockedBox('Alimentação') : `
+            <div class="kpi-grid-4">
+              <div class="mini-kpi"><span class="muted small">Média calórica</span><strong>${d.nutrition.avgCalories !== null ? fmtNum(d.nutrition.avgCalories, 0) + ' kcal' : 'Sem registro'}</strong></div>
+              <div class="mini-kpi"><span class="muted small">Média proteínas</span><strong>${d.nutrition.avgProtein !== null ? fmtNum(d.nutrition.avgProtein, 1) + ' g' : 'Sem registro'}</strong></div>
+              <div class="mini-kpi"><span class="muted small">Dias na meta prot.</span><strong>${d.nutrition.daysLogged > 0 ? d.nutrition.daysHitProtein + ' / ' + d.nutrition.daysLogged : 'Sem registro'}</strong></div>
+              <div class="mini-kpi"><span class="muted small">Aderência</span><strong>${d.nutrition.adherencePct !== null ? fmtNum(d.nutrition.adherencePct, 0) + '%' : 'Sem registro'}</strong></div>
+            </div>
+          `}
+        </div>
+
+        <!-- 3. TREINAMENTO -->
+        <div class="card">
+          <div class="card-head"><div><span class="eyebrow">TREINAMENTO</span><h3>Frequência & Cargas (${d.periodDays}d)</h3></div></div>
+          ${!perms.training || !d.training ? lockedBox('Treinamento') : `
+            <div class="kpi-grid-4">
+              <div class="mini-kpi"><span class="muted small">Treinos totais</span><strong>${d.training.totalWorkouts}</strong></div>
+              <div class="mini-kpi"><span class="muted small">Musculação</span><strong>${d.training.strengthSessions}</strong></div>
+              <div class="mini-kpi"><span class="muted small">Cardio</span><strong>${d.training.cardioSessions}</strong></div>
+              <div class="mini-kpi"><span class="muted small">Frequência semanal</span><strong>${fmtNum(d.training.weeklyFrequency, 1)}x/sem</strong></div>
+            </div>
+            ${(d.training.topLoads || []).length > 0 ? `
+              <div style="margin-top:14px;">
+                <h4 class="small muted" style="margin-bottom:8px;">Principais cargas registradas</h4>
+                <div class="social-loads-list">
+                  ${d.training.topLoads.map((l) => `
+                    <div class="social-load-item">
+                      <span>${esc(l.exercise)}</span>
+                      <strong>${fmtNum(l.bestKg, 1)} kg ${l.deltaKg !== 0 ? `<small class="muted">(${fmtDelta(l.deltaKg)})</small>` : ''}</strong>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+          `}
+        </div>
+
+        <!-- 4. CONSISTÊNCIA -->
+        <div class="card">
+          <div class="card-head"><div><span class="eyebrow">CONSISTÊNCIA</span><h3>Disciplina & Sequência</h3></div></div>
+          ${!perms.consistency || !d.consistency ? lockedBox('Consistência') : `
+            <div class="kpi-grid-4">
+              <div class="mini-kpi"><span class="muted small">Sequência ativa</span><strong>🔥 ${d.consistency.activeStreakDays} dias</strong></div>
+              <div class="mini-kpi"><span class="muted small">Dias c/ registro</span><strong>${d.consistency.daysWithFoodLog} / ${d.periodDays}</strong></div>
+              <div class="mini-kpi"><span class="muted small">Dias de treino</span><strong>${d.consistency.daysWithWorkout}</strong></div>
+              <div class="mini-kpi"><span class="muted small">Freq. registros</span><strong>${fmtNum(d.consistency.loggingFrequencyPct, 0)}%</strong></div>
+            </div>
+          `}
+        </div>
+      </div>
+    `;
+
+    $('socialBackToFriendsBtn')?.addEventListener('click', () => {
+      State.selectedFriendId = null;
+      State.friendStats = null;
+      render();
+    });
+    $('socialDashCompareBtn')?.addEventListener('click', () => {
+      State.compareFriendId = p.id;
+      State.selectedFriendId = null;
+      switchTab('compare');
+    });
+    root.querySelectorAll('[data-fstats-days]').forEach((btn) => {
+      btn.addEventListener('click', () => openFriendEvolution(p.id, Number(btn.dataset.fstatsDays)));
+    });
+    root.querySelectorAll('[data-send-react]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_send_interaction', {
+            p_target_id: p.id,
+            p_reaction_type: btn.dataset.sendReact,
+            p_activity_ref: `dash_${new Date().toISOString().slice(0, 10)}`
+          });
+          toast('Reação enviada!');
+        } catch (err) { toast(err.message, 'warn'); }
+      });
+    });
+    $('socialSendEncourageBtn')?.addEventListener('click', async () => {
+      const key = $('socialEncourageSelect')?.value;
+      try {
+        await rpc('social_send_interaction', {
+          p_target_id: p.id,
+          p_reaction_type: 'encouragement',
+          p_message_key: key
+        });
+        toast('Incentivo enviado para ' + p.display_name + '!');
+      } catch (err) { toast(err.message, 'warn'); }
+    });
+
+    // Render Chart.js weight curve if authorized
+    if (perms.body && d.body && (d.body.weightSeries || []).length >= 2 && global.Chart) {
+      destroySocialChart('friendWeight');
+      const canvas = $('socialFriendWeightChart');
+      if (canvas) {
+        const colors = deps.getThemeChartColors ? deps.getThemeChartColors() : { text: '#94a3b8', grid: 'rgba(148,163,184,0.12)' };
+        State.charts.friendWeight = new global.Chart(canvas, {
+          type: 'line',
+          data: {
+            labels: d.body.weightSeries.map((pt) => fmtDateShort(pt.date).slice(0, 5)),
+            datasets: [{
+              label: 'Peso (kg)',
+              data: d.body.weightSeries.map((pt) => pt.weight),
+              borderColor: '#10b981',
+              backgroundColor: 'rgba(16, 185, 129, 0.14)',
+              fill: true,
+              tension: 0.3
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
+              y: { ticks: { color: colors.text }, grid: { color: colors.grid } }
+            }
+          }
+        });
+      }
+    }
+  }
+
+  // --- SUB-ABA 5: COMPARAÇÕES ---
+  async function loadCompareData() {
+    if (!State.compareFriendId) return;
+    State.compareData = null;
+    render();
+    try {
+      State.compareData = await rpc('social_compare_friends', {
+        p_friend_id: State.compareFriendId,
+        p_days: State.compareDays
+      });
+      render();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  function renderCompareTab(root) {
+    const friends = State.friends || [];
+    if (friends.length === 0) {
+      root.innerHTML = `<div class="card social-empty-box"><p class="muted">Adicione amigos para comparar consistência e evolução em períodos equivalentes.</p></div>`;
+      return;
+    }
+    if (!State.compareFriendId || !friends.some((f) => f.id === State.compareFriendId)) {
+      State.compareFriendId = friends[0].id;
+    }
+
+    root.innerHTML = `
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">DESEMPENHO & CONSISTÊNCIA</span>
+            <h3>Comparação entre amigos</h3>
+          </div>
+          <div class="social-compare-controls">
+            <select id="socialCompareFriendSelect" class="input input-sm">
+              ${friends.map((f) => `<option value="${esc(f.id)}" ${f.id === State.compareFriendId ? 'selected' : ''}>${esc(f.display_name)} (@${esc(f.username)})</option>`).join('')}
+            </select>
+            <div class="social-period-pills">
+              ${[7, 30, 90].map((d) => `<button type="button" class="btn btn-xs ${State.compareDays === d ? 'btn-primary' : 'btn-secondary'}" data-cmp-days="${d}">${d}d</button>`).join('')}
+            </div>
+          </div>
+        </div>
+        <div id="socialCompareBody" style="margin-top:14px;">
+          ${State.compareData ? renderCompareBodyHtml(State.compareData) : `<p class="muted small">Carregando comparação...</p>`}
+        </div>
+      </div>
+    `;
+
+    $('socialCompareFriendSelect')?.addEventListener('change', (e) => {
+      State.compareFriendId = e.target.value;
+      loadCompareData();
+    });
+    root.querySelectorAll('[data-cmp-days]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        State.compareDays = Number(btn.dataset.cmpDays);
+        loadCompareData();
+      });
+    });
+
+    if (!State.compareData || State.compareData.friend?.profile?.id !== State.compareFriendId || State.compareData.periodDays !== State.compareDays) {
+      loadCompareData();
+      return;
+    }
+
+    // Gráfico comparativo de consistência (Chart.js)
+    const c = State.compareData;
+    const fp = c.friend.permissions || {};
+    if ((fp.training || fp.consistency) && global.Chart) {
+      destroySocialChart('compareChart');
+      const canvas = $('socialCompareChart');
+      if (canvas) {
+        const colors = deps.getThemeChartColors ? deps.getThemeChartColors() : { text: '#94a3b8', grid: 'rgba(148,163,184,0.12)' };
+        State.charts.compareChart = new global.Chart(canvas, {
+          type: 'bar',
+          data: {
+            labels: ['Treinos', 'Cardio', 'Dias c/ registro', 'Sequência ativa'],
+            datasets: [
+              {
+                label: c.me.profile.display_name,
+                data: [
+                  c.me.training.totalWorkouts || 0,
+                  c.me.training.cardioSessions || 0,
+                  c.me.consistency.daysWithFoodLog || 0,
+                  c.me.consistency.activeStreakDays || 0
+                ],
+                backgroundColor: 'rgba(16, 185, 129, 0.78)',
+                borderRadius: 6
+              },
+              {
+                label: c.friend.profile.display_name,
+                data: [
+                  fp.training ? (c.friend.training?.totalWorkouts || 0) : null,
+                  fp.training ? (c.friend.training?.cardioSessions || 0) : null,
+                  fp.consistency ? (c.friend.consistency?.daysWithFoodLog || 0) : null,
+                  fp.consistency ? (c.friend.consistency?.activeStreakDays || 0) : null
+                ],
+                backgroundColor: 'rgba(59, 130, 246, 0.78)',
+                borderRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: colors.text } } },
+            scales: {
+              x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
+              y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+            }
+          }
+        });
+      }
+    }
+  }
+
+  function renderCompareBodyHtml(c) {
+    const me = c.me;
+    const fr = c.friend;
+    const fp = fr.permissions || {};
+
+    const row = (label, myVal, frVal, allowed) => `
+      <div class="social-cmp-row">
+        <div class="social-cmp-val me">${esc(myVal)}</div>
+        <div class="social-cmp-label">${esc(label)}</div>
+        <div class="social-cmp-val fr">${allowed ? esc(frVal) : '<span class="muted">🔒 Privado</span>'}</div>
+      </div>
+    `;
+
+    const myDelta = c.periodDays === 7 ? me.body.weightDelta7d : (c.periodDays === 90 ? me.body.weightDelta90d : me.body.weightDelta30d);
+    const frDelta = fr.body ? (c.periodDays === 7 ? fr.body.weightDelta7d : (c.periodDays === 90 ? fr.body.weightDelta90d : fr.body.weightDelta30d)) : null;
+
+    return `
+      ${c.goalsDifferent ? `
+        <div class="social-context-alert">
+          ℹ️ <strong>Objetivos diferentes:</strong> Você está em <strong>${esc(GOAL_LABELS[me.profile.fitness_goal] || me.profile.fitness_goal)}</strong> e ${esc(fr.profile.display_name)} está em <strong>${esc(GOAL_LABELS[fr.profile.fitness_goal] || fr.profile.fitness_goal)}</strong>. Priorize consistência, frequência e cumprimento individual de metas em vez de peso absoluto.
+        </div>
+      ` : ''}
+
+      <div class="social-cmp-headers">
+        <div class="social-cmp-user">${renderAvatar(me.profile.avatar_url, me.profile.display_name, 'social-avatar-sm')} <strong>${esc(me.profile.display_name)}</strong></div>
+        <span class="muted small">Últimos ${c.periodDays} dias</span>
+        <div class="social-cmp-user">${renderAvatar(fr.profile.avatar_url, fr.profile.display_name, 'social-avatar-sm')} <strong>${esc(fr.profile.display_name)}</strong></div>
+      </div>
+
+      <div class="social-cmp-table">
+        ${row('Treinos realizados', `${me.training.totalWorkouts}`, `${fr.training?.totalWorkouts ?? 0}`, fp.training)}
+        ${row('Sessões de cardio', `${me.training.cardioSessions}`, `${fr.training?.cardioSessions ?? 0}`, fp.training)}
+        ${row('Frequência semanal', `${fmtNum(me.training.weeklyFrequency, 1)}x/sem`, `${fmtNum(fr.training?.weeklyFrequency, 1)}x/sem`, fp.training)}
+        ${row('Dias c/ registro alimentar', `${me.consistency.daysWithFoodLog}d`, `${fr.consistency?.daysWithFoodLog ?? 0}d`, fp.consistency)}
+        ${row('Sequência de dias ativos', `🔥 ${me.consistency.activeStreakDays}d`, `🔥 ${fr.consistency?.activeStreakDays ?? 0}d`, fp.consistency)}
+        ${row('Aderência às metas', me.nutrition.adherencePct !== null ? `${fmtNum(me.nutrition.adherencePct, 0)}%` : 'Sem registro', fr.nutrition?.adherencePct !== null && fr.nutrition?.adherencePct !== undefined ? `${fmtNum(fr.nutrition.adherencePct, 0)}%` : 'Sem registro', fp.nutrition)}
+        ${row(`Variação de peso (${c.periodDays}d)`, fmtDelta(myDelta), fmtDelta(frDelta), fp.body)}
+        ${row('% Gordura corporal', me.body.bodyFatPct !== null ? `${fmtNum(me.body.bodyFatPct)}%` : 'Sem registro', fr.body?.bodyFatPct !== null && fr.body?.bodyFatPct !== undefined ? `${fmtNum(fr.body.bodyFatPct)}%` : 'Sem registro', fp.body)}
+      </div>
+
+      ${(fp.training || fp.consistency)
+        ? `<div class="chart-box" style="height:230px;margin-top:16px;"><canvas id="socialCompareChart"></canvas></div>`
+        : `<p class="muted small" style="margin-top:12px;">Gráfico indisponível porque o amigo manteve Treinamento e Consistência privados.</p>`
+      }
+    `;
+  }
+
+  // --- SUB-ABA 6: DESAFIOS ENTRE AMIGOS ---
+  function renderChallengesTab(root) {
+    const list = State.challenges || [];
+    const todayIso = new Date().toISOString().slice(0, 10);
+
+    root.innerHTML = `
+      <div class="social-challenges-layout">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">MODELOS RÁPIDOS</span>
+              <h3>Criar desafio</h3>
+            </div>
+          </div>
+          <div class="social-template-chips">
+            ${CHALLENGE_TEMPLATES.map((t, idx) => `
+              <button type="button" class="social-tpl-chip" data-ch-tpl="${idx}">
+                <small class="muted">${esc(t.group)}</small>
+                <strong>${esc(t.title)}</strong>
+              </button>
+            `).join('')}
+          </div>
+
+          <form id="socialCreateChallengeForm" class="social-form" style="margin-top:14px;">
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="chTitle">Nome do desafio *</label>
+                <input type="text" id="chTitle" class="input" required minlength="3" maxlength="100" value="${esc(CHALLENGE_TEMPLATES[0].title)}" />
+              </div>
+              <div class="form-group">
+                <label for="chType">Tipo mensurável *</label>
+                <select id="chType" class="input">
+                  <option value="workouts_count">Treinos concluídos</option>
+                  <option value="cardio_count">Sessões de cardio</option>
+                  <option value="weekly_workouts">Treinos na semana</option>
+                  <option value="protein_days">Dias batendo meta de proteína</option>
+                  <option value="food_streak">Dias consecutivos registrando dieta</option>
+                  <option value="calorie_days">Dias cumprindo meta calórica</option>
+                  <option value="activity_streak">Dias consecutivos ativos</option>
+                  <option value="weekly_goals">Dias batendo metas completas</option>
+                  <option value="routine_days">Dias com rotina ativa</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="chDesc">Descrição</label>
+              <input type="text" id="chDesc" class="input" maxlength="300" value="${esc(CHALLENGE_TEMPLATES[0].desc)}" />
+            </div>
+            <div class="form-grid-3">
+              <div class="form-group">
+                <label for="chTarget">Meta numérica *</label>
+                <input type="number" id="chTarget" class="input" min="1" max="365" required value="20" />
+              </div>
+              <div class="form-group">
+                <label for="chStart">Início *</label>
+                <input type="date" id="chStart" class="input" required value="${todayIso}" min="${todayIso}" />
+              </div>
+              <div class="form-group">
+                <label for="chDuration">Duração (dias) *</label>
+                <input type="number" id="chDuration" class="input" min="1" max="180" required value="30" />
+              </div>
+            </div>
+
+            ${State.friends.length > 0 ? `
+              <div class="form-group">
+                <label>Convidar amigos (opcional)</label>
+                <div class="social-invite-checks">
+                  ${State.friends.map((f) => `
+                    <label class="checkbox-pill">
+                      <input type="checkbox" name="chInvite" value="${esc(f.id)}" />
+                      <span>${esc(f.display_name)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+            ` : `<p class="muted small">Você pode criar um desafio individual agora ou adicionar amigos para convidá-los.</p>`}
+
+            <p class="muted small">🛡️ O progresso é calculado automaticamente a partir dos registros reais do aplicativo (lançamentos retroativos não contam).</p>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="chCreateBtn">🏆 Criar desafio</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <span class="eyebrow">SEUS DESAFIOS</span>
+              <h3>Ativos, convites e histórico (${list.length})</h3>
+            </div>
+          </div>
+          ${list.length === 0
+            ? `<p class="muted small">Você ainda não participa de nenhum desafio. Escolha um modelo acima para começar!</p>`
+            : `<div class="social-challenges-list">
+                ${list.map((c) => renderChallengeCardHtml(c)).join('')}
+              </div>`
+          }
+        </div>
+      </div>
+    `;
+
+    root.querySelectorAll('[data-ch-tpl]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tpl = CHALLENGE_TEMPLATES[Number(btn.dataset.chTpl)];
+        if (!tpl) return;
+        $('chTitle').value = tpl.title;
+        $('chType').value = tpl.type;
+        $('chDesc').value = tpl.desc;
+        $('chTarget').value = tpl.target;
+        $('chDuration').value = tpl.days;
+      });
+    });
+
+    $('socialCreateChallengeForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('chCreateBtn');
+      btn.disabled = true;
+      try {
+        const startStr = $('chStart').value;
+        const dur = Math.max(1, Number($('chDuration').value) || 7);
+        const startDt = new Date(`${startStr}T12:00:00`);
+        startDt.setDate(startDt.getDate() + dur - 1);
+        const endStr = startDt.toISOString().slice(0, 10);
+        const invitees = Array.from(root.querySelectorAll('input[name="chInvite"]:checked')).map((el) => el.value);
+
+        await rpc('social_create_challenge', {
+          p_title: $('chTitle').value.trim(),
+          p_description: $('chDesc').value.trim(),
+          p_challenge_type: $('chType').value,
+          p_target_value: Number($('chTarget').value),
+          p_start_date: startStr,
+          p_end_date: endStr,
+          p_invite_user_ids: invitees
+        });
+        toast('Desafio criado com sucesso!');
+        await refreshChallenges();
+        render();
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+
+    root.querySelectorAll('[data-ch-accept]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_respond_challenge', { p_challenge_id: btn.dataset.chAccept, p_accept: true });
+          toast('Você entrou no desafio!');
+          await refreshChallenges();
+          render();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+    root.querySelectorAll('[data-ch-reject]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_respond_challenge', { p_challenge_id: btn.dataset.chReject, p_accept: false });
+          toast('Convite recusado.');
+          await refreshChallenges();
+          render();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+    root.querySelectorAll('[data-ch-cancel]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Cancelar este desafio para todos os participantes?')) return;
+        try {
+          await rpc('social_cancel_challenge', { p_challenge_id: btn.dataset.chCancel });
+          toast('Desafio cancelado.');
+          await refreshChallenges();
+          render();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+  }
+
+  function renderChallengeCardHtml(c) {
+    const uid = getUser()?.id;
+    const isCreator = c.creator_id === uid;
+    const statusMap = { active: 'Ativo', completed: 'Concluído', cancelled: 'Cancelado' };
+    const myPct = Math.min(100, Math.round(((Number(c.my_progress) || 0) / Math.max(1, Number(c.target_value))) * 100));
+
+    return `
+      <div class="social-challenge-card">
+        <div class="social-ch-head">
+          <div>
+            <strong>🏆 ${esc(c.title)}</strong>
+            <div class="muted small">${fmtDateShort(c.start_date)} até ${fmtDateShort(c.end_date)} · ${c.status === 'active' ? `${c.days_remaining}d restantes` : statusMap[c.status]}</div>
+          </div>
+          <span class="badge ${c.status === 'active' ? 'badge-taco' : 'badge-source'}">${statusMap[c.status] || c.status}</span>
+        </div>
+        ${c.description ? `<p class="muted small" style="margin:6px 0;">${esc(c.description)}</p>` : ''}
+
+        ${c.my_status === 'invited' && c.status === 'active' ? `
+          <div class="social-ch-invite-bar">
+            <span class="small">Você foi convidado para este desafio!</span>
+            <div>
+              <button type="button" class="btn btn-primary btn-xs" data-ch-accept="${esc(c.id)}">✓ Aceitar</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-ch-reject="${esc(c.id)}">Recusar</button>
+            </div>
+          </div>
+        ` : `
+          <div class="social-ch-my-progress">
+            <div class="social-ch-prog-label">
+              <span class="small">Seu progresso</span>
+              <strong>${fmtNum(c.my_progress, 0)} / ${c.target_value} (${myPct}%)</strong>
+            </div>
+            <div class="progress-track"><div class="progress-fill" style="width:${myPct}%;"></div></div>
+          </div>
+        `}
+
+        <div class="social-ch-participants">
+          <small class="muted">Participantes (${(c.participants || []).length}):</small>
+          ${(c.participants || []).map((pt) => `
+            <div class="social-ch-part-row">
+              <div class="social-ch-part-user">
+                ${renderAvatar(pt.avatar_url, pt.display_name, 'social-avatar-xs')}
+                <span class="small">${esc(pt.display_name)}</span>
+                ${pt.status === 'invited' ? '<span class="badge badge-source">Convidado</span>' : ''}
+              </div>
+              <div class="social-ch-part-bar">
+                <div class="progress-track mini"><div class="progress-fill" style="width:${pt.pct || 0}%;"></div></div>
+                <small>${fmtNum(pt.progress, 0)}/${c.target_value}</small>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        ${isCreator && c.status === 'active' ? `
+          <div style="margin-top:8px;text-align:right;">
+            <button type="button" class="btn btn-ghost btn-xs danger-text" data-ch-cancel="${esc(c.id)}">Cancelar desafio</button>
+          </div>
+        ` : ''}
+      </div>
+    `;
+  }
+
+  // =========================================================================
+  // MODAIS: EDITAR PERFIL, PRIVACIDADE E NOTIFICAÇÕES
+  // =========================================================================
+
+  function openEditProfileModal() {
+    const modal = $('socialModal');
+    const body = $('socialModalBody');
+    const title = $('socialModalTitle');
+    if (!modal || !body || !State.profile) return;
+    const p = State.profile;
+    title.textContent = 'Editar Perfil Social';
+    body.innerHTML = `
+      <form id="socialEditForm" class="social-form">
+        <div class="form-group">
+          <label for="seDisplayName">Nome de exibição *</label>
+          <input type="text" id="seDisplayName" class="input" required minlength="2" maxlength="60" value="${esc(p.display_name)}" />
+        </div>
+        <div class="form-group">
+          <label for="seUsername">Username exclusivo *</label>
+          <input type="text" id="seUsername" class="input" required minlength="3" maxlength="20" pattern="[a-z0-9_.]+" value="${esc(p.username)}" />
+        </div>
+        <div class="form-group">
+          <label for="seGoal">Objetivo principal</label>
+          <select id="seGoal" class="input">
+            <option value="emagrecimento" ${p.fitness_goal === 'emagrecimento' ? 'selected' : ''}>Emagrecimento</option>
+            <option value="hipertrofia" ${p.fitness_goal === 'hipertrofia' ? 'selected' : ''}>Hipertrofia</option>
+            <option value="manutencao" ${p.fitness_goal === 'manutencao' ? 'selected' : ''}>Manutenção</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="seBio">Descrição</label>
+          <input type="text" id="seBio" class="input" maxlength="180" value="${esc(p.bio || '')}" />
+        </div>
+        <div class="form-group">
+          <label for="seAvatarFile">Trocar foto de perfil</label>
+          <input type="file" id="seAvatarFile" class="input" accept="image/jpeg,image/png,image/webp" />
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="seSearchable" ${p.searchable ? 'checked' : ''} />
+          <span>Aparecer na pesquisa de amigos</span>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary" id="seSaveBtn">Salvar alterações</button>
+          <button type="button" class="btn btn-secondary" id="seCancelBtn">Cancelar</button>
+        </div>
+      </form>
+    `;
+    modal.classList.remove('hidden');
+
+    $('seCancelBtn')?.addEventListener('click', closeSocialModal);
+    $('socialEditForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = $('seSaveBtn');
+      btn.disabled = true;
+      btn.textContent = 'Salvando...';
+      try {
+        let avatarUrl = null;
+        const file = $('seAvatarFile')?.files?.[0];
+        if (file) avatarUrl = await uploadAvatarFile(file);
+
+        await rpc('social_upsert_profile', {
+          p_username: $('seUsername').value.trim().toLowerCase(),
+          p_display_name: $('seDisplayName').value.trim(),
+          p_bio: $('seBio').value.trim(),
+          p_fitness_goal: $('seGoal').value,
+          p_avatar_url: avatarUrl,
+          p_searchable: $('seSearchable').checked
+        });
+        toast('Perfil social atualizado!');
+        closeSocialModal();
+        await refreshProfile();
+        render();
+      } catch (err) {
+        toast(err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Salvar alterações';
+      }
+    });
+  }
+
+  function openPrivacyModal() {
+    const modal = $('socialModal');
+    const body = $('socialModalBody');
+    const title = $('socialModalTitle');
+    if (!modal || !body) return;
+    title.textContent = 'Privacidade & Compartilhamento';
+
+    body.innerHTML = `
+      <p class="muted small" style="margin-bottom:12px;">
+        Escolha individualmente o que seus <strong>amigos aceitos</strong> podem ver. O padrão de toda conta nova é <strong>Não compartilhar</strong>.
+      </p>
+      <div class="social-privacy-list">
+        ${PRIVACY_META.map((cat) => `
+          <label class="social-privacy-item">
+            <div>
+              <strong>${cat.icon} ${cat.title}</strong>
+              <p class="muted small">${cat.desc}</p>
+            </div>
+            <input type="checkbox" class="social-toggle" data-priv-cat="${cat.key}" ${State.privacy[cat.key] ? 'checked' : ''} />
+          </label>
+        `).join('')}
+      </div>
+      <div class="social-never-shared-box">
+        <strong>🛡️ Nunca compartilhado com ninguém:</strong>
+        <span class="small muted">refeições detalhadas, alimentos individuais, e-mail, dados médicos, medicações, aplicações e anotações privadas.</span>
+      </div>
+    `;
+    modal.classList.remove('hidden');
+
+    body.querySelectorAll('[data-priv-cat]').forEach((cb) => {
+      cb.addEventListener('change', async () => {
+        const cat = cb.dataset.privCat;
+        const enabled = cb.checked;
+        try {
+          State.privacy = await rpc('social_set_privacy', { p_category: cat, p_enabled: enabled });
+          toast(enabled ? 'Compartilhamento ativado para amigos.' : 'Categoria definida como privada.');
+          render();
+        } catch (err) {
+          cb.checked = !enabled;
+          toast(err.message, 'error');
+        }
+      });
+    });
+  }
+
+  function openNotificationsModal() {
+    const modal = $('socialModal');
+    const title = $('socialModalTitle');
+    if (!modal || !title) return;
+    if (!getUser()) {
+      toast('Conecte sua conta na nuvem para ver notificações sociais.', 'warn');
+      return;
+    }
+    title.textContent = 'Notificações Sociais';
+    modal.classList.remove('hidden');
+    renderNotificationsModalContent();
+    refreshNotifications();
+  }
+
+  function renderNotificationsModalContent() {
+    const modal = $('socialModal');
+    const body = $('socialModalBody');
+    const title = $('socialModalTitle');
+    if (!modal || modal.classList.contains('hidden') || !body || title?.textContent !== 'Notificações Sociais') return;
+
+    const items = State.notifications.items || [];
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <span class="muted small">${State.notifications.unread_count || 0} não lidas</span>
+        ${items.length > 0 ? `<button type="button" class="btn btn-secondary btn-xs" id="socialMarkAllReadBtn">✓ Marcar todas como lidas</button>` : ''}
+      </div>
+      ${items.length === 0
+        ? `<p class="muted small">Nenhuma notificação por enquanto.</p>`
+        : `<div class="social-notif-list">
+            ${items.map((n) => `
+              <div class="social-notif-item ${n.read_at ? '' : 'unread'}">
+                <div class="social-notif-body">
+                  <span>${esc(n.message)}</span>
+                  <small class="muted">${fmtTimeAgo(n.created_at)}</small>
+                </div>
+                ${!n.read_at ? `<button type="button" class="btn btn-ghost btn-xs" data-mark-one="${esc(n.id)}">✓</button>` : ''}
+              </div>
+            `).join('')}
+          </div>`
+      }
+    `;
+
+    $('socialMarkAllReadBtn')?.addEventListener('click', async () => {
+      try {
+        await rpc('social_mark_notifications_read', { p_ids: null });
+        await refreshNotifications();
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    body.querySelectorAll('[data-mark-one]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await rpc('social_mark_notifications_read', { p_ids: [btn.dataset.markOne] });
+          await refreshNotifications();
+        } catch (err) { toast(err.message, 'error'); }
+      });
+    });
+  }
+
+  function closeSocialModal() {
+    $('socialModal')?.classList.add('hidden');
+  }
+
+  function switchTab(tabId) {
+    State.activeTab = tabId;
+    if (tabId !== 'friends') State.selectedFriendId = null;
+    render();
+  }
+
+  // =========================================================================
+  // INICIALIZAÇÃO
+  // =========================================================================
+
+  function bindStaticEvents() {
+    $('socialSubTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-social-tab]');
+      if (btn) switchTab(btn.dataset.socialTab);
+    });
+    $('topbarNotifBtn')?.addEventListener('click', openNotificationsModal);
+    $('socialModalCloseBtn')?.addEventListener('click', closeSocialModal);
+    $('socialModal')?.addEventListener('click', (e) => {
+      if (e.target === $('socialModal')) closeSocialModal();
+    });
+  }
+
+  function init(options) {
+    deps = { ...deps, ...(options || {}) };
+    if (!State.initialized) {
+      bindStaticEvents();
+      State.initialized = true;
+    }
+    if (deps.Cloud && typeof deps.Cloud.subscribe === 'function') {
+      deps.Cloud.subscribe((snap) => {
+        if (snap.user && (snap.eventType === 'remote_applied' || snap.eventType === 'migrated_to_cloud' || snap.eventType === 'synced_new_account' || snap.status === 'synced')) {
+          if (!State.profile && !State.loading) {
+            refreshNotifications();
+            refreshRequests();
+            subscribeNotificationsRealtime();
+          }
+        } else if (!snap.user && snap.eventType === 'signed_out') {
+          State.profile = null;
+          State.friends = [];
+          State.requests = { received: [], sent: [] };
+          State.challenges = [];
+          State.notifications = { unread_count: 0, items: [] };
+          updateNotificationBadges();
+          render();
+        }
+      });
+    }
+  }
+
+  function onViewEnter() {
+    refreshAll();
+  }
+
+  global.NutriSocial = {
+    init,
+    onViewEnter,
+    refreshAll,
+    refreshNotifications,
+    switchTab
+  };
+})(window);

@@ -128,6 +128,7 @@
     applications: { title: 'Aplicação', subtitle: 'Controle de datas, horários, doses (mg) e peso na hora da aplicação' },
     medications: { title: 'Medicação', subtitle: 'Projeção automática de horários e lembretes a cada 30 minutos até confirmar' },
     reports: { title: 'Relatórios e Análises', subtitle: 'Médias, aderência às metas e exportação' },
+    social: { title: 'Social', subtitle: 'Amigos, evoluções compartilhadas, comparações e desafios' },
     settings: { title: 'Perfil Corporal', subtitle: 'Anamnese, rotina de treinos, metas e backup' }
   };
 
@@ -308,6 +309,7 @@
       case 'applications': renderApplicationsView(); break;
       case 'medications': renderMedicationsView(); break;
       case 'reports': renderReports(); break;
+      case 'social': global.NutriSocial?.onViewEnter(); break;
       case 'settings': renderSettingsView(); break;
     }
     global.NutriAssistant?.refreshContext();
@@ -7535,6 +7537,15 @@
     }
     if (Cloud) {
       Cloud.init(Store);
+    }
+    if (global.NutriSocial) {
+      global.NutriSocial.init({
+        Cloud,
+        Store,
+        showToast,
+        getThemeChartColors,
+        openCloudLogin: () => $('sidebarLoginBtn')?.click()
+      });
     }
 
     // Primeiro acesso / novo dispositivo: abre tela de boas-vindas + anamnese em branco
