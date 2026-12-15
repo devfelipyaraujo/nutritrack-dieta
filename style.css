@@ -4392,6 +4392,39 @@ html, body {
 }
 
 @media (max-width: 720px) {
+  .topbar-right {
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .topbar-right .date-navigator {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 3px;
+    padding: 3px 5px;
+  }
+  .topbar-right .date-input-compact {
+    width: 112px;
+    min-width: 0;
+    font-size: 11.5px;
+    padding: 4px 4px;
+  }
+  .topbar-right .btn-chip {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  .topbar-right .icon-btn {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+  }
+  .topbar-right .ai-topbar-btn {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    flex-shrink: 0;
+  }
   .social-two-col { grid-template-columns: 1fr; }
   .social-cmp-row { grid-template-columns: 0.9fr 1.3fr 0.9fr; font-size: 12px; padding: 8px; }
   .social-subtabs { overflow-x: auto; flex-wrap: nowrap; padding-bottom: 4px; }
