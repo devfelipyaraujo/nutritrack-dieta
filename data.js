@@ -1146,6 +1146,23 @@
       sourceDetail: 'Tabela TACO (alface crua — ref. 20 g ≈ 2 folhas)'
     },
     {
+      id: 'food_couve_galega',
+      name: 'Folha de couve galega (crua)',
+      category: 'Verduras e Legumes',
+      preparation: 'cru',
+      refQty: 30,
+      unit: 'g',
+      calories: 9,
+      protein: 0.9,
+      carbs: 1.3,
+      fat: 0.2,
+      saturatedFat: null,
+      fiber: 1.2,
+      sodium: null,
+      sourceType: 'manual',
+      sourceDetail: 'Cadastro manual (1 folha média crua ≈ 30 g · Vit. A 150 µg · Vit. C 36 mg · Vit. K 180 µg · Cálcio 45 mg · Potássio 100 mg)'
+    },
+    {
       id: 'food_tomate',
       name: 'Tomate',
       category: 'Verduras e Legumes',

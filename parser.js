@@ -227,6 +227,7 @@
     if (['ml', 'mls', 'mililitro', 'mililitros'].includes(u)) return 'ml';
     if (['l', 'lt', 'litro', 'litros'].includes(u)) return 'l';
     if (['un', 'und', 'unid', 'unidade', 'unidades'].includes(u)) return 'unidade';
+    if (['folha', 'folhas'].includes(u)) return 'folha';
     if (['fatia', 'fatias'].includes(u)) return 'fatia';
     if (['colher', 'colheres', 'cs', 'colher de sopa', 'colheres de sopa'].includes(u)) return 'colher de sopa';
     if (['colher de sobremesa', 'colheres de sobremesa'].includes(u)) return 'colher de sobremesa';
@@ -364,7 +365,11 @@
     } else if (/abacate/.test(name)) {
       add('colher de sopa', 'Colher de sopa', 30);
       add('unidade', 'Meio abacate', 100);
-    } else if (/tomate|pepino|cenoura|alface|brocolis|couve|salada/.test(name)) {
+    } else if (/couve.*galega|\bcouve\b/.test(name)) {
+      add('folha', 'Folha média', 30);
+      add('unidade', 'Folha média', 30);
+      add('colher de sopa', 'Colher de sopa (picada)', 15);
+    } else if (/tomate|pepino|cenoura|alface|brocolis|salada/.test(name)) {
       add('colher de sopa', 'Colher de sopa', 20);
       add('unidade', 'Unidade média', 80);
     } else {
@@ -402,6 +407,7 @@
         'xícara': food.unit === 'ml' ? 200 : 120,
         'fatia': 30,
         'filé': 120,
+        'folha': 20,
         'scoop': food.refQty || 30,
         'porção': food.refQty || 100
       };
@@ -436,7 +442,7 @@
     let name = text;
 
     // 1. Tenta número inicial (ex.: "150g de frango", "1 colher de requeijão", "2 colheres de sopa de arroz")
-    const numRegex = /^(\d+(?:[.,]\d+)?)\s*(?:(colher(?:es)?\s+de\s+(?:sopa|sobremesa|ch[aá])|colher(?:es)?|gramas?|grs?|g|kg|quilos?|mls?|ml|litros?|lts?|l|unidades?|unids?|und|un|fatias?|conchas?(?:\s+m[eé]dias?)?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?|dosador(?:es)?|fil[eé]s?)\b)?\s*(?:de\s+|da\s+|do\s+)?(.+)$/i;
+    const numRegex = /^(\d+(?:[.,]\d+)?)\s*(?:(colher(?:es)?\s+de\s+(?:sopa|sobremesa|ch[aá])|colher(?:es)?|gramas?|grs?|g|kg|quilos?|mls?|ml|litros?|lts?|l|unidades?|unids?|und|un|folhas?|fatias?|conchas?(?:\s+m[eé]dias?)?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?|dosador(?:es)?|fil[eé]s?)\b)?\s*(?:de\s+|da\s+|do\s+)?(.+)$/i;
     const mNum = text.match(numRegex);
 
     if (mNum) {
@@ -459,7 +465,7 @@
           if (NUMBER_WORDS[wNorm] !== undefined) {
             qty = NUMBER_WORDS[wNorm];
             const rest = wordMatch[2].trim();
-            const unitRest = rest.match(/^(colher(?:es)?\s+de\s+(?:sopa|sobremesa|ch[aá])|colher(?:es)?|gramas?|grs?|g|ml|unidades?|fatias?|conchas?(?:\s+m[eé]dias?)?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?|dosador(?:es)?|fil[eé]s?)\b\s*(?:de\s+|da\s+|do\s+)?(.+)$/i);
+            const unitRest = rest.match(/^(colher(?:es)?\s+de\s+(?:sopa|sobremesa|ch[aá])|colher(?:es)?|gramas?|grs?|g|ml|unidades?|folhas?|fatias?|conchas?(?:\s+m[eé]dias?)?|copos?|x[ií]caras?|por[cç][oõ]es|por[cç][aã]o|scoops?|dosador(?:es)?|fil[eé]s?)\b\s*(?:de\s+|da\s+|do\s+)?(.+)$/i);
             if (unitRest) {
               unit = mapUnitToken(unitRest[1]);
               name = unitRest[2].trim();
@@ -517,7 +523,7 @@
       return { hasExplicitQty: false, quantity: null, parsedUnit: null, queryName: trimmed };
     }
 
-    const startsWithQty = /^(?:\d+(?:[.,]\d+)?\s*(?:colher|g|gr|kg|ml|l|un|fatia|concha|copo|x[ií]cara|por[cç]|scoop|dosador|fil[eé]|\s)|(?:um|uma|dois|duas|tr[eê]s|tres|quatro|cinco|meio|meia)\s+)/i.test(trimmed);
+    const startsWithQty = /^(?:\d+(?:[.,]\d+)?\s*(?:colher|g|gr|kg|ml|l|un|folha|fatia|concha|copo|x[ií]cara|por[cç]|scoop|dosador|fil[eé]|\s)|(?:um|uma|dois|duas|tr[eê]s|tres|quatro|cinco|meio|meia)\s+)/i.test(trimmed);
     const endsWithQty = /\s+\d+(?:[.,]\d+)?\s*(?:gramas?|grs?|g|kg|mls?|ml|l|unidades?|un|fatias?)$/i.test(trimmed);
 
     if (!startsWithQty && !endsWithQty) {
