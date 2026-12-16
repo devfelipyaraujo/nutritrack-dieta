@@ -1139,18 +1139,24 @@
     },
     {
       id: 'food_coca_zero',
-      name: 'Coca-Cola Zero',
+      name: 'Coca-Cola Zero (Sem Açúcar)',
+      brand: 'Coca-Cola',
+      barcode: '7894900701517',
       category: 'Bebidas',
-      refQty: 200,
+      refQty: 100,
       unit: 'ml',
+      servingGrams: 200,
+      servingLabel: '1 copo (200 ml)',
       calories: 0,
       protein: 0,
       carbs: 0,
       fat: 0,
+      saturatedFat: 0,
       fiber: 0,
-      sodium: 28,
+      sodium: 14,
+      aliases: ['coca zero', 'coca-cola zero', 'coca cola zero', 'coca sem acucar', 'coca-cola sem acucar', 'refrigerante zero'],
       sourceType: 'manual',
-      sourceDetail: 'Rótulo padrão do fabricante (0 kcal)'
+      sourceDetail: 'Rótulo oficial Coca-Cola Brasil (0 kcal · 14 mg sódio/100 ml · 1 copo = 200 ml / 28 mg sódio)'
     },
     {
       id: 'food_pao_hamburguer',
@@ -1463,6 +1469,16 @@
           foods = foods.map((f) => {
             if (f.id === 'food_whey_concentrado' && Number(f.refQty) === 30 && Number(f.calories) === 120 && Number(f.protein) === 24) {
               return { ...f, ...defWhey };
+            }
+            return f;
+          });
+        }
+        // Atualiza automaticamente food_coca_zero antigo com código de barras, aliases e referência 100 ml do rótulo oficial
+        const defCoca = defaults.foods.find((f) => f.id === 'food_coca_zero');
+        if (defCoca) {
+          foods = foods.map((f) => {
+            if (f.id === 'food_coca_zero' && !f.barcode) {
+              return { ...f, ...defCoca };
             }
             return f;
           });
