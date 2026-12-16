@@ -5395,7 +5395,10 @@
               <strong>${eIdx + 1}. ${escapeHtml(ex.namePt)}</strong>
               <div class="small muted">${escapeHtml(lastRef)} • Descanso ${ex.restSec}s</div>
             </div>
-            <button type="button" class="btn btn-ghost btn-xs" data-aw-add-set="${eIdx}">+ Série</button>
+            <div class="aw-ex-actions">
+              <button type="button" class="btn btn-ghost btn-xs" data-aw-add-set="${eIdx}">+ Série</button>
+              <button type="button" class="btn btn-ghost btn-xs danger-text" data-aw-remove-ex="${eIdx}" title="Remover exercício deste treino">🗑️</button>
+            </div>
           </div>
           ${ex.sets.map((s, sIdx) => `
             <div class="aw-set-row ${s.done ? 'done' : ''}">
@@ -5403,11 +5406,81 @@
               <input type="number" class="input input-xs" step="0.5" min="0" placeholder="Carga (kg)" value="${s.weightKg !== '' ? s.weightKg : ''}" data-aw-input="weightKg" data-aw-e="${eIdx}" data-aw-s="${sIdx}" />
               <input type="number" class="input input-xs" step="1" min="0" placeholder="Reps (${escapeHtml(ex.targetReps)})" value="${s.reps !== '' ? s.reps : ''}" data-aw-input="reps" data-aw-e="${eIdx}" data-aw-s="${sIdx}" />
               <button type="button" class="aw-set-done-btn ${s.done ? 'done' : ''}" data-aw-toggle-set="${eIdx}:${sIdx}" title="Concluir série e iniciar descanso">${s.done ? '✓' : '○'}</button>
+              ${ex.sets.length > 1 ? `<button type="button" class="btn btn-ghost btn-xs aw-remove-set-btn" data-aw-remove-set="${eIdx}:${sIdx}" title="Remover série">&times;</button>` : ''}
             </div>
           `).join('')}
         </div>
       `;
     }).join('');
+
+    // Mostra opção de sincronizar ficha original se o treino foi editado em tempo real
+    const syncWrap = $('awSyncTemplateWrap');
+    if (syncWrap) {
+      const showSync = Boolean(UI.activeWorkout?.templateId && UI.activeWorkout?.modifiedLive);
+      syncWrap.classList.toggle('hidden', !showSync);
+    }
+  }
+
+  function populateAwAddExGroups() {
+    const sel = $('awAddExGroup');
+    if (!sel || !Exercises || sel.options.length > 1) return;
+    const groups = Array.from(new Set(Exercises.getExerciseCatalog().map((e) => e.group).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    sel.innerHTML = `<option value="">Todos os grupos</option>` + groups.map((g) => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join('');
+  }
+
+  function renderAwAddExResults() {
+    const box = $('awAddExResults');
+    if (!box || !Exercises) return;
+    const q = $('awAddExSearch')?.value || '';
+    const grp = $('awAddExGroup')?.value || '';
+    const matches = Exercises.searchExercises(q, grp, '').slice(0, 18);
+    if (matches.length === 0) {
+      box.innerHTML = '<p class="muted small" style="padding:6px 2px;">Nenhum exercício encontrado.</p>';
+      return;
+    }
+    const existingIds = new Set((UI.activeWorkout?.exercises || []).map((e) => e.exerciseId));
+    box.innerHTML = matches.map((ex) => {
+      const already = existingIds.has(ex.id);
+      return `
+        <div class="aw-add-ex-row">
+          <div style="min-width:0;flex:1;">
+            <strong class="small">${escapeHtml(ex.namePt)}</strong>
+            <div class="muted" style="font-size:11px;">${escapeHtml(ex.group || '')}${ex.equipment ? ` · ${escapeHtml(ex.equipment)}` : ''}${already ? ' · já no treino' : ''}</div>
+          </div>
+          <button type="button" class="btn btn-primary btn-xs" data-aw-pick-ex="${escapeHtml(ex.id)}">+ Adicionar</button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function addExerciseToActiveWorkout(exerciseId) {
+    if (!UI.activeWorkout || !Exercises) return;
+    const ex = Exercises.getExerciseById(exerciseId);
+    if (!ex) return;
+    const hist = Store.getExerciseLoadHistory(ex.id);
+    const lastSets = hist.lastEntry?.sets || [];
+    const sets = [];
+    for (let i = 0; i < 3; i++) {
+      const prevSet = lastSets[i] || lastSets[lastSets.length - 1] || null;
+      sets.push({
+        weightKg: prevSet ? prevSet.weightKg : '',
+        reps: prevSet ? prevSet.reps : 10,
+        done: false
+      });
+    }
+    UI.activeWorkout.exercises.push({
+      exerciseId: ex.id,
+      namePt: ex.namePt,
+      group: ex.group || '',
+      targetReps: '10-12',
+      restSec: 90,
+      sets
+    });
+    UI.activeWorkout.modifiedLive = true;
+    persistActiveWorkout();
+    renderActiveWorkoutRunner();
+    renderAwAddExResults();
+    showToast(`➕ ${ex.namePt} adicionado ao treino em andamento!`);
   }
 
   // --- SUB-ABA 3: CATÁLOGO REPDB (708 EXERCÍCIOS COM ANIMAÇÃO) ---
@@ -7184,6 +7257,34 @@
         }
         return;
       }
+      const removeExBtn = e.target.closest('[data-aw-remove-ex]');
+      if (removeExBtn && UI.activeWorkout) {
+        const eIdx = Number(removeExBtn.dataset.awRemoveEx);
+        const ex = UI.activeWorkout.exercises[eIdx];
+        if (!ex) return;
+        const hasDone = ex.sets.some((s) => s.done);
+        if (hasDone && !confirm(`Remover "${ex.namePt}" do treino atual? As séries já marcadas nele serão descartadas.`)) {
+          return;
+        }
+        UI.activeWorkout.exercises.splice(eIdx, 1);
+        UI.activeWorkout.modifiedLive = true;
+        persistActiveWorkout();
+        renderActiveWorkoutRunner();
+        if (!$('awAddExPanel')?.classList.contains('hidden')) renderAwAddExResults();
+        showToast(`🗑️ ${ex.namePt} removido deste treino.`);
+        return;
+      }
+      const removeSetBtn = e.target.closest('[data-aw-remove-set]');
+      if (removeSetBtn && UI.activeWorkout) {
+        const [eIdx, sIdx] = removeSetBtn.dataset.awRemoveSet.split(':').map(Number);
+        const ex = UI.activeWorkout.exercises[eIdx];
+        if (ex && ex.sets.length > 1) {
+          ex.sets.splice(sIdx, 1);
+          persistActiveWorkout();
+          renderActiveWorkoutRunner();
+        }
+        return;
+      }
       const toggleBtn = e.target.closest('[data-aw-toggle-set]');
       if (toggleBtn && UI.activeWorkout) {
         const [eIdx, sIdx] = toggleBtn.dataset.awToggleSet.split(':').map(Number);
@@ -7197,6 +7298,26 @@
             startRestTimer(ex.restSec || 90);
           }
         }
+      }
+    });
+
+    $('awToggleAddExBtn')?.addEventListener('click', () => {
+      const panel = $('awAddExPanel');
+      if (!panel) return;
+      const willOpen = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !willOpen);
+      if (willOpen) {
+        populateAwAddExGroups();
+        renderAwAddExResults();
+        $('awAddExSearch')?.focus();
+      }
+    });
+    $('awAddExSearch')?.addEventListener('input', renderAwAddExResults);
+    $('awAddExGroup')?.addEventListener('change', renderAwAddExResults);
+    $('awAddExResults')?.addEventListener('click', (e) => {
+      const pickBtn = e.target.closest('[data-aw-pick-ex]');
+      if (pickBtn) {
+        addExerciseToActiveWorkout(pickBtn.dataset.awPickEx);
       }
     });
 
@@ -7242,6 +7363,26 @@
           exercises: exercisesPayload,
           notes: $('activeWorkoutNotes')?.value || ''
         });
+
+        // Se o usuário marcou para atualizar a ficha original com os exercícios editados ao vivo
+        if ($('awSyncTemplateCheck')?.checked && UI.activeWorkout.templateId && UI.activeWorkout.exercises.length > 0) {
+          const origTpl = Store.getWorkoutTemplates().find((t) => t.id === UI.activeWorkout.templateId);
+          if (origTpl) {
+            Store.saveWorkoutTemplate({
+              ...origTpl,
+              exercises: UI.activeWorkout.exercises.map((ex) => ({
+                exerciseId: ex.exerciseId,
+                namePt: ex.namePt,
+                group: ex.group || '',
+                targetSets: Math.max(1, ex.sets.length),
+                targetReps: ex.targetReps || '10-12',
+                restSec: ex.restSec || origTpl.defaultRestSec || 90
+              }))
+            });
+          }
+        }
+        if ($('awSyncTemplateCheck')) $('awSyncTemplateCheck').checked = false;
+        $('awAddExPanel')?.classList.add('hidden');
         if (UI.activeWorkoutClockId) clearInterval(UI.activeWorkoutClockId);
         UI.activeWorkoutClockId = null;
         UI.activeWorkout = null;
