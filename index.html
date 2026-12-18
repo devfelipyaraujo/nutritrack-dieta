@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>NutriTrack Pro — Controle Alimentar e Nutricional</title>
   <meta name="description" content="Controle alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso e avaliação física." />
-  <meta name="theme-color" content="#10b981" />
+  <meta name="theme-color" content="#0B0E14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -16,8 +16,9 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=53" />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=54" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" defer></script>
@@ -28,24 +29,13 @@
     <!-- SIDEBAR (DESKTOP) -->
     <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
       <div class="brand">
-        <div class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 28 28" fill="none">
-            <rect width="28" height="28" rx="8" fill="url(#brandGrad)"/>
-            <path d="M14 6C9.58 6 6 9.58 6 14s3.58 8 8 8 8-3.58 8-8" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
-            <path d="M14 9v5l3.5 2.5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-            <circle cx="20.5" cy="7.5" r="2.2" fill="#34d399"/>
-            <defs>
-              <linearGradient id="brandGrad" x1="0" y1="0" x2="28" y2="28" gradientUnits="userSpaceOnUse">
-                <stop stop-color="#10b981"/>
-                <stop offset="1" stop-color="#0ea5e9"/>
-              </linearGradient>
-            </defs>
-          </svg>
+        <div class="brand-logo brand-logo-volt" aria-hidden="true">
+          <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
         </div>
         <div class="brand-text">
           <div class="brand-name-row">
-            <span class="brand-name">NutriTrack</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v53</span>
+            <span class="brand-name">NUTRITRACK</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v54</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -53,53 +43,53 @@
 
       <nav class="nav-menu" id="desktopNav">
         <button class="nav-item active" data-view="dashboard">
-          <span class="nav-icon" aria-hidden="true">📊</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">speed</span>
           <span>Dashboard</span>
         </button>
         <button class="nav-item" data-view="meals">
-          <span class="nav-icon" aria-hidden="true">🍽️</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">restaurant</span>
           <span>Registrar Refeição</span>
         </button>
         <button class="nav-item" data-view="foods">
-          <span class="nav-icon" aria-hidden="true">🥗</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">nutrition</span>
           <span>Alimentos</span>
         </button>
         <button class="nav-item" data-view="history">
-          <span class="nav-icon" aria-hidden="true">📅</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">history</span>
           <span>Histórico</span>
         </button>
         <button class="nav-item" data-view="evolution">
-          <span class="nav-icon" aria-hidden="true">⚖️</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">monitoring</span>
           <span>Evolução</span>
         </button>
         <button class="nav-item" data-view="exercises">
-          <span class="nav-icon" aria-hidden="true">🏋️</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">fitness_center</span>
           <span>Exercícios</span>
         </button>
         <button class="nav-item" data-view="assessment">
-          <span class="nav-icon" aria-hidden="true">📏</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">straighten</span>
           <span>Avaliação Física</span>
         </button>
         <button class="nav-item" data-view="applications">
-          <span class="nav-icon" aria-hidden="true">💉</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">vaccines</span>
           <span>Aplicação</span>
         </button>
         <button class="nav-item" data-view="medications">
-          <span class="nav-icon" aria-hidden="true">💊</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">medication</span>
           <span>Medicação</span>
           <span class="nav-badge hidden" id="navMedPendingBadge">0</span>
         </button>
         <button class="nav-item" data-view="reports">
-          <span class="nav-icon" aria-hidden="true">📈</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">summarize</span>
           <span>Relatórios</span>
         </button>
         <button class="nav-item" data-view="social">
-          <span class="nav-icon" aria-hidden="true">👥</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">group</span>
           <span>Social</span>
           <span class="nav-badge hidden" id="navSocialBadge">0</span>
         </button>
         <button class="nav-item" data-view="settings">
-          <span class="nav-icon" aria-hidden="true">🧬</span>
+          <span class="nav-icon material-symbols-outlined" aria-hidden="true">accessibility_new</span>
           <span>Perfil Corporal</span>
         </button>
       </nav>
@@ -167,12 +157,11 @@
           </div>
 
           <button class="icon-btn topbar-notif-btn" id="topbarNotifBtn" title="Notificações sociais" aria-label="Notificações sociais">
-            <span>🔔</span>
+            <span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px;">notifications</span>
             <span class="topbar-notif-badge hidden" id="topbarNotifBadge">0</span>
           </button>
 
           <button class="ai-topbar-btn" id="topbarAiBtn" title="Abrir Assistente IA" aria-label="Abrir Assistente IA">
-            <span class="ai-spark">✨</span>
             <span class="ai-btn-label">IA</span>
           </button>
 
@@ -3392,16 +3381,16 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=53"></script>
-  <script src="exercises-db.js?v=53"></script>
-  <script src="data.js?v=53"></script>
-  <script src="api.js?v=53"></script>
-  <script src="parser.js?v=53"></script>
-  <script src="assessment.js?v=53"></script>
-  <script src="exercises.js?v=53"></script>
-  <script src="cloud.js?v=53"></script>
-  <script src="assistant.js?v=53"></script>
-  <script src="social.js?v=53"></script>
-  <script src="app.js?v=53"></script>
+  <script src="taco-db.js?v=54"></script>
+  <script src="exercises-db.js?v=54"></script>
+  <script src="data.js?v=54"></script>
+  <script src="api.js?v=54"></script>
+  <script src="parser.js?v=54"></script>
+  <script src="assessment.js?v=54"></script>
+  <script src="exercises.js?v=54"></script>
+  <script src="cloud.js?v=54"></script>
+  <script src="assistant.js?v=54"></script>
+  <script src="social.js?v=54"></script>
+  <script src="app.js?v=54"></script>
 </body>
 </html>

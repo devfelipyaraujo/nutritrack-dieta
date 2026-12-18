@@ -3,64 +3,77 @@
    ========================================================================== */
 
 :root {
+  --font-display: 'Barlow Condensed', 'Inter', sans-serif;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Cores de destaque */
-  --accent: #10b981;
-  --accent-hover: #059669;
-  --accent-soft: rgba(16, 185, 129, 0.14);
-  --blue: #0ea5e9;
-  --blue-soft: rgba(14, 165, 233, 0.14);
-  --amber: #f59e0b;
+  /* Paleta Performance Atlética */
+  --accent: #A3E635;
+  --accent-hover: #84CC16;
+  --on-accent: #1A2E05;
+  --accent-soft: rgba(163, 230, 53, 0.14);
+  --blue: #22D3EE;
+  --on-cyan: #083344;
+  --blue-soft: rgba(34, 211, 238, 0.14);
+  --amber: #F59E0B;
   --amber-soft: rgba(245, 158, 11, 0.15);
-  --violet: #8b5cf6;
-  --rose: #f43f5e;
-  --rose-soft: rgba(244, 63, 94, 0.14);
+  --violet: #A78BFA;
+  --rose: #FB7185;
+  --on-coral: #4C0519;
+  --rose-soft: rgba(251, 113, 133, 0.14);
 
-  /* Cores de macronutrientes */
-  --c-protein: #10b981;
-  --c-carbs: #0ea5e9;
-  --c-fat: #f59e0b;
-  --c-fiber: #a855f7;
-  --c-water: #38bdf8;
+  /* Cores de macronutrientes (Performance Atlética) */
+  --c-protein: #A3E635;
+  --c-carbs: #22D3EE;
+  --c-fat: #FB7185;
+  --c-fiber: #A78BFA;
+  --c-water: #22D3EE;
 
   --radius-sm: 8px;
-  --radius-md: 14px;
-  --radius-lg: 18px;
-  --sidebar-w: 248px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --sidebar-w: 236px;
   --topbar-h: 68px;
   --transition: 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* Tema Escuro (Padrão) */
+/* Tema Escuro (Performance Atlética — Padrão) */
 [data-theme="dark"] {
-  --bg-app: #0b1120;
-  --bg-surface: #111827;
-  --bg-elevated: #172033;
-  --bg-input: #0f172a;
+  --bg-app: #0B0E14;
+  --bg-surface: #131822;
+  --bg-card: #131822;
+  --bg-elevated: #1A2130;
+  --bg-input: #0B0E14;
   --bg-hover: rgba(148, 163, 184, 0.08);
-  --border: rgba(148, 163, 184, 0.14);
-  --border-strong: rgba(148, 163, 184, 0.26);
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-muted: #64748b;
-  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.28);
-  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.36);
-  --ring-track: rgba(148, 163, 184, 0.14);
+  --border: #263042;
+  --border-strong: #334155;
+  --text-primary: #F1F5F9;
+  --text-secondary: #94A3B8;
+  --text-muted: #94A3B8;
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.32);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.42);
+  --ring-track: #0B0E14;
 }
 
-/* Tema Claro */
+/* Tema Claro (Variante Atlética Clara) */
 [data-theme="light"] {
-  --bg-app: #f3f6fa;
-  --bg-surface: #ffffff;
-  --bg-elevated: #f8fafc;
-  --bg-input: #ffffff;
+  --accent: #65A30D;
+  --accent-hover: #4D7C0F;
+  --on-accent: #FFFFFF;
+  --accent-soft: rgba(101, 163, 13, 0.14);
+  --blue: #0891B2;
+  --on-cyan: #FFFFFF;
+  --bg-app: #F1F5F9;
+  --bg-surface: #FFFFFF;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #F8FAFC;
+  --bg-input: #FFFFFF;
   --bg-hover: rgba(15, 23, 42, 0.05);
-  --border: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.18);
-  --text-primary: #0f172a;
+  --border: #CBD5E1;
+  --border-strong: #94A3B8;
+  --text-primary: #0F172A;
   --text-secondary: #475569;
-  --text-muted: #64748b;
+  --text-muted: #64748B;
   --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
   --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.08);
   --ring-track: rgba(15, 23, 42, 0.08);
@@ -468,7 +481,8 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 
 .btn-primary {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-accent);
+  font-weight: 700;
 }
 .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
 
@@ -2589,8 +2603,9 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 
 .recon-chips-row .btn-chip.active {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent);
+  font-weight: 700;
 }
 
 .recon-stepper-row {
@@ -4715,4 +4730,248 @@ html, body {
   border-radius: 10px;
   background: var(--bg-card);
   border: 1px solid var(--border);
+}
+
+/* ==========================================================================
+   TEMA PERFORMANCE ATLÉTICA — TELEMETRY COCKPIT (v54)
+   ========================================================================== */
+.material-symbols-outlined {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: middle;
+  font-variation-settings: 'FILL' 0, 'wght' 500, 'GRAD' 0, 'opsz' 20;
+}
+
+/* Logo Volt na Sidebar */
+.brand {
+  padding: 2px 4px 16px;
+}
+.brand-logo-volt {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.brand-logo-volt .material-symbols-outlined {
+  font-size: 22px;
+  font-variation-settings: 'FILL' 1, 'wght' 600, 'GRAD' 0, 'opsz' 24;
+}
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+.brand-version {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border: none;
+}
+.brand-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* Menu lateral atlético */
+.sidebar {
+  padding: 16px 14px;
+}
+.nav-menu {
+  gap: 3px;
+}
+.nav-item {
+  padding: 8px 11px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  gap: 9px;
+}
+.nav-item .nav-icon.material-symbols-outlined {
+  font-size: 18px;
+  width: 18px;
+  height: 18px;
+}
+.nav-item:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+.nav-item.active {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.nav-item.active .nav-badge {
+  background: var(--on-accent);
+  color: var(--accent);
+}
+
+/* Telemetria no rodapé da sidebar */
+.mini-goal-card {
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  gap: 6px;
+  font-size: 12px;
+}
+#sidebarCalGoal {
+  font-family: var(--font-mono);
+  color: var(--accent);
+}
+#sidebarProtGoal {
+  font-family: var(--font-mono);
+}
+#sidebarWaterGoal {
+  font-family: var(--font-mono);
+  color: var(--blue);
+}
+
+/* Topbar Telemetry Cockpit */
+.topbar {
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+}
+.page-title {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.05;
+}
+.date-navigator {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-family: var(--font-mono);
+}
+.date-input-compact {
+  font-family: var(--font-mono);
+}
+#todayBtn {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+#todayBtn:hover {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+.topbar-notif-btn,
+.theme-btn {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.topbar-notif-btn:hover,
+.theme-btn:hover {
+  border-color: var(--accent);
+}
+.ai-topbar-btn {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--blue);
+  font-family: var(--font-mono);
+  font-weight: 700;
+  padding: 0 12px;
+}
+.ai-topbar-btn:hover {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25);
+}
+
+/* Tipografia Display & Mono nos Cards e KPIs */
+.card {
+  border-radius: var(--radius-md);
+}
+.card h2,
+.card h3 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+}
+.kpi-big,
+.ring-value,
+.hydration-value,
+.streak-pill strong {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.hydration-value {
+  color: var(--blue);
+}
+.hydration-quick .btn:last-child {
+  background: var(--blue);
+  color: var(--on-cyan);
+  border-color: var(--blue);
+  font-weight: 700;
+}
+.hydration-quick .btn:last-child:hover {
+  filter: brightness(1.06);
+}
+.hydration-quick .btn {
+  font-family: var(--font-mono);
+  color: var(--blue);
+}
+.cal-stat strong,
+.macro-values,
+.badge,
+.meal-item-meta {
+  font-family: var(--font-mono);
+}
+.ring-value {
+  color: var(--accent);
+}
+.badge-accent,
+#dashWorkoutKcalBadge {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+/* Contraste seguro em abas ativas e botões de destaque */
+.sub-tab.active,
+.social-tab.active,
+.ex-subtab.active,
+.tab-btn.active,
+.filter-pill.active,
+.period-pill.active,
+.fab-main {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+.workout-toggle-btn.active {
+  border-color: var(--accent);
+}
+.workout-toggle-btn.active[data-workout-type="cardio"],
+#dashCardioToggleBtn.active {
+  border-color: var(--blue);
 }

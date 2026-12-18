@@ -2966,10 +2966,10 @@
 
       const p = this.state.profile || {};
       const defs = [
-        { key: 'protein', label: 'Proteínas', unit: 'g', dailyGoal: Math.max(1, Number(p.proteinGoal) || 150), color: '#10b981' },
-        { key: 'carbs', label: 'Carboidratos', unit: 'g', dailyGoal: Math.max(1, Number(p.carbsGoal) || 220), color: '#3b82f6' },
-        { key: 'fat', label: 'Gorduras', unit: 'g', dailyGoal: Math.max(1, Number(p.fatGoal) || 65), color: '#f59e0b' },
-        { key: 'fiber', label: 'Fibras', unit: 'g', dailyGoal: Math.max(1, Number(p.fiberGoal) || 30), color: '#a855f7' }
+        { key: 'protein', label: 'Proteínas', unit: 'g', dailyGoal: Math.max(1, Number(p.proteinGoal) || 150), color: '#A3E635' },
+        { key: 'carbs', label: 'Carboidratos', unit: 'g', dailyGoal: Math.max(1, Number(p.carbsGoal) || 220), color: '#22D3EE' },
+        { key: 'fat', label: 'Gorduras', unit: 'g', dailyGoal: Math.max(1, Number(p.fatGoal) || 65), color: '#FB7185' },
+        { key: 'fiber', label: 'Fibras', unit: 'g', dailyGoal: Math.max(1, Number(p.fiberGoal) || 30), color: '#A78BFA' }
       ];
 
       const totals = { protein: 0, carbs: 0, fat: 0, fiber: 0, calories: 0 };
