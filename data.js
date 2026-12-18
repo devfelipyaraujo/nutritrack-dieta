@@ -1189,6 +1189,23 @@
       sourceDetail: 'Tabela TACO (patinho bovino sem gordura grelhado)'
     },
     {
+      id: 'food_choripan_costela',
+      name: 'Choripan de Costela (com batatas fritas)',
+      category: 'Lanches e Outros',
+      preparation: 'pronto',
+      refQty: 1,
+      unit: 'unidade',
+      calories: 1090,
+      protein: 45,
+      carbs: 100,
+      fat: 55,
+      fiber: 4,
+      sodium: 1200,
+      aliases: ['choripan', 'choripan de costela', 'choripan costela', 'lanche de costela', 'baguete de costela'],
+      sourceType: 'manual',
+      sourceDetail: 'Estimativa nutricional (mini baguete na chapa, costela desfiada, creme de cheddar, vinagrete e batatas fritas)'
+    },
+    {
       id: 'food_alface',
       name: 'Alface',
       category: 'Verduras e Legumes',
