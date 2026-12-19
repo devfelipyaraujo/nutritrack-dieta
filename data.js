@@ -1206,6 +1206,25 @@
       sourceDetail: 'Estimativa nutricional (mini baguete na chapa, costela desfiada, creme de cheddar, vinagrete e batatas fritas)'
     },
     {
+      id: 'food_acai_padrao',
+      name: 'Açaí padrão',
+      category: 'Lanches e Outros',
+      preparation: 'pronto',
+      refQty: 1,
+      unit: 'unidade',
+      servingGrams: 420,
+      servingLabel: '1 tigela (420 g)',
+      calories: 957,
+      protein: 28,
+      carbs: 99,
+      fat: 48,
+      fiber: 13.5,
+      sodium: null,
+      aliases: ['acai padrao', 'açaí padrão', 'acai completo', 'tigela de acai', 'refeicao de acai'],
+      sourceType: 'manual',
+      sourceDetail: 'Açaí 300 g + amendoim 50 g + leite em pó 50 g + ganache 10 g + creme de ninho 10 g (fibras ≈ 12–15 g)'
+    },
+    {
       id: 'food_alface',
       name: 'Alface',
       category: 'Verduras e Legumes',
