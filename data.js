@@ -1159,6 +1159,26 @@
       sourceDetail: 'Rótulo oficial Coca-Cola Brasil (0 kcal · 14 mg sódio/100 ml · 1 copo = 200 ml / 28 mg sódio)'
     },
     {
+      id: 'food_monster_zero',
+      name: 'Monster Zero',
+      brand: 'Monster Energy',
+      category: 'Bebidas',
+      refQty: 100,
+      unit: 'ml',
+      servingGrams: 473,
+      servingLabel: '1 lata (473 ml)',
+      calories: 3,
+      protein: 0,
+      carbs: 1.4,
+      fat: 0,
+      saturatedFat: 0,
+      fiber: 0,
+      sodium: 78,
+      aliases: ['monster zero', 'monster energy zero', 'monster sem acucar', 'monster zero sugar', 'energetico zero'],
+      sourceType: 'manual',
+      sourceDetail: 'Rótulo oficial Monster Energy Zero (3 kcal e 1,4 g carb / 100 ml · 0 g açúcares · 78 mg sódio · 30 mg cafeína · 400 mg taurina / 100 ml)'
+    },
+    {
       id: 'food_pao_hamburguer',
       name: 'Pão de hambúrguer',
       category: 'Grãos, Pães e Massas',
