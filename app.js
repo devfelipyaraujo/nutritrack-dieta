@@ -309,7 +309,10 @@
       case 'evolution': renderEvolution(); break;
       case 'exercises': renderExercisesView(); break;
       case 'running': renderRunningView(); break;
-      case 'calisthenics': global.NutriCalisthenics?.onViewEnter(); break;
+      case 'calisthenics':
+        startExerciseAnimationLoop();
+        global.NutriCalisthenics?.onViewEnter();
+        break;
       case 'assessment': renderAssessmentView(); break;
       case 'applications': renderApplicationsView(); break;
       case 'medications': renderMedicationsView(); break;
@@ -4815,14 +4818,14 @@
   // --- ANIMAÇÃO SUAVE START <-> PEAK (REPDB) ---
   function startExerciseAnimationLoop() {
     setInterval(() => {
-      const inExercises = UI.activeView === 'exercises';
+      const inExercises = UI.activeView === 'exercises' || UI.activeView === 'calisthenics';
       const detailOpen = $('exerciseDetailModal') && !$('exerciseDetailModal').classList.contains('hidden');
       if (!inExercises && !detailOpen) return;
 
       UI.exAnimFrame = UI.exAnimFrame === 0 ? 1 : 0;
 
       if (inExercises) {
-        document.querySelectorAll('#view-exercises [data-has-peak="1"]').forEach((box) => {
+        document.querySelectorAll('#view-exercises [data-has-peak="1"], #view-calisthenics [data-has-peak="1"]').forEach((box) => {
           const img0 = box.querySelector('img[data-pose="0"]');
           const img1 = box.querySelector('img[data-pose="1"]');
           if (img0 && img1) {
@@ -5716,6 +5719,7 @@
   }
 
   function openExerciseDetailModal(exId) {
+    startExerciseAnimationLoop();
     const ex = Exercises.getExerciseById(exId);
     if (!ex) return;
     UI.exDetailCurrentId = ex.id;
@@ -7693,6 +7697,8 @@
       }
     });
 
+    window.openExerciseDetailModal = openExerciseDetailModal;
+    // Fecha modal de detalhe de exercício
     $('closeExDetailModalBtn')?.addEventListener('click', () => $('exerciseDetailModal')?.classList.add('hidden'));
     $('exerciseDetailModal')?.addEventListener('click', (e) => {
       if (e.target === $('exerciseDetailModal')) $('exerciseDetailModal').classList.add('hidden');

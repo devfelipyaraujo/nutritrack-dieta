@@ -6,9 +6,9 @@
   'use strict';
 
   const STORAGE_KEY = 'nutritrack_active_gps_run_v1';
-  const DARK_TILES_URL = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-  const LIGHT_TILES_URL = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png';
-  const TILES_ATTR = '&copy; OpenStreetMap &copy; CARTO';
+  // OpenStreetMap oficial 100% gratuito e sem chave de API (modo escuro via filtro CSS no .leaflet-tile-pane)
+  const OSM_TILES_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  const TILES_ATTR = '&copy; OpenStreetMap contributors';
 
   function toRad(deg) { return (deg * Math.PI) / 180; }
 
@@ -322,8 +322,7 @@
   }
 
   function getTileUrl() {
-    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    return isLight ? LIGHT_TILES_URL : DARK_TILES_URL;
+    return OSM_TILES_URL;
   }
 
   function ensureLiveMap(containerId) {

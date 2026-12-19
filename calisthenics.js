@@ -17,11 +17,11 @@
       title: 'Core · Anti-Extensão',
       goal: 'Blindagem abdominal e proteção lombar (base para prancha avançada e front lever).',
       levels: [
-        { lvl: 1, name: 'Prancha nos Joelhos', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Ative glúteos e encaixe a pelve (sem deixar a lombar cair).' },
-        { lvl: 2, name: 'Prancha Completa (Antebraço)', target: '3 × 45–60s', mode: 'hold', sec: 45, cue: 'Corpo em linha reta, cotovelos puxando isometricamente para os pés.' },
-        { lvl: 3, name: 'Prancha Estendida (Long-Lever)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Avance os cotovelos à frente da linha dos ombros mantendo abdômen travado.' },
-        { lvl: 4, name: 'Roda Abdominal (Joelhos) / Walkout', target: '3 × 8–12 reps', mode: 'reps', reps: 10, cue: 'Estenda controladamente sem arquear a lombar e volte contraindo o core.' },
-        { lvl: 5, name: 'Roda Abdominal em Pé / Dragon Flag Neg.', target: '3 × 5–8 reps', mode: 'reps', reps: 6, cue: 'Descida lenta e controlada mantendo o tronco rígido.' }
+        { lvl: 1, exId: 'plank', name: 'Prancha nos Joelhos', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Ative glúteos e encaixe a pelve (sem deixar a lombar cair).' },
+        { lvl: 2, exId: 'plank', name: 'Prancha Completa (Antebraço)', target: '3 × 45–60s', mode: 'hold', sec: 45, cue: 'Corpo em linha reta, cotovelos puxando isometricamente para os pés.' },
+        { lvl: 3, exId: 'downward-dog-to-plank', name: 'Prancha Estendida (Long-Lever)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Avance os cotovelos à frente da linha dos ombros mantendo abdômen travado.' },
+        { lvl: 4, exId: 'ab-wheel-rollout', name: 'Roda Abdominal (Joelhos) / Walkout', target: '3 × 8–12 reps', mode: 'reps', reps: 10, cue: 'Estenda controladamente sem arquear a lombar e volte contraindo o core.' },
+        { lvl: 5, exId: 'dragon-flag', name: 'Roda Abdominal em Pé / Dragon Flag', target: '3 × 5–8 reps', mode: 'reps', reps: 6, cue: 'Descida lenta e controlada mantendo o tronco rígido.' }
       ]
     },
     {
@@ -31,11 +31,11 @@
       title: 'Core · Hollow Body & L-Sit',
       goal: 'Compressão abdominal profunda, controle postural e força de flexores do quadril.',
       levels: [
-        { lvl: 1, name: 'Dead Bug Controlado', target: '3 × 10 reps/lado', mode: 'reps', reps: 10, cue: 'Lombar 100% colada no chão durante toda a extensão alternada.' },
-        { lvl: 2, name: 'Hollow Body Tuck (Joelhos dobrados)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Escápulas fora do chão, lombar pressionada no solo, braços estendidos.' },
-        { lvl: 3, name: 'Hollow Body Completo', target: '3 × 30–45s', mode: 'hold', sec: 40, cue: 'Pernas estendidas próximas ao chão sem perder o contato da lombar.' },
-        { lvl: 4, name: 'L-Sit Pés Apoiados / 1 Pé Elevado', target: '3 × 20–30s', mode: 'hold', sec: 25, cue: 'Empurre os ombros para baixo (depressão escapular) e eleve o quadril.' },
-        { lvl: 5, name: 'L-Sit Completo (Chão ou Paralelas)', target: '3 × 15–30s', mode: 'hold', sec: 20, cue: 'Pernas totalmente retas a 90°, peito alto e abdômen comprimido.' }
+        { lvl: 1, exId: 'dead-bug', name: 'Dead Bug Controlado', target: '3 × 10 reps/lado', mode: 'reps', reps: 10, cue: 'Lombar 100% colada no chão durante toda a extensão alternada.' },
+        { lvl: 2, exId: 'hollow-body-hold', name: 'Hollow Body Tuck (Joelhos dobrados)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Escápulas fora do chão, lombar pressionada no solo, braços estendidos.' },
+        { lvl: 3, exId: 'hollow-body-hold', name: 'Hollow Body Completo', target: '3 × 30–45s', mode: 'hold', sec: 40, cue: 'Pernas estendidas próximas ao chão sem perder o contato da lombar.' },
+        { lvl: 4, exId: 'l-sit', name: 'L-Sit Pés Apoiados / 1 Pé Elevado', target: '3 × 20–30s', mode: 'hold', sec: 25, cue: 'Empurre os ombros para baixo (depressão escapular) e eleve o quadril.' },
+        { lvl: 5, exId: 'hanging-l-sit', name: 'L-Sit Completo (Chão ou Paralelas)', target: '3 × 15–30s', mode: 'hold', sec: 20, cue: 'Pernas totalmente retas a 90°, peito alto e abdômen comprimido.' }
       ]
     },
     {
@@ -45,11 +45,11 @@
       title: 'Core · Anti-Rotação & Oblíquos',
       goal: 'Estabilidade lateral da coluna, cintura firme e prevenção de lesões.',
       levels: [
-        { lvl: 1, name: 'Prancha Lateral (Joelhos)', target: '3 × 30s/lado', mode: 'hold', sec: 30, cue: 'Quadril alto e alinhado, ombro estável sobre o cotovelo.' },
-        { lvl: 2, name: 'Prancha Lateral Completa', target: '3 × 40–45s/lado', mode: 'hold', sec: 40, cue: 'Pés empilhados ou em tesoura, tronco reto sem girar.' },
-        { lvl: 3, name: 'Pallof Press (Elástico ou Cabo)', target: '3 × 10–12 reps/lado', mode: 'reps', reps: 10, cue: 'Estenda os braços à frente resistindo à rotação do tronco.' },
-        { lvl: 4, name: 'Prancha Lateral c/ Elevação de Perna', target: '3 × 30s/lado', mode: 'hold', sec: 30, cue: 'Eleve a perna superior mantendo o quadril alto e estável.' },
-        { lvl: 5, name: 'Copenhagen Plank', target: '3 × 20–30s/lado', mode: 'hold', sec: 25, cue: 'Apoie a perna superior em um banco, ativando adutores e oblíquos.' }
+        { lvl: 1, exId: 'side-plank', name: 'Prancha Lateral (Joelhos)', target: '3 × 30s/lado', mode: 'hold', sec: 30, cue: 'Quadril alto e alinhado, ombro estável sobre o cotovelo.' },
+        { lvl: 2, exId: 'side-plank', name: 'Prancha Lateral Completa', target: '3 × 40–45s/lado', mode: 'hold', sec: 40, cue: 'Pés empilhados ou em tesoura, tronco reto sem girar.' },
+        { lvl: 3, exId: 'banded-pallof-press', name: 'Pallof Press (Elástico ou Cabo)', target: '3 × 10–12 reps/lado', mode: 'reps', reps: 10, cue: 'Estenda os braços à frente resistindo à rotação do tronco.' },
+        { lvl: 4, exId: 'side-plank-leg-lift', name: 'Prancha Lateral c/ Elevação de Perna', target: '3 × 30s/lado', mode: 'hold', sec: 30, cue: 'Eleve a perna superior mantendo o quadril alto e estável.' },
+        { lvl: 5, exId: 'copenhagen-plank-raises', name: 'Copenhagen Plank', target: '3 × 20–30s/lado', mode: 'hold', sec: 25, cue: 'Apoie a perna superior em um banco, ativando adutores e oblíquos.' }
       ]
     },
     {
@@ -59,11 +59,11 @@
       title: 'Core · Cadeia Posterior & Lombar',
       goal: 'Fortalecimento de eretores da espinha, glúteos e postura ereta.',
       levels: [
-        { lvl: 1, name: 'Bird-Dog (Perdigueiro)', target: '3 × 10 reps/lado', mode: 'reps', reps: 10, cue: 'Estenda braço e perna opostos sem balançar o quadril.' },
-        { lvl: 2, name: 'Ponte Glútea (Glute Bridge)', target: '3 × 12–15 reps', mode: 'reps', reps: 15, cue: 'Contraia forte os glúteos no topo por 2 segundos.' },
-        { lvl: 3, name: 'Arch Body Hold (Superman)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Eleve peito e pernas levemente do chão, olhar para baixo.' },
-        { lvl: 4, name: 'Ponte Glútea Unilateral', target: '3 × 10 reps/lado', mode: 'reps', reps: 10, cue: 'Mantenha a pelve nivelada ao subir com uma perna.' },
-        { lvl: 5, name: 'Arch Body Rocks (Balanço)', target: '3 × 12–15 reps', mode: 'reps', reps: 12, cue: 'Balance suavemente mantendo glúteos e lombar tensionados.' }
+        { lvl: 1, exId: 'bird-dog', name: 'Bird-Dog (Perdigueiro)', target: '3 × 10 reps/lado', mode: 'reps', reps: 10, cue: 'Estenda braço e perna opostos sem balançar o quadril.' },
+        { lvl: 2, exId: 'glute-bridge', name: 'Ponte Glútea (Glute Bridge)', target: '3 × 12–15 reps', mode: 'reps', reps: 15, cue: 'Contraia forte os glúteos no topo por 2 segundos.' },
+        { lvl: 3, exId: 'superman', name: 'Arch Body Hold (Superman)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Eleve peito e pernas levemente do chão, olhar para baixo.' },
+        { lvl: 4, exId: 'glute-bridge', name: 'Ponte Glútea Unilateral', target: '3 × 10 reps/lado', mode: 'reps', reps: 10, cue: 'Mantenha a pelve nivelada ao subir com uma perna.' },
+        { lvl: 5, exId: 'superman', name: 'Arch Body Rocks (Balanço)', target: '3 × 12–15 reps', mode: 'reps', reps: 12, cue: 'Balance suavemente mantendo glúteos e lombar tensionados.' }
       ]
     },
     {
@@ -73,11 +73,11 @@
       title: 'Empurrar Horizontal (Flexão)',
       goal: 'Força de peitoral, ombros, tríceps e estabilidade escapular.',
       levels: [
-        { lvl: 1, name: 'Flexão na Parede / Inclinada Alta', target: '3 × 10–12 reps', mode: 'reps', reps: 12, cue: 'Corpo reto como uma prancha, cotovelos a ~45°.' },
-        { lvl: 2, name: 'Flexão Inclinada (Banco/Mesa)', target: '3 × 8–12 reps', mode: 'reps', reps: 10, cue: 'Peito toca o apoio com controle total.' },
-        { lvl: 3, name: 'Flexão Padrão (Chão)', target: '3 × 8–12 reps', mode: 'reps', reps: 10, cue: 'Core travado, peito quase tocando o solo e extensão completa no topo.' },
-        { lvl: 4, name: 'Flexão Diamante', target: '3 × 6–10 reps', mode: 'reps', reps: 8, cue: 'Mãos próximas formando um triângulo abaixo do peito.' },
-        { lvl: 5, name: 'Flexão Arqueiro (Archer Push-up)', target: '3 × 6–8 reps/lado', mode: 'reps', reps: 6, cue: 'Desça concentrando o peso em um braço enquanto o outro estende.' }
+        { lvl: 1, exId: 'wall-push-ups', name: 'Flexão na Parede / Inclinada Alta', target: '3 × 10–12 reps', mode: 'reps', reps: 12, cue: 'Corpo reto como uma prancha, cotovelos a ~45°.' },
+        { lvl: 2, exId: 'incline-push-ups', name: 'Flexão Inclinada (Banco/Mesa)', target: '3 × 8–12 reps', mode: 'reps', reps: 10, cue: 'Peito toca o apoio com controle total.' },
+        { lvl: 3, exId: 'push-up', name: 'Flexão Padrão (Chão)', target: '3 × 8–12 reps', mode: 'reps', reps: 10, cue: 'Core travado, peito quase tocando o solo e extensão completa no topo.' },
+        { lvl: 4, exId: 'diamond-push-ups', name: 'Flexão Diamante', target: '3 × 6–10 reps', mode: 'reps', reps: 8, cue: 'Mãos próximas formando um triângulo abaixo do peito.' },
+        { lvl: 5, exId: 'archer-push-ups', name: 'Flexão Arqueiro (Archer Push-up)', target: '3 × 6–8 reps/lado', mode: 'reps', reps: 6, cue: 'Desça concentrando o peso em um braço enquanto o outro estende.' }
       ]
     },
     {
@@ -87,11 +87,11 @@
       title: 'Puxar Vertical (Barra Fixa)',
       goal: 'Costas largas, pegada forte, descompressão de ombros e coluna.',
       levels: [
-        { lvl: 1, name: 'Dead Hang (Pendurar na Barra)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Pegada firme, ombros ativos ou relaxados para descompressão.' },
-        { lvl: 2, name: 'Puxada Escapular na Barra', target: '3 × 10–12 reps', mode: 'reps', reps: 10, cue: 'Com braços retos, abaixe e junte as escápulas elevando o peito.' },
-        { lvl: 3, name: 'Barra Negativa (Descida 5s)', target: '3 × 5–6 reps', mode: 'reps', reps: 5, cue: 'Suba com impulso e controle a descida em 5 segundos.' },
-        { lvl: 4, name: 'Barra Fixa Completa (Pull-up)', target: '3 × 5–8 reps', mode: 'reps', reps: 6, cue: 'Queixo acima da barra sem balançar as pernas (core em hollow).' },
-        { lvl: 5, name: 'Barra Fixa L-Sit', target: '3 × 5–8 reps', mode: 'reps', reps: 5, cue: 'Execute a barra mantendo as pernas estendidas a 90°.' }
+        { lvl: 1, exId: 'dead-hang', name: 'Dead Hang (Pendurar na Barra)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Pegada firme, ombros ativos ou relaxados para descompressão.' },
+        { lvl: 2, exId: 'scapular-pull-ups', name: 'Puxada Escapular na Barra', target: '3 × 10–12 reps', mode: 'reps', reps: 10, cue: 'Com braços retos, abaixe e junte as escápulas elevando o peito.' },
+        { lvl: 3, exId: 'assisted-pull-ups', name: 'Barra Negativa (Descida 5s)', target: '3 × 5–6 reps', mode: 'reps', reps: 5, cue: 'Suba com impulso e controle a descida em 5 segundos.' },
+        { lvl: 4, exId: 'pull-up', name: 'Barra Fixa Completa (Pull-up)', target: '3 × 5–8 reps', mode: 'reps', reps: 6, cue: 'Queixo acima da barra sem balançar as pernas (core em hollow).' },
+        { lvl: 5, exId: 'hanging-l-sit', name: 'Barra Fixa L-Sit', target: '3 × 5–8 reps', mode: 'reps', reps: 5, cue: 'Execute a barra mantendo as pernas estendidas a 90°.' }
       ]
     },
     {
@@ -101,11 +101,11 @@
       title: 'Empurrar Vertical (Paralelas / Ombro)',
       goal: 'Ombros fortes, tríceps e controle de inversão.',
       levels: [
-        { lvl: 1, name: 'Suporte nas Paralelas (Support Hold)', target: '3 × 30–45s', mode: 'hold', sec: 30, cue: 'Braços travados, empurre as paralelas para baixo afastando ombros das orelhas.' },
-        { lvl: 2, name: 'Paralelas Negativas (Descida 4s)', target: '3 × 5–8 reps', mode: 'reps', reps: 6, cue: 'Desça devagar até 90° nos cotovelos com controle.' },
-        { lvl: 3, name: 'Paralelas Completas (Dips)', target: '3 × 6–10 reps', mode: 'reps', reps: 8, cue: 'Amplitude completa sem encolher os ombros.' },
-        { lvl: 4, name: 'Pike Push-up (Flexão em V)', target: '3 × 6–10 reps', mode: 'reps', reps: 8, cue: 'Quadril alto em V invertido, desça a cabeça à frente das mãos.' },
-        { lvl: 5, name: 'Handstand na Parede (Peito p/ Parede)', target: '3 × 20–40s', mode: 'hold', sec: 25, cue: 'Empurre o chão, costelas fechadas e linha reta.' }
+        { lvl: 1, exId: 'bench-dips', name: 'Suporte nas Paralelas (Support Hold)', target: '3 × 30–45s', mode: 'hold', sec: 30, cue: 'Braços travados, empurre as paralelas para baixo afastando ombros das orelhas.' },
+        { lvl: 2, exId: 'assisted-dips', name: 'Paralelas Negativas (Descida 4s)', target: '3 × 5–8 reps', mode: 'reps', reps: 6, cue: 'Desça devagar até 90° nos cotovelos com controle.' },
+        { lvl: 3, exId: 'dips', name: 'Paralelas Completas (Dips)', target: '3 × 6–10 reps', mode: 'reps', reps: 8, cue: 'Amplitude completa sem encolher os ombros.' },
+        { lvl: 4, exId: 'pike-push-ups', name: 'Pike Push-up (Flexão em V)', target: '3 × 6–10 reps', mode: 'reps', reps: 8, cue: 'Quadril alto em V invertido, desça a cabeça à frente das mãos.' },
+        { lvl: 5, exId: 'handstand-hold', name: 'Handstand na Parede (Peito p/ Parede)', target: '3 × 20–40s', mode: 'hold', sec: 25, cue: 'Empurre o chão, costelas fechadas e linha reta.' }
       ]
     },
     {
@@ -115,11 +115,11 @@
       title: 'Agachamento & Unilaterais',
       goal: 'Força de membros inferiores, mobilidade de tornozelo/quadril e equilíbrio.',
       levels: [
-        { lvl: 1, name: 'Agachamento Livre (Bodyweight)', target: '3 × 12–15 reps', mode: 'reps', reps: 15, cue: 'Joelhos acompanhando a ponta dos pés, peito aberto.' },
-        { lvl: 2, name: 'Split Squat (Afundo Fixo)', target: '3 × 10 reps/perna', mode: 'reps', reps: 10, cue: 'Desça verticalmente controlando o joelho da frente.' },
-        { lvl: 3, name: 'Agachamento Búlgaro', target: '3 × 8–10 reps/perna', mode: 'reps', reps: 8, cue: 'Pé de trás apoiado no banco, foco total na perna da frente.' },
-        { lvl: 4, name: 'Pistol Squat Assistido (Banco/Apoio)', target: '3 × 6–8 reps/perna', mode: 'reps', reps: 6, cue: 'Desça em uma perna com leve apoio lateral para equilíbrio.' },
-        { lvl: 5, name: 'Pistol Squat Completo', target: '3 × 5–8 reps/perna', mode: 'reps', reps: 5, cue: 'Agachamento completo unilateral sem apoio.' }
+        { lvl: 1, exId: 'goblet-squat', name: 'Agachamento Livre (Bodyweight)', target: '3 × 12–15 reps', mode: 'reps', reps: 15, cue: 'Joelhos acompanhando a ponta dos pés, peito aberto.' },
+        { lvl: 2, exId: 'bulgarian-split-squat', name: 'Split Squat (Afundo Fixo)', target: '3 × 10 reps/perna', mode: 'reps', reps: 10, cue: 'Desça verticalmente controlando o joelho da frente.' },
+        { lvl: 3, exId: 'bulgarian-split-squat', name: 'Agachamento Búlgaro', target: '3 × 8–10 reps/perna', mode: 'reps', reps: 8, cue: 'Pé de trás apoiado no banco, foco total na perna da frente.' },
+        { lvl: 4, exId: 'pistol-squat', name: 'Pistol Squat Assistido (Banco/Apoio)', target: '3 × 6–8 reps/perna', mode: 'reps', reps: 6, cue: 'Desça em uma perna com leve apoio lateral para equilíbrio.' },
+        { lvl: 5, exId: 'pistol-squat', name: 'Pistol Squat Completo', target: '3 × 5–8 reps/perna', mode: 'reps', reps: 5, cue: 'Agachamento completo unilateral sem apoio.' }
       ]
     }
   ];
@@ -218,6 +218,21 @@
     return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   }
 
+  function renderExThumbHtml(exId, altName, sizeClass = 'aw-ex-thumb') {
+    const Ex = global.NutriExercises;
+    if (!Ex || !exId) return '';
+    const catEx = Ex.getExerciseById(exId);
+    if (!catEx) return '';
+    const imgs = Ex.getExerciseImageUrls(catEx);
+    const hasPeak = Boolean(imgs.start && imgs.peak);
+    return `
+      <div class="${sizeClass}" data-open-ex-detail="${esc(exId)}" data-has-peak="${hasPeak ? '1' : '0'}" title="Clique para ver animação e execução passo a passo">
+        ${imgs.start ? `<img src="${esc(imgs.start)}" data-pose="0" class="active" loading="lazy" alt="${esc(altName)}" />` : ''}
+        ${imgs.peak ? `<img src="${esc(imgs.peak)}" data-pose="1" loading="lazy" alt="" />` : ''}
+      </div>
+    `;
+  }
+
   function beep() {
     try {
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -276,6 +291,7 @@
       const step = tree.levels[lvlNum - 1] || tree.levels[0];
       return {
         treeId: tid,
+        exId: step.exId || null,
         treeTitle: tree.title,
         icon: tree.icon,
         levelNum: lvlNum,
@@ -380,13 +396,17 @@
           ${ses.items.map((it, eIdx) => `
             <div class="cal-ex-box">
               <div class="cal-ex-head">
+                ${renderExThumbHtml(it.exId, it.levelName)}
                 <div style="min-width:0;flex:1;">
                   <strong>${it.icon} ${esc(it.levelName)}</strong>
                   <span class="badge badge-neutral" style="margin-left:6px;">Nível ${it.levelNum}</span>
                   <div class="small muted">${esc(it.treeTitle)} · Meta: ${esc(it.target)}</div>
                   <div class="small muted" style="margin-top:2px;">💡 ${esc(it.cue)}</div>
                 </div>
-                ${it.mode === 'hold' ? `<button type="button" class="btn btn-secondary btn-xs" data-cal-hold="${it.defaultVal}">⏱️ Timer ${it.defaultVal}s</button>` : ''}
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  ${it.exId ? `<button type="button" class="btn btn-ghost btn-xs" data-open-ex-detail="${esc(it.exId)}" title="Ver demonstração animada">👁️ Execução</button>` : ''}
+                  ${it.mode === 'hold' ? `<button type="button" class="btn btn-secondary btn-xs" data-cal-hold="${it.defaultVal}">⏱️ Timer ${it.defaultVal}s</button>` : ''}
+                </div>
               </div>
               <div class="cal-sets-grid mt-8">
                 ${it.sets.map((s, sIdx) => `
@@ -469,7 +489,18 @@
                   const tree = SKILL_TREES.find((t) => t.id === tid);
                   const lvl = getTreeLevel(tid);
                   const step = tree.levels[lvl - 1] || tree.levels[0];
-                  return `<div class="cal-preview-row"><span>${tree.icon} <strong>${esc(step.name)}</strong></span><span class="muted small">Nv.${lvl} · ${esc(step.target)}</span></div>`;
+                  return `
+                    <div class="cal-preview-row">
+                      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+                        ${renderExThumbHtml(step.exId, step.name, 'aw-ex-thumb cal-thumb-sm')}
+                        <div style="min-width:0;">
+                          <strong>${esc(step.name)}</strong>
+                          <div class="muted" style="font-size:11px;">Nv.${lvl} · ${esc(step.target)}</div>
+                        </div>
+                      </div>
+                      ${step.exId ? `<button type="button" class="btn btn-ghost btn-xs" data-open-ex-detail="${esc(step.exId)}" title="Ver como executar">👁️</button>` : ''}
+                    </div>
+                  `;
                 }).join('')}
               </div>
               <div class="form-actions mt-12">
@@ -501,14 +532,18 @@
                     const isCur = st.lvl === cur;
                     const isUnlocked = st.lvl < cur;
                     return `
-                      <button type="button" class="cal-level-item ${isCur ? 'current' : ''} ${isUnlocked ? 'unlocked' : ''}" data-cal-set-lvl="${tree.id}:${st.lvl}">
+                      <div class="cal-level-item ${isCur ? 'current' : ''} ${isUnlocked ? 'unlocked' : ''}" data-cal-set-lvl="${tree.id}:${st.lvl}" role="button" tabindex="0">
+                        ${renderExThumbHtml(st.exId, st.name, 'aw-ex-thumb cal-thumb-sm')}
                         <span class="cal-lvl-num">Nv.${st.lvl}</span>
                         <div style="min-width:0;flex:1;text-align:left;">
                           <strong>${esc(st.name)}</strong>
                           <div class="small muted">${esc(st.target)} · ${esc(st.cue)}</div>
                         </div>
-                        <span class="small">${isCur ? '⭐ Atual' : (isUnlocked ? '✓' : 'Selecionar')}</span>
-                      </button>
+                        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                          ${st.exId ? `<button type="button" class="btn btn-ghost btn-xs" data-open-ex-detail="${esc(st.exId)}" title="Ver demonstração animada">👁️ Ver</button>` : ''}
+                          <span class="small">${isCur ? '⭐ Atual' : (isUnlocked ? '✓' : 'Usar')}</span>
+                        </div>
+                      </div>
                     `;
                   }).join('')}
                 </div>
@@ -554,8 +589,17 @@
     root.querySelectorAll('[data-cal-start]').forEach((btn) => {
       btn.addEventListener('click', () => startRoutine(btn.dataset.calStart));
     });
+    root.querySelectorAll('[data-open-ex-detail]').forEach((el) => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (typeof global.openExerciseDetailModal === 'function') {
+          global.openExerciseDetailModal(el.dataset.openExDetail);
+        }
+      });
+    });
     root.querySelectorAll('[data-cal-set-lvl]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        if (e.target.closest('[data-open-ex-detail]')) return;
         const [tid, lvl] = btn.dataset.calSetLvl.split(':');
         setTreeLevel(tid, Number(lvl));
         toast(`🌳 Nível ${lvl} definido para sua progressão!`);

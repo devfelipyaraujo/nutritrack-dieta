@@ -5201,3 +5201,14 @@ html, body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Modo escuro para tiles gratuitos do OpenStreetMap + miniaturas de Calistenia (v58) */
+[data-theme="dark"] .gps-map-box .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(94%) saturate(85%);
+}
+.cal-thumb-sm {
+  width: 46px !important;
+  height: 46px !important;
+  flex-shrink: 0;
+  cursor: pointer;
+}
