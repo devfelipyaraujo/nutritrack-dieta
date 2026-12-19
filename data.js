@@ -2577,6 +2577,14 @@
         ? Math.round(Number(entry.caloriesKcal))
         : estDetail.calories;
 
+      const existingRec = entry.id ? this.state.cardioSessions.find((c) => c.id === entry.id) : null;
+      const routePoints = Array.isArray(entry.routePoints)
+        ? entry.routePoints
+        : (Array.isArray(existingRec?.routePoints) ? existingRec.routePoints : []);
+      const splits = Array.isArray(entry.splits)
+        ? entry.splits
+        : (Array.isArray(existingRec?.splits) ? existingRec.splits : []);
+
       const record = {
         id: entry.id || generateId('crd'),
         date,
@@ -2594,7 +2602,9 @@
         pace,
         elevationGainM: Math.round(elevationGainM),
         caloriesKcal,
-        source: entry.source || 'manual', // strava_ocr | manual
+        routePoints,
+        splits,
+        source: entry.source || 'manual', // strava_ocr | manual | gps_live | gpx_import
         notes: String(entry.notes || '').trim(),
         updatedAt: new Date().toISOString()
       };
@@ -2624,6 +2634,41 @@
       this.state.cardioSessions = this.state.cardioSessions.filter((c) => c.id !== id);
       this._markDeleted(id);
       this.save();
+    },
+
+    getCardioPersonalRecords() {
+      const sessions = Array.isArray(this.state.cardioSessions) ? this.state.cardioSessions : [];
+      const targets = [1, 3, 5, 10];
+      const bestByKm = { 1: null, 3: null, 5: null, 10: null };
+      let longest = null;
+
+      for (const s of sessions) {
+        const dist = Number(s.distanceKm) || 0;
+        const dur = Number(s.durationSec) || 0;
+        if (dist > 0 && (!longest || dist > longest.distanceKm)) {
+          longest = { distanceKm: dist, date: s.date, title: s.title, pace: s.pace || '—' };
+        }
+        // Usa splits reais de 1 km para melhor 1 km / 3 km / 5 km / 10 km consecutivos quando disponíveis
+        const splits = Array.isArray(s.splits) ? s.splits : [];
+        for (const k of targets) {
+          if (splits.length >= k) {
+            for (let i = 0; i <= splits.length - k; i++) {
+              let sumSec = 0;
+              for (let j = i; j < i + k; j++) sumSec += Number(splits[j].splitSec) || 0;
+              if (sumSec > 30 && (!bestByKm[k] || sumSec < bestByKm[k].seconds)) {
+                bestByKm[k] = { seconds: sumSec, paceSec: sumSec / k, date: s.date, title: s.title };
+              }
+            }
+          } else if (dist >= k && dur > 30) {
+            // Estima tempo proporcional na sessão inteira quando a sessão atingiu >= k km sem splits
+            const estSec = Math.round((dur / dist) * k);
+            if (!bestByKm[k] || estSec < bestByKm[k].seconds) {
+              bestByKm[k] = { seconds: estSec, paceSec: estSec / k, date: s.date, title: s.title };
+            }
+          }
+        }
+      }
+      return { bestByKm, longest };
     },
 
     // --- EXERCÍCIOS: TREINOS PERSONALIZADOS (TEMPLATES) ---

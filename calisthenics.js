@@ -1,0 +1,614 @@
+/**
+ * NutriTrack Pro — Módulo Calistenia (Estilo FitLoop)
+ * Rotinas estruturadas (Core/Abdômen, Recommended Routine, Estruturação Corporal),
+ * Árvores de Progressão (Skill Trees) por nível e Player guiado com timer de isometria & descanso.
+ */
+(function (global) {
+  'use strict';
+
+  const STORAGE_KEY = 'nutritrack_calisthenics_v1';
+
+  // Árvores de Progressão (Skill Trees) — estilo FitLoop / r/bodyweightfitness
+  const SKILL_TREES = [
+    {
+      id: 'core_anti_ext',
+      category: 'Core & Abdômen',
+      icon: '🔥',
+      title: 'Core · Anti-Extensão',
+      goal: 'Blindagem abdominal e proteção lombar (base para prancha avançada e front lever).',
+      levels: [
+        { lvl: 1, name: 'Prancha nos Joelhos', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Ative glúteos e encaixe a pelve (sem deixar a lombar cair).' },
+        { lvl: 2, name: 'Prancha Completa (Antebraço)', target: '3 × 45–60s', mode: 'hold', sec: 45, cue: 'Corpo em linha reta, cotovelos puxando isometricamente para os pés.' },
+        { lvl: 3, name: 'Prancha Estendida (Long-Lever)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Avance os cotovelos à frente da linha dos ombros mantendo abdômen travado.' },
+        { lvl: 4, name: 'Roda Abdominal (Joelhos) / Walkout', target: '3 × 8–12 reps', mode: 'reps', reps: 10, cue: 'Estenda controladamente sem arquear a lombar e volte contraindo o core.' },
+        { lvl: 5, name: 'Roda Abdominal em Pé / Dragon Flag Neg.', target: '3 × 5–8 reps', mode: 'reps', reps: 6, cue: 'Descida lenta e controlada mantendo o tronco rígido.' }
+      ]
+    },
+    {
+      id: 'core_hollow_lsit',
+      category: 'Core & Abdômen',
+      icon: '⚡',
+      title: 'Core · Hollow Body & L-Sit',
+      goal: 'Compressão abdominal profunda, controle postural e força de flexores do quadril.',
+      levels: [
+        { lvl: 1, name: 'Dead Bug Controlado', target: '3 × 10 reps/lado', mode: 'reps', reps: 10, cue: 'Lombar 100% colada no chão durante toda a extensão alternada.' },
+        { lvl: 2, name: 'Hollow Body Tuck (Joelhos dobrados)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Escápulas fora do chão, lombar pressionada no solo, braços estendidos.' },
+        { lvl: 3, name: 'Hollow Body Completo', target: '3 × 30–45s', mode: 'hold', sec: 40, cue: 'Pernas estendidas próximas ao chão sem perder o contato da lombar.' },
+        { lvl: 4, name: 'L-Sit Pés Apoiados / 1 Pé Elevado', target: '3 × 20–30s', mode: 'hold', sec: 25, cue: 'Empurre os ombros para baixo (depressão escapular) e eleve o quadril.' },
+        { lvl: 5, name: 'L-Sit Completo (Chão ou Paralelas)', target: '3 × 15–30s', mode: 'hold', sec: 20, cue: 'Pernas totalmente retas a 90°, peito alto e abdômen comprimido.' }
+      ]
+    },
+    {
+      id: 'core_anti_rot',
+      category: 'Core & Abdômen',
+      icon: '🛡️',
+      title: 'Core · Anti-Rotação & Oblíquos',
+      goal: 'Estabilidade lateral da coluna, cintura firme e prevenção de lesões.',
+      levels: [
+        { lvl: 1, name: 'Prancha Lateral (Joelhos)', target: '3 × 30s/lado', mode: 'hold', sec: 30, cue: 'Quadril alto e alinhado, ombro estável sobre o cotovelo.' },
+        { lvl: 2, name: 'Prancha Lateral Completa', target: '3 × 40–45s/lado', mode: 'hold', sec: 40, cue: 'Pés empilhados ou em tesoura, tronco reto sem girar.' },
+        { lvl: 3, name: 'Pallof Press (Elástico ou Cabo)', target: '3 × 10–12 reps/lado', mode: 'reps', reps: 10, cue: 'Estenda os braços à frente resistindo à rotação do tronco.' },
+        { lvl: 4, name: 'Prancha Lateral c/ Elevação de Perna', target: '3 × 30s/lado', mode: 'hold', sec: 30, cue: 'Eleve a perna superior mantendo o quadril alto e estável.' },
+        { lvl: 5, name: 'Copenhagen Plank', target: '3 × 20–30s/lado', mode: 'hold', sec: 25, cue: 'Apoie a perna superior em um banco, ativando adutores e oblíquos.' }
+      ]
+    },
+    {
+      id: 'core_posterior',
+      category: 'Core & Abdômen',
+      icon: '🦴',
+      title: 'Core · Cadeia Posterior & Lombar',
+      goal: 'Fortalecimento de eretores da espinha, glúteos e postura ereta.',
+      levels: [
+        { lvl: 1, name: 'Bird-Dog (Perdigueiro)', target: '3 × 10 reps/lado', mode: 'reps', reps: 10, cue: 'Estenda braço e perna opostos sem balançar o quadril.' },
+        { lvl: 2, name: 'Ponte Glútea (Glute Bridge)', target: '3 × 12–15 reps', mode: 'reps', reps: 15, cue: 'Contraia forte os glúteos no topo por 2 segundos.' },
+        { lvl: 3, name: 'Arch Body Hold (Superman)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Eleve peito e pernas levemente do chão, olhar para baixo.' },
+        { lvl: 4, name: 'Ponte Glútea Unilateral', target: '3 × 10 reps/lado', mode: 'reps', reps: 10, cue: 'Mantenha a pelve nivelada ao subir com uma perna.' },
+        { lvl: 5, name: 'Arch Body Rocks (Balanço)', target: '3 × 12–15 reps', mode: 'reps', reps: 12, cue: 'Balance suavemente mantendo glúteos e lombar tensionados.' }
+      ]
+    },
+    {
+      id: 'push_horiz',
+      category: 'Estruturação Superior',
+      icon: '💪',
+      title: 'Empurrar Horizontal (Flexão)',
+      goal: 'Força de peitoral, ombros, tríceps e estabilidade escapular.',
+      levels: [
+        { lvl: 1, name: 'Flexão na Parede / Inclinada Alta', target: '3 × 10–12 reps', mode: 'reps', reps: 12, cue: 'Corpo reto como uma prancha, cotovelos a ~45°.' },
+        { lvl: 2, name: 'Flexão Inclinada (Banco/Mesa)', target: '3 × 8–12 reps', mode: 'reps', reps: 10, cue: 'Peito toca o apoio com controle total.' },
+        { lvl: 3, name: 'Flexão Padrão (Chão)', target: '3 × 8–12 reps', mode: 'reps', reps: 10, cue: 'Core travado, peito quase tocando o solo e extensão completa no topo.' },
+        { lvl: 4, name: 'Flexão Diamante', target: '3 × 6–10 reps', mode: 'reps', reps: 8, cue: 'Mãos próximas formando um triângulo abaixo do peito.' },
+        { lvl: 5, name: 'Flexão Arqueiro (Archer Push-up)', target: '3 × 6–8 reps/lado', mode: 'reps', reps: 6, cue: 'Desça concentrando o peso em um braço enquanto o outro estende.' }
+      ]
+    },
+    {
+      id: 'pull_vert',
+      category: 'Estruturação Superior',
+      icon: '🧗',
+      title: 'Puxar Vertical (Barra Fixa)',
+      goal: 'Costas largas, pegada forte, descompressão de ombros e coluna.',
+      levels: [
+        { lvl: 1, name: 'Dead Hang (Pendurar na Barra)', target: '3 × 30–45s', mode: 'hold', sec: 35, cue: 'Pegada firme, ombros ativos ou relaxados para descompressão.' },
+        { lvl: 2, name: 'Puxada Escapular na Barra', target: '3 × 10–12 reps', mode: 'reps', reps: 10, cue: 'Com braços retos, abaixe e junte as escápulas elevando o peito.' },
+        { lvl: 3, name: 'Barra Negativa (Descida 5s)', target: '3 × 5–6 reps', mode: 'reps', reps: 5, cue: 'Suba com impulso e controle a descida em 5 segundos.' },
+        { lvl: 4, name: 'Barra Fixa Completa (Pull-up)', target: '3 × 5–8 reps', mode: 'reps', reps: 6, cue: 'Queixo acima da barra sem balançar as pernas (core em hollow).' },
+        { lvl: 5, name: 'Barra Fixa L-Sit', target: '3 × 5–8 reps', mode: 'reps', reps: 5, cue: 'Execute a barra mantendo as pernas estendidas a 90°.' }
+      ]
+    },
+    {
+      id: 'push_vert',
+      category: 'Estruturação Superior',
+      icon: '🤸',
+      title: 'Empurrar Vertical (Paralelas / Ombro)',
+      goal: 'Ombros fortes, tríceps e controle de inversão.',
+      levels: [
+        { lvl: 1, name: 'Suporte nas Paralelas (Support Hold)', target: '3 × 30–45s', mode: 'hold', sec: 30, cue: 'Braços travados, empurre as paralelas para baixo afastando ombros das orelhas.' },
+        { lvl: 2, name: 'Paralelas Negativas (Descida 4s)', target: '3 × 5–8 reps', mode: 'reps', reps: 6, cue: 'Desça devagar até 90° nos cotovelos com controle.' },
+        { lvl: 3, name: 'Paralelas Completas (Dips)', target: '3 × 6–10 reps', mode: 'reps', reps: 8, cue: 'Amplitude completa sem encolher os ombros.' },
+        { lvl: 4, name: 'Pike Push-up (Flexão em V)', target: '3 × 6–10 reps', mode: 'reps', reps: 8, cue: 'Quadril alto em V invertido, desça a cabeça à frente das mãos.' },
+        { lvl: 5, name: 'Handstand na Parede (Peito p/ Parede)', target: '3 × 20–40s', mode: 'hold', sec: 25, cue: 'Empurre o chão, costelas fechadas e linha reta.' }
+      ]
+    },
+    {
+      id: 'legs_squat',
+      category: 'Pernas & Base',
+      icon: '🦵',
+      title: 'Agachamento & Unilaterais',
+      goal: 'Força de membros inferiores, mobilidade de tornozelo/quadril e equilíbrio.',
+      levels: [
+        { lvl: 1, name: 'Agachamento Livre (Bodyweight)', target: '3 × 12–15 reps', mode: 'reps', reps: 15, cue: 'Joelhos acompanhando a ponta dos pés, peito aberto.' },
+        { lvl: 2, name: 'Split Squat (Afundo Fixo)', target: '3 × 10 reps/perna', mode: 'reps', reps: 10, cue: 'Desça verticalmente controlando o joelho da frente.' },
+        { lvl: 3, name: 'Agachamento Búlgaro', target: '3 × 8–10 reps/perna', mode: 'reps', reps: 8, cue: 'Pé de trás apoiado no banco, foco total na perna da frente.' },
+        { lvl: 4, name: 'Pistol Squat Assistido (Banco/Apoio)', target: '3 × 6–8 reps/perna', mode: 'reps', reps: 6, cue: 'Desça em uma perna com leve apoio lateral para equilíbrio.' },
+        { lvl: 5, name: 'Pistol Squat Completo', target: '3 × 5–8 reps/perna', mode: 'reps', reps: 5, cue: 'Agachamento completo unilateral sem apoio.' }
+      ]
+    }
+  ];
+
+  // Rotinas Prontas estilo FitLoop (com foco especial em Core/Abdômen e Estruturação Corporal)
+  const ROUTINES = [
+    {
+      id: 'core_foundation_101',
+      badge: 'Core & Abdômen',
+      durationMin: 12,
+      levelLabel: 'Todos os níveis',
+      title: 'Core Foundation 101 (Estruturação Abdominal)',
+      desc: 'Trabalha todas as camadas do core (reto abdominal, transverso, oblíquos e lombar) usando o seu nível atual em cada árvore.',
+      restSec: 45,
+      treeIds: ['core_anti_ext', 'core_hollow_lsit', 'core_anti_rot', 'core_posterior']
+    },
+    {
+      id: 'core_blast_8min',
+      badge: 'Rápido · 8 min',
+      durationMin: 8,
+      levelLabel: 'Ativação / Diário',
+      title: 'Ativação de Core 8 min (Sem Abdominais Tradicionais)',
+      desc: 'Ideal para fazer antes do treino ou pela manhã: ativa postura, cintura escapular e abdômen profundo sem forçar o pescoço.',
+      restSec: 30,
+      treeIds: ['core_anti_ext', 'core_anti_rot', 'core_posterior']
+    },
+    {
+      id: 'recommended_routine',
+      badge: 'FitLoop Clássica',
+      durationMin: 40,
+      levelLabel: 'Corpo Inteiro',
+      title: 'Recommended Routine (RR — Corpo Inteiro + Core)',
+      desc: 'A rotina mais famosa do FitLoop: combina empurrar, puxar, pernas e a tríade completa de core para estruturar o físico todo.',
+      restSec: 90,
+      treeIds: ['pull_vert', 'legs_squat', 'push_vert', 'push_horiz', 'core_anti_ext', 'core_anti_rot', 'core_posterior']
+    },
+    {
+      id: 'upper_core_struct',
+      badge: 'Estruturação',
+      durationMin: 30,
+      levelLabel: 'Superior + Core',
+      title: 'Estruturação Superior & Core Blindado',
+      desc: 'Foco em ombros, costas, peito e estabilização de tronco (ideal para complementar dias de corrida ou musculação).',
+      restSec: 75,
+      treeIds: ['push_horiz', 'pull_vert', 'push_vert', 'core_hollow_lsit', 'core_anti_ext']
+    }
+  ];
+
+  const State = {
+    subTab: 'routines', // routines | progressions | history
+    levels: {}, // { treeId: 1..5 }
+    history: [], // [{ id, date, time, routineId, routineTitle, durationSec, completedSets, items }]
+    activeSession: null, // { routineId, title, restSec, startedAtMs, items: [{ treeId, title, levelName, mode, target, holdSec, sets: [{ val, done }] }] }
+    timerMode: null, // 'hold' | 'rest'
+    timerSecLeft: 0,
+    timerId: null
+  };
+
+  function loadStorage() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          State.levels = parsed.levels || {};
+          State.history = Array.isArray(parsed.history) ? parsed.history : [];
+        }
+      }
+    } catch { /* ignore */ }
+  }
+
+  function saveStorage() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        levels: State.levels,
+        history: State.history.slice(0, 120)
+      }));
+    } catch { /* ignore */ }
+  }
+
+  function getTreeLevel(treeId) {
+    const tree = SKILL_TREES.find((t) => t.id === treeId);
+    const maxLvl = tree ? tree.levels.length : 5;
+    const saved = Number(State.levels[treeId]) || 1;
+    return Math.min(maxLvl, Math.max(1, saved));
+  }
+
+  function setTreeLevel(treeId, lvl) {
+    const tree = SKILL_TREES.find((t) => t.id === treeId);
+    if (!tree) return;
+    State.levels[treeId] = Math.min(tree.levels.length, Math.max(1, Number(lvl) || 1));
+    saveStorage();
+  }
+
+  function esc(str) {
+    return String(str || '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.36);
+    } catch { /* ignore */ }
+  }
+
+  function toast(msg, type = 'success') {
+    if (typeof global.showToast === 'function') global.showToast(msg, type);
+  }
+
+  function stopTimer() {
+    if (State.timerId) {
+      clearInterval(State.timerId);
+      State.timerId = null;
+    }
+    State.timerMode = null;
+    State.timerSecLeft = 0;
+  }
+
+  function startCountdown(mode, seconds) {
+    stopTimer();
+    State.timerMode = mode;
+    State.timerSecLeft = Math.max(1, Math.round(Number(seconds) || 30));
+    render();
+    State.timerId = setInterval(() => {
+      State.timerSecLeft--;
+      const disp = document.getElementById('calTimerDisplay');
+      if (disp) disp.textContent = `${String(Math.floor(State.timerSecLeft / 60)).padStart(2, '0')}:${String(State.timerSecLeft % 60).padStart(2, '0')}`;
+      if (State.timerSecLeft <= 0) {
+        const finishedMode = State.timerMode;
+        stopTimer();
+        beep();
+        toast(finishedMode === 'hold' ? '🔥 Isometria concluída! Boa!' : '⏱️ Descanso encerrado — próxima série!');
+        render();
+      }
+    }, 1000);
+  }
+
+  function startRoutine(routineId) {
+    const r = ROUTINES.find((x) => x.id === routineId);
+    if (!r) return;
+    stopTimer();
+    const items = r.treeIds.map((tid) => {
+      const tree = SKILL_TREES.find((t) => t.id === tid);
+      const lvlNum = getTreeLevel(tid);
+      const step = tree.levels[lvlNum - 1] || tree.levels[0];
+      return {
+        treeId: tid,
+        treeTitle: tree.title,
+        icon: tree.icon,
+        levelNum: lvlNum,
+        levelName: step.name,
+        target: step.target,
+        cue: step.cue,
+        mode: step.mode,
+        defaultVal: step.mode === 'hold' ? step.sec : step.reps,
+        sets: [
+          { val: step.mode === 'hold' ? step.sec : step.reps, done: false },
+          { val: step.mode === 'hold' ? step.sec : step.reps, done: false },
+          { val: step.mode === 'hold' ? step.sec : step.reps, done: false }
+        ]
+      };
+    });
+    State.activeSession = {
+      routineId: r.id,
+      title: r.title,
+      restSec: r.restSec || 60,
+      startedAtMs: Date.now(),
+      items
+    };
+    State.subTab = 'routines';
+    render();
+    toast(`🤸 ${r.title} iniciada! Use os timers de isometria e descanso.`);
+  }
+
+  function finishSession() {
+    const ses = State.activeSession;
+    if (!ses) return;
+    stopTimer();
+    const elapsedSec = Math.max(60, Math.round((Date.now() - ses.startedAtMs) / 1000));
+    const completedSets = ses.items.reduce((acc, it) => acc + it.sets.filter((s) => s.done).length, 0);
+    const now = new Date();
+    const dateIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+    const rec = {
+      id: `cal_${Date.now()}`,
+      date: dateIso,
+      time: timeStr,
+      routineId: ses.routineId,
+      routineTitle: ses.title,
+      durationSec: elapsedSec,
+      completedSets,
+      items: ses.items.map((it) => ({
+        treeId: it.treeId,
+        levelNum: it.levelNum,
+        levelName: it.levelName,
+        mode: it.mode,
+        setsDone: it.sets.filter((s) => s.done).length
+      }))
+    };
+
+    State.history.unshift(rec);
+    saveStorage();
+
+    // Sincroniza automaticamente no check-in de treino do Dashboard
+    if (global.NutriData?.Store) {
+      const existing = global.NutriData.Store.getWorkout(dateIso);
+      const mins = Math.max(5, Math.round(elapsedSec / 60));
+      global.NutriData.Store.saveWorkout(dateIso, {
+        strength: true,
+        strengthMin: existing?.strength && existing?.strengthMin ? existing.strengthMin : mins
+      });
+    }
+
+    State.activeSession = null;
+    State.subTab = 'history';
+    render();
+    toast(`🏁 Treino de Calistenia salvo (${completedSets} séries · ${Math.round(elapsedSec / 60)} min)!`);
+  }
+
+  function renderActivePlayerHtml() {
+    const ses = State.activeSession;
+    if (!ses) return '';
+    const totalSets = ses.items.reduce((a, it) => a + it.sets.length, 0);
+    const doneSets = ses.items.reduce((a, it) => a + it.sets.filter((s) => s.done).length, 0);
+    const pct = totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0;
+
+    return `
+      <div class="card mb-20 cal-player-card">
+        <div class="card-header-inline compact">
+          <div>
+            <span class="eyebrow">Treino de Calistenia em Andamento</span>
+            <h2>🤸 ${esc(ses.title)}</h2>
+          </div>
+          <span class="badge badge-accent">${doneSets} / ${totalSets} séries (${pct}%)</span>
+        </div>
+
+        ${State.timerMode ? `
+          <div class="cal-timer-bar mt-12">
+            <div>
+              <strong>${State.timerMode === 'hold' ? '🔥 Timer de Isometria (Segure a posição!)' : '⏱️ Descanso entre séries'}</strong>
+              <div class="cal-timer-big" id="calTimerDisplay">${String(Math.floor(State.timerSecLeft / 60)).padStart(2, '0')}:${String(State.timerSecLeft % 60).padStart(2, '0')}</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-xs" id="calStopTimerBtn">Parar timer</button>
+          </div>
+        ` : ''}
+
+        <div class="stack-col mt-12">
+          ${ses.items.map((it, eIdx) => `
+            <div class="cal-ex-box">
+              <div class="cal-ex-head">
+                <div style="min-width:0;flex:1;">
+                  <strong>${it.icon} ${esc(it.levelName)}</strong>
+                  <span class="badge badge-neutral" style="margin-left:6px;">Nível ${it.levelNum}</span>
+                  <div class="small muted">${esc(it.treeTitle)} · Meta: ${esc(it.target)}</div>
+                  <div class="small muted" style="margin-top:2px;">💡 ${esc(it.cue)}</div>
+                </div>
+                ${it.mode === 'hold' ? `<button type="button" class="btn btn-secondary btn-xs" data-cal-hold="${it.defaultVal}">⏱️ Timer ${it.defaultVal}s</button>` : ''}
+              </div>
+              <div class="cal-sets-grid mt-8">
+                ${it.sets.map((s, sIdx) => `
+                  <div class="cal-set-chip ${s.done ? 'done' : ''}">
+                    <span class="small muted">#${sIdx + 1}</span>
+                    <input type="number" class="input input-xs" style="width:66px;" min="1" max="300" value="${s.val}" data-cal-val="${eIdx}:${sIdx}" />
+                    <span class="small muted">${it.mode === 'hold' ? 'seg' : 'reps'}</span>
+                    <button type="button" class="aw-set-done-btn ${s.done ? 'done' : ''}" data-cal-toggle="${eIdx}:${sIdx}" title="Concluir série">${s.done ? '✓' : '○'}</button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="form-actions mt-16">
+          <button type="button" class="btn btn-primary" id="calFinishBtn">🏁 Finalizar e Salvar Calistenia</button>
+          <button type="button" class="btn btn-danger-outline btn-sm" id="calCancelBtn">Cancelar</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function render() {
+    const root = document.getElementById('calisthenicsRoot');
+    if (!root) return;
+
+    const totalSessions = State.history.length;
+    const totalLevelsUnlocked = SKILL_TREES.reduce((acc, t) => acc + getTreeLevel(t.id), 0);
+    const maxLevels = SKILL_TREES.reduce((acc, t) => acc + t.levels.length, 0);
+    const coreTrees = SKILL_TREES.filter((t) => t.category === 'Core & Abdômen');
+    const corePct = Math.round((coreTrees.reduce((a, t) => a + getTreeLevel(t.id), 0) / coreTrees.reduce((a, t) => a + t.levels.length, 0)) * 100);
+
+    root.innerHTML = `
+      <div class="kpi-grid-4 mb-20">
+        <div class="card kpi-card">
+          <span class="kpi-label">Treinos de Calistenia</span>
+          <strong class="kpi-big">${totalSessions}</strong>
+          <span class="muted small">Sessões concluídas</span>
+        </div>
+        <div class="card kpi-card">
+          <span class="kpi-label">Domínio de Core</span>
+          <strong class="kpi-big">${corePct}%</strong>
+          <span class="muted small">4 árvores de abdômen/lombar</span>
+        </div>
+        <div class="card kpi-card">
+          <span class="kpi-label">Progressão Geral</span>
+          <strong class="kpi-big">${totalLevelsUnlocked} / ${maxLevels}</strong>
+          <span class="muted small">Níveis nas Skill Trees</span>
+        </div>
+        <div class="card kpi-card">
+          <span class="kpi-label">Rotinas Prontas</span>
+          <strong class="kpi-big">${ROUTINES.length}</strong>
+          <span class="muted small">Estilo FitLoop · Sem aparelhos</span>
+        </div>
+      </div>
+
+      ${renderActivePlayerHtml()}
+
+      <div class="subtabs-bar mb-16">
+        <button type="button" class="sub-tab ${State.subTab === 'routines' ? 'active' : ''}" data-cal-tab="routines">🤸 Rotinas &amp; Core</button>
+        <button type="button" class="sub-tab ${State.subTab === 'progressions' ? 'active' : ''}" data-cal-tab="progressions">🌳 Progressões (Skill Trees)</button>
+        <button type="button" class="sub-tab ${State.subTab === 'history' ? 'active' : ''}" data-cal-tab="history">📅 Histórico (${totalSessions})</button>
+      </div>
+
+      ${State.subTab === 'routines' ? `
+        <div class="cal-routines-grid">
+          ${ROUTINES.map((r) => `
+            <div class="card cal-routine-card">
+              <div class="card-header-inline compact">
+                <div>
+                  <span class="eyebrow">${esc(r.badge)} · ~${r.durationMin} min</span>
+                  <h3>${esc(r.title)}</h3>
+                </div>
+                <span class="badge badge-neutral">${esc(r.levelLabel)}</span>
+              </div>
+              <p class="muted small mt-8">${esc(r.desc)}</p>
+              <div class="cal-routine-preview mt-12">
+                ${r.treeIds.map((tid) => {
+                  const tree = SKILL_TREES.find((t) => t.id === tid);
+                  const lvl = getTreeLevel(tid);
+                  const step = tree.levels[lvl - 1] || tree.levels[0];
+                  return `<div class="cal-preview-row"><span>${tree.icon} <strong>${esc(step.name)}</strong></span><span class="muted small">Nv.${lvl} · ${esc(step.target)}</span></div>`;
+                }).join('')}
+              </div>
+              <div class="form-actions mt-12">
+                <button type="button" class="btn btn-primary btn-sm" data-cal-start="${esc(r.id)}">▶️ Iniciar Rotina</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
+
+      ${State.subTab === 'progressions' ? `
+        <div class="cal-trees-grid">
+          ${SKILL_TREES.map((tree) => {
+            const cur = getTreeLevel(tree.id);
+            const pct = Math.round((cur / tree.levels.length) * 100);
+            return `
+              <div class="card cal-tree-card">
+                <div class="card-header-inline compact">
+                  <div>
+                    <span class="eyebrow">${esc(tree.category)}</span>
+                    <h3>${tree.icon} ${esc(tree.title)}</h3>
+                  </div>
+                  <span class="badge badge-accent">Nível ${cur}/${tree.levels.length}</span>
+                </div>
+                <p class="muted small mt-4">${esc(tree.goal)}</p>
+                <div class="progress-track progress-sm mt-8"><div class="progress-fill" style="width:${pct}%;"></div></div>
+                <div class="cal-levels-list mt-12">
+                  ${tree.levels.map((st) => {
+                    const isCur = st.lvl === cur;
+                    const isUnlocked = st.lvl < cur;
+                    return `
+                      <button type="button" class="cal-level-item ${isCur ? 'current' : ''} ${isUnlocked ? 'unlocked' : ''}" data-cal-set-lvl="${tree.id}:${st.lvl}">
+                        <span class="cal-lvl-num">Nv.${st.lvl}</span>
+                        <div style="min-width:0;flex:1;text-align:left;">
+                          <strong>${esc(st.name)}</strong>
+                          <div class="small muted">${esc(st.target)} · ${esc(st.cue)}</div>
+                        </div>
+                        <span class="small">${isCur ? '⭐ Atual' : (isUnlocked ? '✓' : 'Selecionar')}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : ''}
+
+      ${State.subTab === 'history' ? `
+        <div class="card">
+          <div class="card-header-inline compact">
+            <div>
+              <span class="eyebrow">Evolução na Calistenia</span>
+              <h3>Sessões Concluídas</h3>
+            </div>
+          </div>
+          ${State.history.length === 0
+            ? `<p class="muted small mt-12">Nenhuma sessão de calistenia registrada ainda. Escolha uma rotina na aba "Rotinas & Core" para começar!</p>`
+            : `<div class="stack-col mt-12">
+                ${State.history.map((h) => `
+                  <div class="cal-history-row">
+                    <div>
+                      <strong>🤸 ${esc(h.routineTitle)}</strong>
+                      <div class="small muted">${h.date.split('-').reverse().join('/')} às ${esc(h.time)} · ${Math.round(h.durationSec / 60)} min · ${h.completedSets} séries concluídas</div>
+                    </div>
+                    <button type="button" class="icon-btn" data-cal-del-hist="${esc(h.id)}" title="Excluir">🗑️</button>
+                  </div>
+                `).join('')}
+              </div>`
+          }
+        </div>
+      ` : ''}
+    `;
+
+    // Bind eventos
+    root.querySelectorAll('[data-cal-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        State.subTab = btn.dataset.calTab;
+        render();
+      });
+    });
+    root.querySelectorAll('[data-cal-start]').forEach((btn) => {
+      btn.addEventListener('click', () => startRoutine(btn.dataset.calStart));
+    });
+    root.querySelectorAll('[data-cal-set-lvl]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [tid, lvl] = btn.dataset.calSetLvl.split(':');
+        setTreeLevel(tid, Number(lvl));
+        toast(`🌳 Nível ${lvl} definido para sua progressão!`);
+        render();
+      });
+    });
+    root.querySelectorAll('[data-cal-hold]').forEach((btn) => {
+      btn.addEventListener('click', () => startCountdown('hold', Number(btn.dataset.calHold)));
+    });
+    root.querySelectorAll('[data-cal-val]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        if (!State.activeSession) return;
+        const [eIdx, sIdx] = inp.dataset.calVal.split(':').map(Number);
+        const st = State.activeSession.items[eIdx]?.sets[sIdx];
+        if (st) st.val = Number(inp.value) || 0;
+      });
+    });
+    root.querySelectorAll('[data-cal-toggle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!State.activeSession) return;
+        const [eIdx, sIdx] = btn.dataset.calToggle.split(':').map(Number);
+        const st = State.activeSession.items[eIdx]?.sets[sIdx];
+        if (st) {
+          st.done = !st.done;
+          if (st.done) startCountdown('rest', State.activeSession.restSec || 60);
+          else render();
+        }
+      });
+    });
+    document.getElementById('calStopTimerBtn')?.addEventListener('click', () => { stopTimer(); render(); });
+    document.getElementById('calFinishBtn')?.addEventListener('click', finishSession);
+    document.getElementById('calCancelBtn')?.addEventListener('click', () => {
+      if (!confirm('Cancelar o treino de calistenia em andamento?')) return;
+      stopTimer();
+      State.activeSession = null;
+      render();
+    });
+    root.querySelectorAll('[data-cal-del-hist]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        State.history = State.history.filter((h) => h.id !== btn.dataset.calDelHist);
+        saveStorage();
+        render();
+        toast('Sessão de calistenia removida.');
+      });
+    });
+  }
+
+  loadStorage();
+
+  global.NutriCalisthenics = {
+    SKILL_TREES,
+    ROUTINES,
+    onViewEnter: render,
+    render
+  };
+})(window);

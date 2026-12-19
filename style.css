@@ -4975,3 +4975,229 @@ html, body {
 #dashCardioToggleBtn.active {
   border-color: var(--blue);
 }
+
+/* ==========================================================================
+   GRAVADOR GPS AO VIVO + MAPA LEAFLET + SPLITS + RECORDES PESSOAIS (v57)
+   ========================================================================== */
+.gps-live-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gps-controls-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gps-telemetry-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.gps-metric-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gps-metric-big {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--accent);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.gps-metric-sub {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--blue);
+  line-height: 1.3;
+}
+.gps-map-box {
+  width: 100%;
+  height: 290px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--bg-input);
+  z-index: 1;
+}
+.gps-splits-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gps-split-pill {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+.gps-split-pill strong {
+  color: var(--accent);
+  margin-right: 4px;
+}
+.gps-pr-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.gps-pr-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gps-pr-box strong {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--accent);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 900px) {
+  .gps-telemetry-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gps-pr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gps-map-box { height: 240px; }
+}
+
+/* ==========================================================================
+   MÓDULO CALISTENIA — ESTILO FITLOOP (v57)
+   ========================================================================== */
+.cal-routines-grid,
+.cal-trees-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.cal-routine-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+.cal-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.cal-levels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.cal-level-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.cal-level-item:hover {
+  border-color: var(--accent);
+}
+.cal-level-item.current {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.cal-lvl-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.cal-player-card {
+  border-color: var(--accent);
+}
+.cal-timer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+}
+.cal-timer-big {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 800;
+  color: var(--accent);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cal-ex-box {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+.cal-ex-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.cal-sets-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cal-set-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+.cal-set-chip.done {
+  border-color: var(--accent);
+  opacity: 0.85;
+}
+.cal-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+@media (max-width: 900px) {
+  .cal-routines-grid,
+  .cal-trees-grid {
+    grid-template-columns: 1fr;
+  }
+}

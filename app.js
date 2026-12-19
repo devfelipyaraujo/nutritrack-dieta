@@ -125,6 +125,8 @@
     history: { title: 'Histórico Alimentar', subtitle: 'Consulte refeições e metas por data' },
     evolution: { title: 'Evolução e Hidratação', subtitle: 'Peso corporal, tendências e ingestão de água' },
     exercises: { title: 'Exercícios', subtitle: 'Cardio (importação de print do Strava) e Musculação com catálogo RepDB, treinos e cargas' },
+    running: { title: 'Corrida', subtitle: 'Gravador GPS ao vivo, mapa de rotas, parciais por km e recordes pessoais' },
+    calisthenics: { title: 'Calistenia', subtitle: 'Rotinas estilo FitLoop, foco em Core/Abdômen, progressões por nível e timers' },
     assessment: { title: 'Avaliação Física', subtitle: 'Importe PDF/DOCX e acompanhe IMC, composição, circunferências e dobras' },
     applications: { title: 'Aplicação', subtitle: 'Controle de datas, horários, doses (mg) e peso na hora da aplicação' },
     medications: { title: 'Medicação', subtitle: 'Projeção automática de horários e lembretes a cada 30 minutos até confirmar' },
@@ -306,6 +308,8 @@
       case 'history': renderHistoryView(); break;
       case 'evolution': renderEvolution(); break;
       case 'exercises': renderExercisesView(); break;
+      case 'running': renderRunningView(); break;
+      case 'calisthenics': global.NutriCalisthenics?.onViewEnter(); break;
       case 'assessment': renderAssessmentView(); break;
       case 'applications': renderApplicationsView(); break;
       case 'medications': renderMedicationsView(); break;
@@ -5058,14 +5062,17 @@
     $('cardioHistoryCountBadge').textContent = `${list.length} ${list.length === 1 ? 'registro' : 'registros'}`;
     const tbody = $('cardioHistoryTbody');
     if (list.length === 0) {
-      tbody.innerHTML = '<tr class="empty-table-row"><td colspan="6" class="muted" style="text-align:center;padding:24px;">Nenhuma corrida registrada ainda. Suba um print do Strava ao lado ou cadastre manualmente!</td></tr>';
+      tbody.innerHTML = '<tr class="empty-table-row"><td colspan="6" class="muted" style="text-align:center;padding:24px;">Nenhuma corrida registrada ainda. Use o Gravador GPS acima, importe um GPX/print ou cadastre manualmente!</td></tr>';
     } else {
-      tbody.innerHTML = list.map((c) => `
+      tbody.innerHTML = list.map((c) => {
+        const hasRoute = Array.isArray(c.routePoints) && c.routePoints.length >= 2;
+        const srcTag = c.source === 'gps_live' ? ' • 📡 GPS' : (c.source === 'gpx_import' ? ' • 📂 GPX' : (c.source === 'strava_ocr' ? ' • 📸 Print' : ''));
+        return `
         <tr>
           <td data-label="Atividade">
             <div class="mobile-cell-val">
               <strong>${escapeHtml(c.title || 'Corrida')}</strong>
-              <div class="small muted">${formatDateBR(c.date)} às ${escapeHtml(c.time || '—')}${c.modality === 'esteira' ? ` • Esteira (${formatNumber(c.incline_percentage ?? 0, 1)}% incl.)` : ''}${c.source === 'strava_ocr' ? ' • 📸 Print' : ''}</div>
+              <div class="small muted">${formatDateBR(c.date)} às ${escapeHtml(c.time || '—')}${c.modality === 'esteira' ? ` • Esteira (${formatNumber(c.incline_percentage ?? 0, 1)}% incl.)` : ''}${srcTag}</div>
             </div>
           </td>
           <td data-label="Distância"><strong>${formatNumber(c.distanceKm, 2)} km</strong>${c.elevationGainM ? `<div class="small muted">+${c.elevationGainM} m</div>` : ''}</td>
@@ -5073,11 +5080,166 @@
           <td data-label="Tempo">${escapeHtml(c.durationText || (c.durationSec ? Exercises.formatDurationSec(c.durationSec) : '—'))}</td>
           <td data-label="Calorias"><span class="badge badge-accent">${formatInt(c.caloriesKcal)} kcal</span></td>
           <td data-label="Ações" class="text-right mobile-actions-cell">
+            ${hasRoute ? `<button type="button" class="icon-btn" data-view-route="${c.id}" title="Ver mapa da rota e splits">🗺️</button>` : ''}
             <button type="button" class="icon-btn" data-edit-cardio="${c.id}" title="Editar">✏️</button>
             <button type="button" class="icon-btn" data-del-cardio="${c.id}" title="Excluir">🗑️</button>
           </td>
         </tr>
-      `).join('');
+      `;
+      }).join('');
+    }
+
+    renderCardioPersonalRecords();
+    renderRunningHistoryTable();
+  }
+
+  function renderRunningView() {
+    renderCardioPersonalRecords();
+    renderRunningHistoryTable();
+    if (window.NutriGpsTracker) {
+      updateGpsLiveUI(window.NutriGpsTracker.getSnapshot());
+      if (window.NutriGpsTracker.isActive()) {
+        window.NutriGpsTracker.ensureLiveMap('gpsLiveMap');
+      }
+    }
+  }
+
+  function renderRunningHistoryTable() {
+    const tbody = $('runningHistoryTbody');
+    const badge = $('runningHistoryCountBadge');
+    if (!tbody) return;
+    const list = Store.getCardioSessionsSorted();
+    if (badge) badge.textContent = `${list.length} ${list.length === 1 ? 'registro' : 'registros'}`;
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr class="empty-table-row"><td colspan="6" class="muted" style="text-align:center;padding:24px;">Nenhuma corrida registrada ainda. Clique em "▶️ Iniciar GPS" ou importe um arquivo .GPX acima!</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map((c) => {
+      const hasRoute = Array.isArray(c.routePoints) && c.routePoints.length >= 2;
+      const srcTag = c.source === 'gps_live' ? ' • 📡 GPS' : (c.source === 'gpx_import' ? ' • 📂 GPX' : (c.source === 'strava_ocr' ? ' • 📸 Print' : ''));
+      return `
+        <tr>
+          <td data-label="Atividade">
+            <div class="mobile-cell-val">
+              <strong>${escapeHtml(c.title || 'Corrida')}</strong>
+              <div class="small muted">${formatDateBR(c.date)} às ${escapeHtml(c.time || '—')}${c.modality === 'esteira' ? ` • Esteira (${formatNumber(c.incline_percentage ?? 0, 1)}% incl.)` : ''}${srcTag}</div>
+            </div>
+          </td>
+          <td data-label="Distância"><strong>${formatNumber(c.distanceKm, 2)} km</strong>${c.elevationGainM ? `<div class="small muted">+${c.elevationGainM} m</div>` : ''}</td>
+          <td data-label="Ritmo">${c.pace ? `${escapeHtml(c.pace)} /km` : '—'}</td>
+          <td data-label="Tempo">${escapeHtml(c.durationText || (c.durationSec ? Exercises.formatDurationSec(c.durationSec) : '—'))}</td>
+          <td data-label="Calorias"><span class="badge badge-accent">${formatInt(c.caloriesKcal)} kcal</span></td>
+          <td data-label="Ações" class="text-right mobile-actions-cell">
+            ${hasRoute ? `<button type="button" class="icon-btn" data-view-route="${c.id}" title="Ver mapa da rota e splits">🗺️</button>` : ''}
+            <button type="button" class="icon-btn" data-del-cardio="${c.id}" title="Excluir">🗑️</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderCardioPersonalRecords() {
+    const grid = $('cardioPrGrid');
+    if (!grid) return;
+    const { bestByKm, longest } = Store.getCardioPersonalRecords();
+    const fmtClock = (sec) => (window.NutriGpsTracker ? window.NutriGpsTracker.formatClock(sec) : Exercises.formatDurationSec(sec));
+    const fmtPace = (sec) => (window.NutriGpsTracker ? window.NutriGpsTracker.formatPaceSec(sec) : '—');
+    const blocks = [1, 3, 5, 10].map((k) => {
+      const pr = bestByKm[k];
+      return `
+        <div class="gps-pr-box">
+          <span class="small muted">Melhor ${k} km</span>
+          <strong>${pr ? fmtClock(pr.seconds) : '—'}</strong>
+          <small class="muted">${pr ? `${fmtPace(pr.paceSec)} /km · ${formatDateBR(pr.date).slice(0, 5)}` : 'Sem marca ainda'}</small>
+        </div>
+      `;
+    });
+    blocks.push(`
+      <div class="gps-pr-box">
+        <span class="small muted">Maior Distância</span>
+        <strong>${longest ? `${formatNumber(longest.distanceKm, 2)} km` : '—'}</strong>
+        <small class="muted">${longest ? `${longest.pace}/km · ${formatDateBR(longest.date).slice(0, 5)}` : 'Sem marca ainda'}</small>
+      </div>
+    `);
+    grid.innerHTML = blocks.join('');
+  }
+
+  function updateGpsLiveUI(snap) {
+    if (!snap) return;
+    const badge = $('gpsLiveStatusBadge');
+    const wrap = $('gpsLiveTelemetryWrap');
+    const startBtn = $('gpsStartBtn');
+    const pauseBtn = $('gpsPauseBtn');
+    const finishBtn = $('gpsFinishBtn');
+    const discardBtn = $('gpsDiscardBtn');
+    const modSel = $('gpsModalitySelect');
+
+    if (wrap) wrap.classList.toggle('hidden', !snap.active);
+    if (startBtn) startBtn.classList.toggle('hidden', snap.active);
+    if (pauseBtn) {
+      pauseBtn.classList.toggle('hidden', !snap.active);
+      pauseBtn.textContent = snap.paused ? '▶️ Retomar' : '⏸️ Pausar';
+    }
+    if (finishBtn) finishBtn.classList.toggle('hidden', !snap.active);
+    if (discardBtn) discardBtn.classList.toggle('hidden', !snap.active);
+    if (modSel) modSel.disabled = snap.active;
+
+    if (badge) {
+      if (!snap.active) {
+        badge.textContent = 'Pronto';
+        badge.className = 'badge badge-neutral';
+      } else if (snap.paused) {
+        badge.textContent = 'Pausado';
+        badge.className = 'badge badge-warn';
+      } else {
+        const acc = snap.accuracyMeters ? `GPS ±${snap.accuracyMeters} m` : 'Buscando GPS...';
+        const wl = snap.wakeLockActive ? ' · 🔒 Tela ativa' : '';
+        badge.textContent = `${acc}${wl}`;
+        badge.className = 'badge badge-accent';
+      }
+    }
+
+    if (!snap.active) return;
+    if ($('gpsLiveDist')) $('gpsLiveDist').textContent = `${formatNumber(snap.distanceKm, 2)} km`;
+    if ($('gpsLiveClock')) $('gpsLiveClock').textContent = snap.elapsedText;
+    if ($('gpsLiveAvgPace')) $('gpsLiveAvgPace').textContent = snap.avgPace !== '—' ? `${snap.avgPace} /km` : '—';
+    if ($('gpsLiveExtra')) $('gpsLiveExtra').textContent = `${snap.instantPace !== '—' ? `${snap.instantPace}/km` : '—'} · +${snap.elevationGainM} m · ${formatInt(snap.estKcal)} kcal`;
+
+    const splitsWrap = $('gpsLiveSplitsWrap');
+    const splitsList = $('gpsLiveSplitsList');
+    if (splitsWrap && splitsList) {
+      if (snap.splits.length > 0) {
+        splitsWrap.classList.remove('hidden');
+        splitsList.innerHTML = snap.splits.map((sp) => `
+          <span class="gps-split-pill"><strong>Km ${sp.km}</strong> ${escapeHtml(sp.pace)}/km${sp.elevGainM ? ` · +${sp.elevGainM}m` : ''}</span>
+        `).join('');
+      } else {
+        splitsWrap.classList.add('hidden');
+      }
+    }
+  }
+
+  function openCardioRouteModal(sessionId) {
+    const item = Store.getCardioSessionsSorted().find((c) => c.id === sessionId);
+    if (!item) return;
+    const modal = $('cardioRouteModal');
+    if (!modal) return;
+    UI.viewingRouteSessionId = item.id;
+    $('cardioRouteModalTitle').textContent = `🗺️ ${item.title || 'Corrida GPS'}`;
+    $('cardioRouteModalSub').textContent = `${formatDateBR(item.date)} às ${item.time || '—'}`;
+    $('cardioRouteDetailStats').innerHTML = `
+      <div class="gps-metric-box"><span class="small muted">Distância</span><strong class="gps-metric-sub">${formatNumber(item.distanceKm, 2)} km</strong></div>
+      <div class="gps-metric-box"><span class="small muted">Tempo</span><strong class="gps-metric-sub">${escapeHtml(item.durationText || Exercises.formatDurationSec(item.durationSec || 0))}</strong></div>
+      <div class="gps-metric-box"><span class="small muted">Ritmo Médio</span><strong class="gps-metric-sub">${item.pace ? `${escapeHtml(item.pace)} /km` : '—'}</strong></div>
+      <div class="gps-metric-box"><span class="small muted">Elevação · Calorias</span><strong class="gps-metric-sub">+${item.elevationGainM || 0} m · ${formatInt(item.caloriesKcal)} kcal</strong></div>
+    `;
+    const splits = Array.isArray(item.splits) ? item.splits : [];
+    $('cardioRouteDetailSplits').innerHTML = splits.length > 0
+      ? `<span class="eyebrow">Parciais por quilômetro (Splits)</span><div class="gps-splits-row mt-4">${splits.map((sp) => `<span class="gps-split-pill"><strong>Km ${sp.km}</strong> ${escapeHtml(sp.pace)}/km${sp.elevGainM ? ` · +${sp.elevGainM}m` : ''}</span>`).join('')}</div>`
+      : '';
+    modal.classList.remove('hidden');
+    if (window.NutriGpsTracker) {
+      window.NutriGpsTracker.renderSavedRouteMap('cardioRouteDetailMap', item.routePoints || []);
     }
   }
 
@@ -7108,7 +7270,22 @@
     });
     $('cancelCardioEditBtn')?.addEventListener('click', resetCardioForm);
 
+    $('runningHistoryTbody')?.addEventListener('click', (e) => {
+      const routeBtn = e.target.closest('[data-view-route]');
+      if (routeBtn) { openCardioRouteModal(routeBtn.dataset.viewRoute); return; }
+      const delBtn = e.target.closest('[data-del-cardio]');
+      if (delBtn) {
+        if (!confirm('Deseja excluir esta corrida?')) return;
+        Store.deleteCardioSession(delBtn.dataset.delCardio);
+        renderRunningView();
+        renderCardioTab();
+        showToast('Corrida excluída.');
+      }
+    });
+
     $('cardioHistoryTbody')?.addEventListener('click', (e) => {
+      const routeBtn = e.target.closest('[data-view-route]');
+      if (routeBtn) { openCardioRouteModal(routeBtn.dataset.viewRoute); return; }
       const editBtn = e.target.closest('[data-edit-cardio]');
       if (editBtn) { openEditCardio(editBtn.dataset.editCardio); return; }
       const delBtn = e.target.closest('[data-del-cardio]');
@@ -7119,6 +7296,89 @@
         showToast('Sessão de cardio excluída.');
       }
     });
+
+    // Gravador GPS ao Vivo (Estilo Strava) + GPX Import/Export + Modal de Rota
+    if (window.NutriGpsTracker) {
+      $('gpsStartBtn')?.addEventListener('click', () => {
+        const mod = $('gpsModalitySelect')?.value || 'corrida_ar_livre';
+        window.NutriGpsTracker.start({
+          modality: mod,
+          mapContainerId: 'gpsLiveMap',
+          onUpdate: updateGpsLiveUI,
+          onError: (msg) => showToast(msg, 'error')
+        });
+        showToast('📡 Gravador GPS iniciado! Mantenha a tela ligada para máxima precisão.');
+      });
+      $('gpsPauseBtn')?.addEventListener('click', () => {
+        window.NutriGpsTracker.togglePause();
+      });
+      $('gpsDiscardBtn')?.addEventListener('click', () => {
+        if (!confirm('Descartar a corrida GPS em andamento?')) return;
+        window.NutriGpsTracker.discard();
+        showToast('Gravação GPS descartada.');
+      });
+      $('gpsFinishBtn')?.addEventListener('click', () => {
+        const snap = window.NutriGpsTracker.getSnapshot();
+        if (snap.elapsedSec < 5 && snap.distanceKm < 0.01) {
+          showToast('Aguarde alguns segundos ou metros de movimento antes de finalizar.', 'warn');
+          return;
+        }
+        const payload = window.NutriGpsTracker.stopAndCollect();
+        try {
+          const saved = Store.saveCardioSession(payload);
+          renderCardioTab();
+          renderDashboard();
+          showToast(`🏁 ${saved.title} salva (${formatNumber(saved.distanceKm, 2)} km · ${formatInt(saved.caloriesKcal)} kcal)!`);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      // Restaura corrida GPS se o usuário atualizou a página no meio da corrida
+      window.NutriGpsTracker.restoreIfActive({
+        mapContainerId: 'gpsLiveMap',
+        onUpdate: updateGpsLiveUI,
+        onError: (msg) => showToast(msg, 'error')
+      });
+
+      $('cardioGpxImportInput')?.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = window.NutriGpsTracker.parseGpxXml(text);
+          const saved = Store.saveCardioSession({ ...parsed, modality: 'corrida_ar_livre' });
+          renderCardioTab();
+          renderDashboard();
+          showToast(`📂 GPX importado: ${saved.title} (${formatNumber(saved.distanceKm, 2)} km · ${formatInt(saved.caloriesKcal)} kcal)!`);
+        } catch (err) {
+          showToast(err.message || 'Erro ao importar arquivo GPX.', 'error');
+        } finally {
+          e.target.value = '';
+        }
+      });
+
+      $('cardioRouteModalCloseBtn')?.addEventListener('click', () => $('cardioRouteModal')?.classList.add('hidden'));
+      $('cardioRouteModal')?.addEventListener('click', (e) => {
+        if (e.target === $('cardioRouteModal')) $('cardioRouteModal').classList.add('hidden');
+      });
+      $('cardioExportGpxBtn')?.addEventListener('click', () => {
+        const item = Store.getCardioSessionsSorted().find((c) => c.id === UI.viewingRouteSessionId);
+        if (!item || !item.routePoints?.length) {
+          showToast('Esta corrida não possui rota GPS para exportar.', 'warn');
+          return;
+        }
+        const xml = window.NutriGpsTracker.buildGpxXml(item);
+        const blob = new Blob([xml], { type: 'application/gpx+xml' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `nutritrack-${item.date || 'corrida'}.gpx`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('⬇️ Arquivo .GPX exportado!');
+      });
+    }
 
     // Construtor de Treinos Personalizados
     $('openNewTemplateBtn')?.addEventListener('click', () => {
