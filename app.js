@@ -3134,7 +3134,41 @@
 
     $('usdaApiKeyInput').value = Store.state.settings.usdaApiKey || '';
     renderProfileEnergyBreakdown(p);
+    renderProfileHeroStrip(p);
     applyTheme(Store.state.settings.theme || 'dark');
+  }
+
+  function renderProfileHeroStrip(p) {
+    if (!$('profHeroName')) return;
+    const goalLabels = {
+      cut_preserve: 'Emagrecimento com preservação de massa muscular',
+      cut: 'Emagrecimento moderado',
+      maintenance: 'Manutenção de peso',
+      bulk: 'Ganho de massa muscular'
+    };
+    const actLabels = {
+      sedentary: 'Rotina sedentária',
+      light: 'Rotina levemente ativa',
+      moderate: 'Rotina moderadamente ativa',
+      active: 'Rotina muito ativa',
+      very_active: 'Trabalho físico intenso'
+    };
+    $('profHeroName').textContent = p.name || 'Seu Perfil';
+    const specs = [
+      p.age ? `${p.age} anos` : null,
+      p.height ? `${p.height} cm` : null,
+      p.weight ? `${formatNumber(p.weight, 1)} kg` : null
+    ].filter(Boolean).join(' · ');
+    if ($('profHeroSpecs')) $('profHeroSpecs').textContent = specs || 'Complete seus dados';
+    if ($('profHeroSub')) {
+      const gTxt = goalLabels[p.goal] || 'Defina seu objetivo';
+      const aTxt = actLabels[p.activityLevel] || '';
+      $('profHeroSub').textContent = aTxt ? `Objetivo: ${gTxt} · ${aTxt}` : `Objetivo: ${gTxt}`;
+    }
+    if ($('profHeroTmb')) $('profHeroTmb').textContent = p.bmr ? `${formatInt(p.bmr)} kcal` : '—';
+    if ($('profHeroGet')) $('profHeroGet').textContent = p.tdee ? `${formatInt(p.tdee)} kcal` : '—';
+    if ($('profHeroMeta')) $('profHeroMeta').textContent = p.caloriesGoal ? `${formatInt(p.caloriesGoal)} kcal` : '—';
+    if ($('profWaterSugBadge')) $('profWaterSugBadge').textContent = p.waterGoalLiters ? `Água sugerida: ${formatNumber(p.waterGoalLiters, 1)} L/dia` : 'Água sugerida: —';
   }
 
   function readProfileFormDraft() {
