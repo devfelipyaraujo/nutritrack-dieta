@@ -5143,36 +5143,118 @@
     }
   }
 
+  function buildMiniRouteSvg(routePoints) {
+    if (!Array.isArray(routePoints) || routePoints.length < 2) return '';
+    let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+    for (const pt of routePoints) {
+      if (pt[0] < minLat) minLat = pt[0];
+      if (pt[0] > maxLat) maxLat = pt[0];
+      if (pt[1] < minLng) minLng = pt[1];
+      if (pt[1] > maxLng) maxLng = pt[1];
+    }
+    const spanLat = Math.max(0.0004, maxLat - minLat);
+    const spanLng = Math.max(0.0004, maxLng - minLng);
+    const W = 360, H = 132, pad = 18;
+    const scale = Math.min((W - pad * 2) / spanLng, (H - pad * 2) / spanLat);
+    const ox = (W - spanLng * scale) / 2;
+    const oy = (H - spanLat * scale) / 2;
+    const coords = routePoints.map((pt) => {
+      const x = ox + (pt[1] - minLng) * scale;
+      const y = H - (oy + (pt[0] - minLat) * scale);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    });
+    const first = coords[0].split(',');
+    const last = coords[coords.length - 1].split(',');
+    return `
+      <svg viewBox="0 0 ${W} ${H}" class="run-feed-svg" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+          <pattern id="runGrid" width="36" height="36" patternUnits="userSpaceOnUse">
+            <path d="M 36 0 L 0 0 0 36" fill="none" stroke="rgba(148,163,184,0.12)" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect width="${W}" height="${H}" fill="url(#runGrid)"/>
+        <polyline fill="none" stroke="#A3E635" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" points="${coords.join(' ')}"/>
+        <circle cx="${first[0]}" cy="${first[1]}" r="4.5" fill="#A3E635" stroke="#1A2E05" stroke-width="1.5"/>
+        <circle cx="${last[0]}" cy="${last[1]}" r="4.5" fill="#22D3EE" stroke="#083344" stroke-width="1.5"/>
+      </svg>
+    `;
+  }
+
   function renderRunningHistoryTable() {
-    const tbody = $('runningHistoryTbody');
+    const feed = $('runningFeedList');
     const badge = $('runningHistoryCountBadge');
-    if (!tbody) return;
+    if (!feed) return;
     const list = Store.getCardioSessionsSorted();
     if (badge) badge.textContent = `${list.length} ${list.length === 1 ? 'registro' : 'registros'}`;
     if (list.length === 0) {
-      tbody.innerHTML = '<tr class="empty-table-row"><td colspan="6" class="muted" style="text-align:center;padding:24px;">Nenhuma corrida registrada ainda. Clique em "▶️ Iniciar GPS" ou importe um arquivo .GPX acima!</td></tr>';
+      feed.innerHTML = '<p class="muted small" style="text-align:center;padding:24px;">Nenhuma corrida registrada ainda. Clique em "INICIAR EXERCÍCIO" acima para gravar sua primeira corrida!</p>';
       return;
     }
-    tbody.innerHTML = list.map((c) => {
+
+    const userName = Store.state?.profile?.name || 'Atleta NutriTrack';
+    const initials = userName.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || 'NT';
+    const todayIso = getTodayISO();
+
+    feed.innerHTML = list.map((c) => {
       const hasRoute = Array.isArray(c.routePoints) && c.routePoints.length >= 2;
-      const srcTag = c.source === 'gps_live' ? ' • 📡 GPS' : (c.source === 'gpx_import' ? ' • 📂 GPX' : (c.source === 'strava_ocr' ? ' • 📸 Print' : ''));
+      const dateLabel = c.date === todayIso ? 'Hoje' : formatDateBR(c.date);
+      const timeLabel = c.time ? ` às ${escapeHtml(c.time)}` : '';
+      const modMeta = c.modality === 'esteira'
+        ? `Esteira (${formatNumber(c.incline_percentage ?? 0, 1)}% incl.)`
+        : (c.modality === 'bicicleta' ? 'Bicicleta' : (c.modality === 'caminhada_ar_livre' ? 'Caminhada' : 'Corrida'));
+      const durText = c.durationText || (c.durationSec ? Exercises.formatDurationSec(c.durationSec) : '—');
+      const paceText = c.pace ? `${escapeHtml(c.pace)} /km` : '—';
+
       return `
-        <tr>
-          <td data-label="Atividade">
-            <div class="mobile-cell-val">
-              <strong>${escapeHtml(c.title || 'Corrida')}</strong>
-              <div class="small muted">${formatDateBR(c.date)} às ${escapeHtml(c.time || '—')}${c.modality === 'esteira' ? ` • Esteira (${formatNumber(c.incline_percentage ?? 0, 1)}% incl.)` : ''}${srcTag}</div>
+        <article class="run-feed-card">
+          <div class="run-feed-head">
+            <div class="run-feed-user">
+              <span class="run-feed-avatar">${escapeHtml(initials)}</span>
+              <div style="min-width:0;">
+                <strong class="run-feed-username">${escapeHtml(userName)}</strong>
+                <div class="small muted">${dateLabel}${timeLabel} · NutriTrack App</div>
+                <div class="small run-feed-mod">
+                  <span class="material-symbols-outlined" style="font-size:14px;" aria-hidden="true">${c.modality === 'bicicleta' ? 'directions_bike' : 'directions_run'}</span>
+                  <span>${escapeHtml(modMeta)} · ${formatInt(c.caloriesKcal)} kcal</span>
+                </div>
+              </div>
             </div>
-          </td>
-          <td data-label="Distância"><strong>${formatNumber(c.distanceKm, 2)} km</strong>${c.elevationGainM ? `<div class="small muted">+${c.elevationGainM} m</div>` : ''}</td>
-          <td data-label="Ritmo">${c.pace ? `${escapeHtml(c.pace)} /km` : '—'}</td>
-          <td data-label="Tempo">${escapeHtml(c.durationText || (c.durationSec ? Exercises.formatDurationSec(c.durationSec) : '—'))}</td>
-          <td data-label="Calorias"><span class="badge badge-accent">${formatInt(c.caloriesKcal)} kcal</span></td>
-          <td data-label="Ações" class="text-right mobile-actions-cell">
-            ${hasRoute ? `<button type="button" class="icon-btn" data-view-route="${c.id}" title="Ver mapa da rota e splits">🗺️</button>` : ''}
-            <button type="button" class="icon-btn" data-del-cardio="${c.id}" title="Excluir">🗑️</button>
-          </td>
-        </tr>
+            <span class="badge badge-accent">${formatInt(c.caloriesKcal)} kcal</span>
+          </div>
+
+          <h3 class="run-feed-title">${escapeHtml(c.title || 'Corrida')}</h3>
+
+          <div class="run-feed-metrics">
+            <div class="run-feed-metric-box">
+              <span class="small muted">Distância</span>
+              <strong>${formatNumber(c.distanceKm, 2)} km</strong>
+            </div>
+            <div class="run-feed-metric-box">
+              <span class="small muted">Tempo</span>
+              <strong>${escapeHtml(durText)}</strong>
+            </div>
+            <div class="run-feed-metric-box">
+              <span class="small muted">${c.elevationGainM ? 'Elevação' : 'Ritmo'}</span>
+              <strong>${c.elevationGainM ? `${c.elevationGainM} m` : paceText}</strong>
+            </div>
+          </div>
+
+          ${hasRoute ? `
+            <div class="run-feed-map-preview" data-view-route="${c.id}" role="button" tabindex="0" title="Toque para abrir o mapa interativo e parciais">
+              ${buildMiniRouteSvg(c.routePoints)}
+              <span class="run-feed-map-pill">🗺️ Ver mapa completo</span>
+            </div>
+          ` : ''}
+
+          <div class="run-feed-footer">
+            ${hasRoute
+              ? `<button type="button" class="run-feed-action" data-view-route="${c.id}"><span class="material-symbols-outlined" aria-hidden="true">map</span><span>Mapa</span></button>`
+              : `<span class="run-feed-action muted" style="cursor:default;"><span class="material-symbols-outlined" aria-hidden="true">speed</span><span>${paceText}</span></span>`
+            }
+            <button type="button" class="run-feed-action" data-share-cardio="${c.id}"><span class="material-symbols-outlined" aria-hidden="true">share</span><span>Compartilhar</span></button>
+            <button type="button" class="run-feed-action danger" data-del-cardio="${c.id}"><span class="material-symbols-outlined" aria-hidden="true">delete</span><span>Excluir</span></button>
+          </div>
+        </article>
       `;
     }).join('');
   }
@@ -7320,9 +7402,22 @@
     });
     $('cancelCardioEditBtn')?.addEventListener('click', resetCardioForm);
 
-    $('runningHistoryTbody')?.addEventListener('click', (e) => {
+    $('runningFeedList')?.addEventListener('click', (e) => {
       const routeBtn = e.target.closest('[data-view-route]');
       if (routeBtn) { openCardioRouteModal(routeBtn.dataset.viewRoute); return; }
+      const shareBtn = e.target.closest('[data-share-cardio]');
+      if (shareBtn) {
+        const item = Store.getCardioSessionsSorted().find((c) => c.id === shareBtn.dataset.shareCardio);
+        if (!item) return;
+        const dur = item.durationText || (item.durationSec ? Exercises.formatDurationSec(item.durationSec) : '—');
+        const txt = `🏃 ${item.title || 'Corrida'} — NutriTrack Pro\n📏 Distância: ${formatNumber(item.distanceKm, 2)} km\n⏱️ Tempo: ${dur}${item.pace ? `\n⚡ Ritmo: ${item.pace} /km` : ''}\n🔥 Calorias: ${formatInt(item.caloriesKcal)} kcal`;
+        if (navigator.share) {
+          navigator.share({ title: item.title || 'Corrida NutriTrack', text: txt }).catch(() => {});
+        } else if (navigator.clipboard) {
+          navigator.clipboard.writeText(txt).then(() => showToast('Resumo da corrida copiado para compartilhar!'));
+        }
+        return;
+      }
       const delBtn = e.target.closest('[data-del-cardio]');
       if (delBtn) {
         if (!confirm('Deseja excluir esta corrida?')) return;

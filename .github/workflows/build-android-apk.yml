@@ -65,16 +65,18 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Prepare APK artifact
+      - name: Prepare versioned APK artifact
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk NutriTrack-Pro-Android.apk
-          ls -lh NutriTrack-Pro-Android.apk
+          VER=$(node -p "require('./package.json').version.split('.').pop()")
+          echo "APK_NAME=NutriTrack-Pro-Android-v${VER}.apk" >> $GITHUB_ENV
+          cp android/app/build/outputs/apk/debug/app-debug.apk "NutriTrack-Pro-Android-v${VER}.apk"
+          ls -lh "NutriTrack-Pro-Android-v${VER}.apk"
 
       - name: Upload APK as GitHub Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NutriTrack-Pro-Android-APK
-          path: NutriTrack-Pro-Android.apk
+          name: ${{ env.APK_NAME }}
+          path: ${{ env.APK_NAME }}
           retention-days: 30
 
       - name: Publish APK to GitHub Release (latest)
@@ -83,6 +85,6 @@ jobs:
         run: |
           gh release delete android-latest --yes || true
           git push origin :refs/tags/android-latest || true
-          gh release create android-latest NutriTrack-Pro-Android.apk \
-            --title "NutriTrack Pro — App Android (APK)" \
-            --notes "Aplicativo Android nativo do NutriTrack Pro com suporte a GPS em segundo plano (tela bloqueada) na aba Corrida."
+          gh release create android-latest "${{ env.APK_NAME }}" \
+            --title "NutriTrack Pro — App Android (${{ env.APK_NAME }})" \
+            --notes "Aplicativo Android nativo do NutriTrack Pro com GPS em segundo plano (tela bloqueada)."

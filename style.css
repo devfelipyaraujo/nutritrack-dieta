@@ -5596,3 +5596,145 @@ html, body {
 .mobile-bottom-nav {
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+/* ==========================================================================
+   FEED DE CORRIDAS ESTILO STRAVA — CARDS MOBILE-FIRST (v69)
+   ========================================================================== */
+.run-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.run-feed-card {
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.run-feed-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.run-feed-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.run-feed-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.run-feed-username {
+  font-size: 14px;
+  display: block;
+  line-height: 1.2;
+}
+.run-feed-mod {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--blue);
+  margin-top: 2px;
+}
+.run-feed-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+  margin: 0;
+}
+.run-feed-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.run-feed-metric-box {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.run-feed-metric-box strong {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.run-feed-map-preview {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #0B0E14;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.run-feed-svg {
+  width: 100%;
+  height: 132px;
+  display: block;
+}
+.run-feed-map-pill {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(19, 24, 34, 0.88);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+}
+.run-feed-footer {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  gap: 6px;
+}
+.run-feed-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.run-feed-action .material-symbols-outlined {
+  font-size: 16px;
+}
+.run-feed-action:hover {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+.run-feed-action.danger:hover {
+  color: var(--rose);
+}
