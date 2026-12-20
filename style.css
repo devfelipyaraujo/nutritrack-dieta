@@ -5379,3 +5379,28 @@ html, body {
 .running-discard-btn:hover {
   background: rgba(251, 113, 133, 0.16);
 }
+
+/* Barra inferior mobile com Material Symbols + FAB Cyan Pulse (v61) */
+.mobile-bottom-nav {
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border);
+}
+.mnav-item {
+  color: var(--text-secondary);
+}
+.mnav-item .mnav-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+.mnav-item.active,
+.mnav-item.active .mnav-icon,
+.mnav-item.active small {
+  color: var(--accent);
+  font-weight: 700;
+}
+.fab-main {
+  background: var(--blue) !important;
+  color: var(--on-cyan) !important;
+  border-color: var(--blue) !important;
+  box-shadow: 0 8px 22px rgba(34, 211, 238, 0.35);
+}
