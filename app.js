@@ -125,7 +125,7 @@
     history: { title: 'Histórico Alimentar', subtitle: 'Consulte refeições e metas por data' },
     evolution: { title: 'Evolução e Hidratação', subtitle: 'Peso corporal, tendências e ingestão de água' },
     exercises: { title: 'Exercícios', subtitle: 'Cardio (importação de print do Strava) e Musculação com catálogo RepDB, treinos e cargas' },
-    running: { title: 'Corrida', subtitle: 'Acompanhe seus treinos de corrida, modalidades e recordes pessoais' },
+    running: { title: 'Corrida', subtitle: '' },
     calisthenics: { title: 'Calistenia', subtitle: 'Rotinas estilo FitLoop, foco em Core/Abdômen, progressões por nível e timers' },
     assessment: { title: 'Avaliação Física', subtitle: 'Importe PDF/DOCX e acompanhe IMC, composição, circunferências e dobras' },
     applications: { title: 'Aplicação', subtitle: 'Controle de datas, horários, doses (mg) e peso na hora da aplicação' },
@@ -252,9 +252,11 @@
 
     $('pageTitle').textContent = VIEW_META[viewId].title;
     const userName = Store.state?.profile?.name;
-    $('pageSubtitle').textContent = (viewId === 'dashboard' && userName)
+    const subText = (viewId === 'dashboard' && userName)
       ? `Olá, ${userName}! Acompanhe suas metas e sua evolução de hoje`
       : VIEW_META[viewId].subtitle;
+    $('pageSubtitle').textContent = subText;
+    $('pageSubtitle').classList.toggle('hidden', !subText);
 
     // Fecha drawer mobile se aberto
     closeMobileDrawer();
@@ -5216,9 +5218,8 @@
     if (idleCard) idleCard.classList.toggle('hidden', snap.active);
     if (wrap) wrap.classList.toggle('hidden', !snap.active);
     if (UI.activeView === 'running' && $('pageSubtitle')) {
-      $('pageSubtitle').textContent = snap.active
-        ? 'Mapa de rota ao vivo, parciais e métricas da atividade'
-        : VIEW_META.running.subtitle;
+      $('pageSubtitle').textContent = '';
+      $('pageSubtitle').classList.add('hidden');
     }
     if (pauseBtn) {
       pauseBtn.textContent = snap.paused ? '▶ Retomar' : '⏸ Pausar';

@@ -5404,3 +5404,154 @@ html, body {
   border-color: var(--blue) !important;
   box-shadow: 0 8px 22px rgba(34, 211, 238, 0.35);
 }
+
+/* ==========================================================================
+   PERFIL CORPORAL — PERFORMANCE ATLÉTICA (v64)
+   ========================================================================== */
+.text-volt { color: var(--accent) !important; }
+.text-cyan { color: var(--blue) !important; }
+.text-coral { color: var(--rose) !important; }
+.text-violet { color: var(--violet) !important; }
+
+.prof-hero-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.prof-hero-identity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.prof-hero-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.prof-hero-avatar .material-symbols-outlined { font-size: 26px; }
+.prof-hero-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.prof-hero-name {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+}
+.prof-hero-specs {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+.prof-hero-metrics {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.prof-kpi-pill {
+  padding: 8px 13px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  text-align: center;
+  min-width: 96px;
+}
+.prof-kpi-pill.volt {
+  border-color: var(--accent);
+}
+.prof-kpi-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  letter-spacing: 0.04em;
+}
+.prof-kpi-pill.volt .prof-kpi-label { color: var(--accent); }
+.prof-kpi-pill strong {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.prof-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.prof-asymmetric-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: 20px;
+  align-items: start;
+}
+.prof-workout-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.prof-workout-panel {
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+.prof-workout-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.prof-workout-panel-head h3 {
+  font-size: 17px;
+}
+.prof-macro-grid-6 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.prof-macro-tile {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.prof-macro-tile label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.prof-macro-tile .input {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+@media (max-width: 1080px) {
+  .prof-asymmetric-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 720px) {
+  .prof-workout-split { grid-template-columns: 1fr; }
+  .prof-macro-grid-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
