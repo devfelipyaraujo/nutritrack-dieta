@@ -373,8 +373,8 @@
       return;
     }
 
-    // Filtro anti-ruído de GPS
-    if (State.points.length > 0 && Number.isFinite(accuracy) && accuracy > 50) {
+    // Filtro anti-ruído calibrado para corrida/caminhada (tolera até 80m em ruas arborizadas)
+    if (State.points.length > 0 && Number.isFinite(accuracy) && accuracy > 80) {
       notifyUpdate();
       return;
     }
@@ -386,9 +386,11 @@
       const dtSec = Math.max(0.5, (now - prev.tMs) / 1000);
       const speedKmh = (dist / dtSec) * 3.6;
 
-      // Ignora jitter < 3 m ou salto impossível (> 55 km/h para corrida, > 85 km/h bike)
-      const maxSpeed = State.modality === 'bicicleta' ? 85 : 55;
-      if (dist < 3 || speedKmh > maxSpeed) {
+      // Limiar dinâmico de movimento: ignora deriva parado sem descartar caminhada/corrida contínua
+      const acc = Number.isFinite(accuracy) ? accuracy : 15;
+      const minMoveM = Math.max(4, Math.min(12, acc * 0.35));
+      const maxSpeed = State.modality === 'bicicleta' ? 85 : 45;
+      if (dist < minMoveM || speedKmh > maxSpeed) {
         notifyUpdate();
         return;
       }

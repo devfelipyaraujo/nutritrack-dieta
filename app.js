@@ -5249,6 +5249,8 @@
     if ($('gpsLiveClock')) $('gpsLiveClock').textContent = snap.elapsedText;
     if ($('gpsLiveAvgPace')) $('gpsLiveAvgPace').textContent = snap.avgPace !== '—' ? `${snap.avgPace} /km` : '—';
     if ($('gpsLiveExtra')) $('gpsLiveExtra').textContent = `${snap.instantPace !== '—' ? `${snap.instantPace}/km` : '—'} · +${snap.elevationGainM} m · ${formatInt(snap.estKcal)} kcal`;
+    if ($('gpsPocketDist')) $('gpsPocketDist').textContent = `${formatNumber(snap.distanceKm, 2)} km`;
+    if ($('gpsPocketSub')) $('gpsPocketSub').textContent = `${snap.elapsedText} · Pace ${snap.avgPace !== '—' ? `${snap.avgPace}/km` : '—'}`;
 
     const splitsWrap = $('gpsLiveSplitsWrap');
     const splitsList = $('gpsLiveSplitsList');
@@ -7360,6 +7362,12 @@
       });
       $('gpsRecenterBtn')?.addEventListener('click', () => {
         if (window.NutriGpsTracker.recenter) window.NutriGpsTracker.recenter();
+      });
+      $('gpsPocketModeBtn')?.addEventListener('click', () => {
+        $('gpsPocketOverlay')?.classList.remove('hidden');
+      });
+      $('gpsPocketExitBtn')?.addEventListener('click', () => {
+        $('gpsPocketOverlay')?.classList.add('hidden');
       });
       $('gpsDiscardBtn')?.addEventListener('click', () => {
         if (!confirm('Descartar a corrida GPS em andamento?')) return;
