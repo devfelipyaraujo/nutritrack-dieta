@@ -1245,6 +1245,27 @@
       sourceDetail: 'Açaí 300 g + amendoim 50 g + leite em pó 50 g + ganache 10 g + creme de ninho 10 g (fibras ≈ 12–15 g)'
     },
     {
+      id: 'food_pacoquinha',
+      name: 'Paçoquinha',
+      brand: 'Doce Morelli Fitness',
+      category: 'Lanches e Outros',
+      preparation: 'pronto',
+      refQty: 1,
+      unit: 'unidade',
+      servingGrams: 18,
+      servingLabel: '1 unidade (18 g)',
+      calories: 101,
+      protein: 2.9,
+      carbs: 10,
+      fat: 5.3,
+      saturatedFat: 0.9,
+      fiber: 0.8,
+      sodium: 52,
+      aliases: ['pacoquinha', 'paçoquinha', 'pacoca', 'paçoca', 'pacoca rolha', 'doce de amendoim'],
+      sourceType: 'manual',
+      sourceDetail: 'Rótulo oficial Doce Morelli Fitness (1 unidade = 18 g · por 100 g: 503 kcal, 15 g P, 51 g C, 27 g G, 4,7 g sat, 4,1 g F, 260 mg sódio)'
+    },
+    {
       id: 'food_alface',
       name: 'Alface',
       category: 'Verduras e Legumes',
