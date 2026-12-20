@@ -5158,10 +5158,13 @@
       `;
     });
     blocks.push(`
-      <div class="gps-pr-box">
-        <span class="small muted">Maior Distância</span>
-        <strong>${longest ? `${formatNumber(longest.distanceKm, 2)} km` : '—'}</strong>
-        <small class="muted">${longest ? `${longest.pace}/km · ${formatDateBR(longest.date).slice(0, 5)}` : 'Sem marca ainda'}</small>
+      <div class="gps-pr-box gps-pr-longest">
+        <div>
+          <span class="small muted">Maior Distância</span>
+          <strong>${longest ? `${formatNumber(longest.distanceKm, 2)} km` : '—'}</strong>
+          <small class="muted">${longest ? `${longest.pace}/km · ${formatDateBR(longest.date).slice(0, 5)}` : 'Sem marca ainda'}</small>
+        </div>
+        <span class="material-symbols-outlined gps-pr-longest-icon" aria-hidden="true">route</span>
       </div>
     `);
     grid.innerHTML = blocks.join('');
@@ -5170,21 +5173,17 @@
   function updateGpsLiveUI(snap) {
     if (!snap) return;
     const badge = $('gpsLiveStatusBadge');
+    const hint = $('gpsLiveHint');
+    const idleCard = $('gpsIdleCard');
     const wrap = $('gpsLiveTelemetryWrap');
-    const startBtn = $('gpsStartBtn');
     const pauseBtn = $('gpsPauseBtn');
-    const finishBtn = $('gpsFinishBtn');
-    const discardBtn = $('gpsDiscardBtn');
     const modSel = $('gpsModalitySelect');
 
+    if (idleCard) idleCard.classList.toggle('hidden', snap.active);
     if (wrap) wrap.classList.toggle('hidden', !snap.active);
-    if (startBtn) startBtn.classList.toggle('hidden', snap.active);
     if (pauseBtn) {
-      pauseBtn.classList.toggle('hidden', !snap.active);
-      pauseBtn.textContent = snap.paused ? '▶️ Retomar' : '⏸️ Pausar';
+      pauseBtn.textContent = snap.paused ? '▶ Retomar' : '⏸ Pausar';
     }
-    if (finishBtn) finishBtn.classList.toggle('hidden', !snap.active);
-    if (discardBtn) discardBtn.classList.toggle('hidden', !snap.active);
     if (modSel) modSel.disabled = snap.active;
 
     if (badge) {
@@ -5192,14 +5191,17 @@
         badge.textContent = 'Pronto';
         badge.className = 'badge badge-neutral';
       } else if (snap.paused) {
-        badge.textContent = 'Pausado';
+        badge.textContent = 'PAUSADO';
         badge.className = 'badge badge-warn';
       } else {
-        const acc = snap.accuracyMeters ? `GPS ±${snap.accuracyMeters} m` : 'Buscando GPS...';
-        const wl = snap.wakeLockActive ? ' · 🔒 Tela ativa' : '';
-        badge.textContent = `${acc}${wl}`;
+        badge.textContent = 'AO VIVO';
         badge.className = 'badge badge-accent';
       }
+    }
+    if (hint && snap.active) {
+      const acc = snap.accuracyMeters ? `GPS ±${snap.accuracyMeters} m` : 'Buscando sinal GPS...';
+      const wl = snap.wakeLockActive ? ' · 🔒 Tela ativa' : '';
+      hint.textContent = `${acc}${wl}`;
     }
 
     if (!snap.active) return;
@@ -7315,6 +7317,9 @@
       });
       $('gpsPauseBtn')?.addEventListener('click', () => {
         window.NutriGpsTracker.togglePause();
+      });
+      $('gpsRecenterBtn')?.addEventListener('click', () => {
+        if (window.NutriGpsTracker.recenter) window.NutriGpsTracker.recenter();
       });
       $('gpsDiscardBtn')?.addEventListener('click', () => {
         if (!confirm('Descartar a corrida GPS em andamento?')) return;

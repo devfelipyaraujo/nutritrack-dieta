@@ -5212,3 +5212,170 @@ html, body {
   flex-shrink: 0;
   cursor: pointer;
 }
+
+/* ==========================================================================
+   LAYOUT CLEAN PERFORMANCE ATLÉTICA — ABA CORRIDA (v60)
+   ========================================================================== */
+.running-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.running-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.running-icon-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.running-icon-badge.volt {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.running-icon-badge.dark {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--accent);
+}
+.running-icon-badge .material-symbols-outlined {
+  font-size: 20px;
+}
+.running-start-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.running-modality-select {
+  width: 100%;
+  height: 44px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.running-start-cta {
+  width: 100%;
+  min-height: 50px;
+  border-radius: 12px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.gps-active-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gps-pr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.gps-pr-box {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gps-pr-box strong {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 800;
+  color: var(--accent);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.gps-pr-box small {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+.gps-pr-longest {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--blue);
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.08), var(--bg-elevated));
+}
+.gps-pr-longest strong {
+  color: var(--blue);
+  font-size: 32px;
+  display: block;
+}
+.gps-pr-longest-icon {
+  font-size: 28px;
+  color: var(--blue);
+  opacity: 0.9;
+}
+
+/* Cockpit AO VIVO da Corrida (v60) */
+.running-live-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gps-map-stage {
+  position: relative;
+}
+.gps-recenter-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 400;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(19, 24, 34, 0.92);
+  color: var(--blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.gps-recenter-btn:hover {
+  border-color: var(--blue);
+}
+.running-live-controls {
+  padding: 14px;
+}
+.running-live-controls-top {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.running-ctrl-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  font-weight: 700;
+  justify-content: center;
+}
+.running-discard-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--rose);
+  background: rgba(251, 113, 133, 0.08);
+  color: var(--rose);
+  font-weight: 700;
+  justify-content: center;
+}
+.running-discard-btn:hover {
+  background: rgba(251, 113, 133, 0.16);
+}

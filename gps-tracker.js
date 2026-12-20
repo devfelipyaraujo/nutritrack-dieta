@@ -619,6 +619,18 @@
     }
   });
 
+  function recenter() {
+    if (!State.liveMap) return;
+    if (State.points.length > 0) {
+      const last = State.points[State.points.length - 1];
+      State.liveMap.setView([last.lat, last.lng], Math.max(State.liveMap.getZoom(), 16), { animate: true });
+    } else if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition((pos) => {
+        State.liveMap.setView([pos.coords.latitude, pos.coords.longitude], 16, { animate: true });
+      }, () => {}, { enableHighAccuracy: true, timeout: 8000 });
+    }
+  }
+
   global.NutriGpsTracker = {
     haversineMeters,
     formatPaceSec,
@@ -628,6 +640,7 @@
     parseGpxXml,
     buildGpxXml,
     ensureLiveMap,
+    recenter,
     start,
     togglePause,
     stopAndCollect,

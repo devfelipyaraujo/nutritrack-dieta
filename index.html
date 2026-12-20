@@ -19,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="style.css?v=59" />
+  <link rel="stylesheet" href="style.css?v=60" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
@@ -37,7 +37,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v59</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v60</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -1178,68 +1178,99 @@
         <!-- VIEW: CORRIDA (GRAVADOR GPS AO VIVO ESTILO STRAVA + MAPA + PRS) -->
         <!-- =============================================================== -->
         <section class="view" id="view-running">
-          <div class="card mb-20" id="gpsLiveCard">
-            <div class="card-header-inline compact">
-              <div>
-                <span class="eyebrow">Rastreamento GPS ao Vivo</span>
-                <h2>📡 Gravador de Corrida / Cardio (GPS)</h2>
+          <!-- Estado 1: Preparar / Iniciar Exercício (oculto enquanto AO VIVO) -->
+          <div class="card mb-20 running-hero-card" id="gpsIdleCard">
+            <div class="running-card-head">
+              <div class="running-head-left">
+                <span class="running-icon-badge volt" aria-hidden="true">
+                  <span class="material-symbols-outlined">directions_run</span>
+                </span>
+                <div>
+                  <span class="eyebrow">Modalidade</span>
+                  <h2>Treino de Corrida</h2>
+                </div>
               </div>
               <div class="gps-live-header-right">
-                <span class="badge badge-neutral" id="gpsLiveStatusBadge">Pronto</span>
                 <label class="btn btn-secondary btn-xs file-btn-label" for="cardioGpxImportInput" title="Importar rota .GPX (Strava, Garmin, Apple Watch)">
-                  📂 Importar GPX
+                  📂 GPX
                   <input type="file" id="cardioGpxImportInput" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden />
                 </label>
               </div>
             </div>
 
-            <div class="gps-controls-bar mt-12">
-              <select id="gpsModalitySelect" class="input input-xs" style="width:auto;min-width:175px;">
-                <option value="corrida_ar_livre">🏃 Corrida ao ar livre</option>
-                <option value="caminhada_ar_livre">🚶 Caminhada ao ar livre</option>
-                <option value="bicicleta">🚴 Bicicleta</option>
+            <div class="running-start-stack mt-12">
+              <select id="gpsModalitySelect" class="input running-modality-select" aria-label="Modalidade do exercício">
+                <option value="corrida_ar_livre">Corrida ao ar livre</option>
+                <option value="caminhada_ar_livre">Caminhada ao ar livre</option>
+                <option value="bicicleta">Bicicleta</option>
               </select>
-              <button type="button" class="btn btn-primary btn-sm" id="gpsStartBtn">▶️ Iniciar GPS</button>
-              <button type="button" class="btn btn-secondary btn-sm hidden" id="gpsPauseBtn">⏸️ Pausar</button>
-              <button type="button" class="btn btn-primary btn-sm hidden" id="gpsFinishBtn">🏁 Finalizar e Salvar</button>
-              <button type="button" class="btn btn-danger-outline btn-xs hidden" id="gpsDiscardBtn">Descartar</button>
+              <button type="button" class="btn btn-primary running-start-cta" id="gpsStartBtn">
+                <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                <span>INICIAR EXERCÍCIO</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Estado 2: Cockpit AO VIVO (Mapa no topo + Grid 2x2 + Controles) -->
+          <div id="gpsLiveTelemetryWrap" class="hidden mb-20">
+            <div class="running-live-bar mb-12">
+              <span class="badge badge-accent" id="gpsLiveStatusBadge">AO VIVO</span>
+              <span class="small muted" id="gpsLiveHint">🔒 Tela ativa</span>
             </div>
 
-            <div id="gpsLiveTelemetryWrap" class="hidden mt-12">
-              <div class="gps-telemetry-grid">
-                <div class="gps-metric-box">
-                  <span class="small muted">Distância</span>
-                  <strong class="gps-metric-big" id="gpsLiveDist">0,00 km</strong>
-                </div>
-                <div class="gps-metric-box">
-                  <span class="small muted">Tempo</span>
-                  <strong class="gps-metric-big" id="gpsLiveClock">00:00</strong>
-                </div>
-                <div class="gps-metric-box">
-                  <span class="small muted">Pace Médio</span>
-                  <strong class="gps-metric-big" id="gpsLiveAvgPace">—</strong>
-                </div>
-                <div class="gps-metric-box">
-                  <span class="small muted">Pace Atual · Elev · Kcal</span>
-                  <strong class="gps-metric-sub" id="gpsLiveExtra">— · +0 m · 0 kcal</strong>
-                </div>
+            <div class="gps-map-stage">
+              <div id="gpsLiveMap" class="gps-map-box"></div>
+              <button type="button" class="gps-recenter-btn" id="gpsRecenterBtn" title="Centralizar na minha posição" aria-label="Centralizar GPS">
+                <span class="material-symbols-outlined" aria-hidden="true">my_location</span>
+              </button>
+            </div>
+
+            <div class="gps-telemetry-grid mt-12">
+              <div class="gps-metric-box">
+                <span class="small muted">Distância</span>
+                <strong class="gps-metric-big" id="gpsLiveDist">0 km</strong>
               </div>
-
-              <div id="gpsLiveMap" class="gps-map-box mt-12"></div>
-
-              <div id="gpsLiveSplitsWrap" class="hidden mt-12">
-                <span class="eyebrow">Parciais por quilômetro (Splits)</span>
-                <div id="gpsLiveSplitsList" class="gps-splits-row mt-4"></div>
+              <div class="gps-metric-box">
+                <span class="small muted">Tempo</span>
+                <strong class="gps-metric-big" id="gpsLiveClock">00:00</strong>
+              </div>
+              <div class="gps-metric-box">
+                <span class="small muted">Pace Médio</span>
+                <strong class="gps-metric-big" id="gpsLiveAvgPace">—</strong>
+              </div>
+              <div class="gps-metric-box">
+                <span class="small muted">Pace Atual · Elev · Kcal</span>
+                <strong class="gps-metric-sub" id="gpsLiveExtra">— · +0 m · 0 kcal</strong>
               </div>
             </div>
-            <p class="muted small mt-8" id="gpsLiveHint">🔒 Mantenha o app aberto na tela durante a corrida (Wake Lock automático ativado). Você também pode importar arquivos <code>.gpx</code> do relógio ou Strava.</p>
+
+            <div id="gpsLiveSplitsWrap" class="hidden mt-12 card" style="padding:12px;">
+              <span class="eyebrow">Parciais por quilômetro (Splits)</span>
+              <div id="gpsLiveSplitsList" class="gps-splits-row mt-4"></div>
+            </div>
+
+            <div class="card running-live-controls mt-12" id="gpsActiveActionsRow">
+              <div class="running-live-controls-top">
+                <button type="button" class="btn btn-secondary running-ctrl-btn" id="gpsPauseBtn">⏸ Pausar</button>
+                <button type="button" class="btn running-discard-btn" id="gpsDiscardBtn">🗑️ Descartar</button>
+              </div>
+              <button type="button" class="btn btn-primary running-start-cta mt-12" id="gpsFinishBtn">
+                <span class="material-symbols-outlined" aria-hidden="true">sports_score</span>
+                <span>FINALIZAR E SALVAR</span>
+              </button>
+            </div>
           </div>
 
           <div class="card mb-20" id="cardioPrCard">
-            <div class="card-header-inline compact">
-              <div>
-                <span class="eyebrow">Desempenho Histórico</span>
-                <h2>🏆 Recordes Pessoais (PRs)</h2>
+            <div class="running-card-head">
+              <div class="running-head-left">
+                <span class="running-icon-badge dark" aria-hidden="true">
+                  <span class="material-symbols-outlined">emoji_events</span>
+                </span>
+                <div>
+                  <span class="eyebrow">Desempenho Histórico</span>
+                  <h2>Recordes Pessoais (PRs)</h2>
+                </div>
               </div>
             </div>
             <div class="gps-pr-grid mt-12" id="cardioPrGrid"></div>
@@ -3516,18 +3547,18 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=59"></script>
-  <script src="exercises-db.js?v=59"></script>
-  <script src="data.js?v=59"></script>
-  <script src="api.js?v=59"></script>
-  <script src="parser.js?v=59"></script>
-  <script src="assessment.js?v=59"></script>
-  <script src="exercises.js?v=59"></script>
-  <script src="gps-tracker.js?v=59"></script>
-  <script src="calisthenics.js?v=59"></script>
-  <script src="cloud.js?v=59"></script>
-  <script src="assistant.js?v=59"></script>
-  <script src="social.js?v=59"></script>
-  <script src="app.js?v=59"></script>
+  <script src="taco-db.js?v=60"></script>
+  <script src="exercises-db.js?v=60"></script>
+  <script src="data.js?v=60"></script>
+  <script src="api.js?v=60"></script>
+  <script src="parser.js?v=60"></script>
+  <script src="assessment.js?v=60"></script>
+  <script src="exercises.js?v=60"></script>
+  <script src="gps-tracker.js?v=60"></script>
+  <script src="calisthenics.js?v=60"></script>
+  <script src="cloud.js?v=60"></script>
+  <script src="assistant.js?v=60"></script>
+  <script src="social.js?v=60"></script>
+  <script src="app.js?v=60"></script>
 </body>
 </html>
