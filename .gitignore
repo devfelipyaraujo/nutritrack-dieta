@@ -1,8 +1,8 @@
-.DS_Store
-Thumbs.db
-desktop.ini
-*.log
-.vscode/
-.idea/
 node_modules/
+www/
+android/
+*.apk
+flyer-*.png
+sherex/
 CANETINHA.mp4
+.DS_Store

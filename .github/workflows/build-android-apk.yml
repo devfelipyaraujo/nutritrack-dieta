@@ -1,0 +1,88 @@
+name: Build Android APK (NutriTrack Pro)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'index.html'
+      - 'app.js'
+      - 'data.js'
+      - 'gps-tracker.js'
+      - 'calisthenics.js'
+      - 'social.js'
+      - 'style.css'
+      - 'package.json'
+      - 'capacitor.config.json'
+      - 'scripts/**'
+      - '.github/workflows/build-android-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install Capacitor & Background Geolocation plugin
+        run: npm install --no-audit --no-fund
+
+      - name: Prepare web bundle (www/)
+        run: npm run prepare:web
+
+      - name: Generate Android project & sync plugins
+        run: |
+          npx cap add android
+          npm run patch:android
+          npx cap sync android
+
+      - name: Copy NutriTrack icon to Android mipmaps
+        run: |
+          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p "android/app/src/main/res/$dir"
+            cp icons/icon-192.png "android/app/src/main/res/$dir/ic_launcher.png"
+            cp icons/icon-192.png "android/app/src/main/res/$dir/ic_launcher_round.png"
+            cp icons/icon-192.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
+          done
+
+      - name: Compile Android Debug APK (installable directly)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK artifact
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk NutriTrack-Pro-Android.apk
+          ls -lh NutriTrack-Pro-Android.apk
+
+      - name: Upload APK as GitHub Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NutriTrack-Pro-Android-APK
+          path: NutriTrack-Pro-Android.apk
+          retention-days: 30
+
+      - name: Publish APK to GitHub Release (latest)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete android-latest --yes || true
+          git push origin :refs/tags/android-latest || true
+          gh release create android-latest NutriTrack-Pro-Android.apk \
+            --title "NutriTrack Pro — App Android (APK)" \
+            --notes "Aplicativo Android nativo do NutriTrack Pro com suporte a GPS em segundo plano (tela bloqueada) na aba Corrida."

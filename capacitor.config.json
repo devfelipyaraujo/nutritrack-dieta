@@ -1,0 +1,12 @@
+{
+  "appId": "com.nutritrack.pro",
+  "appName": "NutriTrack Pro",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0B0E14"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

@@ -206,6 +206,8 @@
     lastSplitElapsedSec: 0,
     lastSplitElevM: 0,
     watchId: null,
+    nativeWatcherId: null,
+    usingNativeBgGps: false,
     clockId: null,
     wakeLock: null,
     liveMap: null,
@@ -265,6 +267,7 @@
       elevationGainM: Math.round(State.elevationGainM),
       accuracyMeters: State.accuracyMeters,
       wakeLockActive: Boolean(State.wakeLock),
+      nativeBgGpsActive: Boolean(State.usingNativeBgGps),
       pointsCount: State.points.length,
       splits: [...State.splits],
       estKcal
@@ -440,7 +443,61 @@
     notifyUpdate();
   }
 
+  function getNativeBgGeoPlugin() {
+    try {
+      const cap = global.Capacitor;
+      if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
+        return cap.Plugins?.BackgroundGeolocation || null;
+      }
+    } catch { /* ignore */ }
+    return null;
+  }
+
   function startWatch(onError) {
+    const bgGeo = getNativeBgGeoPlugin();
+    if (bgGeo && typeof bgGeo.addWatcher === 'function') {
+      if (State.nativeWatcherId) {
+        try { bgGeo.removeWatcher({ id: State.nativeWatcherId }); } catch { /* ignore */ }
+        State.nativeWatcherId = null;
+      }
+      State.usingNativeBgGps = true;
+      bgGeo.addWatcher(
+        {
+          backgroundMessage: 'Rastreando sua corrida por GPS mesmo com a tela bloqueada.',
+          backgroundTitle: 'NutriTrack Pro · Corrida em andamento',
+          requestPermissions: true,
+          stale: false,
+          distanceFilter: 4
+        },
+        (location, error) => {
+          if (error) {
+            if (error.code === 'NOT_AUTHORIZED' && onError) {
+              onError('Permissão de GPS em segundo plano negada. Libere "Permitir o tempo todo" nas configurações do app.');
+            }
+            return;
+          }
+          if (location) {
+            handlePosition({
+              coords: {
+                latitude: location.latitude,
+                longitude: location.longitude,
+                altitude: location.altitude,
+                accuracy: location.accuracy
+              }
+            });
+          }
+        }
+      ).then((watcherId) => {
+        State.nativeWatcherId = watcherId;
+        notifyUpdate();
+      }).catch((err) => {
+        State.usingNativeBgGps = false;
+        if (onError) onError(err?.message || 'Erro ao iniciar GPS nativo em segundo plano.');
+      });
+      return;
+    }
+
+    State.usingNativeBgGps = false;
     if (!navigator.geolocation) {
       if (onError) onError('Seu navegador não suporta GPS (Geolocation API).');
       return;
@@ -538,6 +595,14 @@
   function discard() {
     State.active = false;
     State.paused = false;
+    if (State.nativeWatcherId) {
+      const bgGeo = getNativeBgGeoPlugin();
+      if (bgGeo && typeof bgGeo.removeWatcher === 'function') {
+        try { bgGeo.removeWatcher({ id: State.nativeWatcherId }); } catch { /* ignore */ }
+      }
+      State.nativeWatcherId = null;
+    }
+    State.usingNativeBgGps = false;
     if (State.watchId !== null) {
       navigator.geolocation.clearWatch(State.watchId);
       State.watchId = null;

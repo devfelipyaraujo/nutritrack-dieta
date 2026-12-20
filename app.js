@@ -5240,8 +5240,10 @@
     }
     if (hint && snap.active) {
       const acc = snap.accuracyMeters ? `GPS ±${snap.accuracyMeters} m` : 'Buscando sinal GPS...';
-      const wl = snap.wakeLockActive ? ' · 🔒 Tela ativa' : '';
-      hint.textContent = `${acc}${wl}`;
+      const modeTag = snap.nativeBgGpsActive
+        ? ' · 📡 2º plano ativo'
+        : (snap.wakeLockActive ? ' · 🔒 Tela ativa' : '');
+      hint.textContent = `${acc}${modeTag}`;
     }
 
     if (!snap.active) return;
