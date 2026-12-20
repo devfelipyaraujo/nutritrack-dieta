@@ -5586,3 +5586,13 @@ html, body {
   font-size: 16px;
   color: var(--text-secondary);
 }
+
+/* Safe-area & rolagem confortável da sidebar no celular / APK Android (v68) */
+.sidebar {
+  overflow-y: auto;
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+.mobile-bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom);
+}
