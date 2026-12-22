@@ -7715,13 +7715,45 @@
         window.NutriGpsTracker.discard();
         showToast('Gravação GPS descartada.');
       });
+      const closeGpsFinishModal = () => {
+        $('gpsFinishNameModal')?.classList.add('hidden');
+      };
+
+      $('gpsFinishNameCloseBtn')?.addEventListener('click', closeGpsFinishModal);
+      $('gpsFinishNameCancelBtn')?.addEventListener('click', closeGpsFinishModal);
+      $('gpsFinishNameModal')?.addEventListener('click', (e) => {
+        if (e.target === $('gpsFinishNameModal')) closeGpsFinishModal();
+      });
+
       $('gpsFinishBtn')?.addEventListener('click', () => {
         const snap = window.NutriGpsTracker.getSnapshot();
         if (snap.elapsedSec < 5 && snap.distanceKm < 0.01) {
           showToast('Aguarde alguns segundos ou metros de movimento antes de finalizar.', 'warn');
           return;
         }
+        const modLabel = snap.modality === 'caminhada' ? 'Caminhada' : (snap.modality === 'ciclismo' ? 'Ciclismo' : 'Corrida');
+        const distTxt = `${formatNumber(snap.distanceKm, 2)} km`;
+        const timeTxt = window.NutriGpsTracker.formatDuration(snap.elapsedSec);
+        if ($('gpsFinishSummaryText')) {
+          $('gpsFinishSummaryText').textContent = `${modLabel} • ${distTxt} • ${timeTxt}`;
+        }
+        const titleInput = $('gpsFinishTitleInput');
+        if (titleInput) {
+          titleInput.value = '';
+          titleInput.placeholder = `Ex: ${modLabel} no Parque, Cardio Matinal...`;
+        }
+        $('gpsFinishNameModal')?.classList.remove('hidden');
+        setTimeout(() => { titleInput?.focus(); }, 80);
+      });
+
+      $('gpsFinishNameForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const customTitle = String($('gpsFinishTitleInput')?.value || '').trim();
         const payload = window.NutriGpsTracker.stopAndCollect();
+        if (customTitle) {
+          payload.title = customTitle;
+        }
+        closeGpsFinishModal();
         try {
           const saved = Store.saveCardioSession(payload);
           renderCardioTab();
