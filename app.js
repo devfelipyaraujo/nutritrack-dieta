@@ -4054,14 +4054,200 @@
     return now.getTime() >= sched.getTime();
   }
 
+  function getNativeNotifyPlugin() {
+    try {
+      const cap = global.Capacitor;
+      if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
+        return cap.Plugins?.NutriNotify || null;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function stableAlarmId(str) {
+    let h = 2166136261;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) % 2000000000 + 10000;
+  }
+
+  function addDaysToISO(isoStr, days) {
+    const [y, m, d] = String(isoStr).split('-').map(Number);
+    const dt = new Date(y, (m || 1) - 1, (d || 1) + days, 12, 0, 0, 0);
+    const yy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    return `${yy}-${mm}-${dd}`;
+  }
+
+  function syncNativeMedicationAlarms() {
+    const plugin = getNativeNotifyPlugin();
+    if (!plugin || typeof plugin.syncAlarms !== 'function') return;
+    try {
+      const todayIso = getTodayISO();
+      const nowMs = Date.now();
+      const alarms = [];
+      for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+        const dateIso = addDaysToISO(todayIso, dayOffset);
+        const doses = Store.getMedicationsForDate(dateIso) || [];
+        const [y, m, d] = dateIso.split('-').map(Number);
+        for (const dose of doses) {
+          if (!dose || dose.taken) continue;
+          const [hh, mm] = String(dose.time || '08:00').split(':').map(Number);
+          const baseMs = new Date(y, (m || 1) - 1, d || 1, hh || 0, mm || 0, 0, 0).getTime();
+          for (let attempt = 1; attempt <= 4; attempt++) {
+            const trigMs = baseMs + (attempt - 1) * MED_REPEAT_INTERVAL_MS;
+            if (trigMs <= nowMs + 2000) continue;
+            const key = `med_${dose.key}_r${attempt}`;
+            const body = [
+              dose.dosage ? `Dose: ${dose.dosage}` : null,
+              `Horário: ${dose.time}`,
+              attempt > 1
+                ? `Lembrete #${attempt} (repete a cada 30 min até confirmar)`
+                : 'Toque para abrir e confirmar "Já tomei".'
+            ].filter(Boolean).join(' • ');
+            alarms.push({
+              id: stableAlarmId(key),
+              key,
+              triggerAtMs: trigMs,
+              title: `💊 Hora da medicação: ${dose.name}`,
+              body,
+              channel: 'medications',
+              view: 'medications'
+            });
+          }
+        }
+      }
+      Promise.resolve(plugin.syncAlarms({ prefix: 'med_', alarms })).catch(() => {});
+    } catch (e) {
+      console.warn('Falha ao agendar alarmes nativos de medicação:', e);
+    }
+  }
+
+  function syncNativeWaterAlarms() {
+    const plugin = getNativeNotifyPlugin();
+    if (!plugin || typeof plugin.syncAlarms !== 'function') return;
+    try {
+      const cfg = getWaterReminderConfig();
+      if (!cfg.enabled) {
+        if (typeof plugin.cancelByPrefix === 'function') {
+          Promise.resolve(plugin.cancelByPrefix({ prefix: 'water_' })).catch(() => {});
+        } else {
+          Promise.resolve(plugin.syncAlarms({ prefix: 'water_', alarms: [] })).catch(() => {});
+        }
+        return;
+      }
+
+      const todayIso = getTodayISO();
+      const nowMs = Date.now();
+      const intervalMs = cfg.intervalMinutes * 60 * 1000;
+      const waterMl = Store.getHydrationTotalMl(todayIso);
+      const goalMl = Math.round((Number(Store.state?.profile?.waterGoalLiters) || 3.0) * 1000);
+      const goalL = (goalMl / 1000).toFixed(1).replace('.', ',');
+      const lastMs = Number(global.localStorage.getItem(WATER_REM_LAST_KEY) || nowMs);
+      const alarms = [];
+
+      for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+        const dateIso = addDaysToISO(todayIso, dayOffset);
+        if (dayOffset === 0 && waterMl >= goalMl) continue; // Meta de hoje já batida!
+        const [y, m, d] = dateIso.split('-').map(Number);
+        const startOfDay = new Date(y, (m || 1) - 1, d || 1, 8, 0, 0, 0).getTime();
+        const endOfDay = new Date(y, (m || 1) - 1, d || 1, 22, 0, 0, 0).getTime();
+
+        let slotMs;
+        if (dayOffset === 0) {
+          slotMs = Math.max(startOfDay, lastMs + intervalMs);
+          if (slotMs <= nowMs + 30000) {
+            slotMs = nowMs + intervalMs;
+          }
+        } else {
+          slotMs = startOfDay;
+        }
+
+        const remMl = Math.max(0, goalMl - waterMl);
+        const todayBody = `Meta de hoje: ${goalL} L • Faltam ${formatInt(remMl)} ml. Beba um copo agora!`;
+        const futureBody = `Mantenha sua hidratação em dia (meta ${goalL} L). Toque para registrar sua água!`;
+
+        while (slotMs <= endOfDay) {
+          if (slotMs > nowMs + 2000) {
+            const dt = new Date(slotMs);
+            const hh = String(dt.getHours()).padStart(2, '0');
+            const mm = String(dt.getMinutes()).padStart(2, '0');
+            const key = `water_${dateIso}_${hh}${mm}`;
+            alarms.push({
+              id: stableAlarmId(key),
+              key,
+              triggerAtMs: slotMs,
+              title: '💧 Hora de beber água — NutriTrack Pro',
+              body: dayOffset === 0 ? todayBody : futureBody,
+              channel: 'water',
+              view: 'dashboard'
+            });
+          }
+          slotMs += intervalMs;
+        }
+      }
+
+      Promise.resolve(plugin.syncAlarms({ prefix: 'water_', alarms })).catch(() => {});
+    } catch (e) {
+      console.warn('Falha ao agendar alarmes nativos de água:', e);
+    }
+  }
+
+  function syncNativeRestAlarm(endAtMs) {
+    const plugin = getNativeNotifyPlugin();
+    if (!plugin) return;
+    try {
+      if (endAtMs && endAtMs > Date.now() + 1500 && typeof plugin.syncAlarms === 'function') {
+        Promise.resolve(plugin.syncAlarms({
+          prefix: 'rest_',
+          alarms: [{
+            id: stableAlarmId('rest_timer_active'),
+            key: 'rest_timer_active',
+            triggerAtMs: endAtMs,
+            title: '⏱️ Descanso encerrado!',
+            body: 'Hora da próxima série do treino!',
+            channel: 'workout',
+            view: 'exercises'
+          }]
+        })).catch(() => {});
+      } else if (typeof plugin.cancelByPrefix === 'function') {
+        Promise.resolve(plugin.cancelByPrefix({ prefix: 'rest_' })).catch(() => {});
+      }
+    } catch (e) {}
+  }
+
+  function syncAllNativeAlarms() {
+    syncNativeMedicationAlarms();
+    syncNativeWaterAlarms();
+  }
+
   async function fireSystemMedicationNotification(dose, attemptNum = 1) {
-    if (!('Notification' in global) || Notification.permission !== 'granted') return;
     const title = `💊 Hora da medicação: ${dose.name}`;
     const body = [
       dose.dosage ? `Dose: ${dose.dosage}` : null,
       `Horário: ${dose.time}`,
       attemptNum > 1 ? `Lembrete #${attemptNum} (repete a cada 30 min até confirmar)` : 'Confirme "Já tomei" no aplicativo para encerrar o alerta.'
     ].filter(Boolean).join(' • ');
+
+    const nativePlugin = getNativeNotifyPlugin();
+    if (nativePlugin && typeof nativePlugin.showNow === 'function') {
+      try {
+        await Promise.resolve(nativePlugin.showNow({
+          id: stableAlarmId(`med_now_${dose.key}`),
+          title,
+          body,
+          channel: 'medications',
+          view: 'medications'
+        }));
+        return;
+      } catch (e) {}
+    }
+
+    if (!('Notification' in global) || Notification.permission !== 'granted') return;
 
     const options = {
       body,
@@ -4099,6 +4285,24 @@
     const descEl = $('medNotifStatusDesc');
     const btn = $('enableMedNotifBtn');
     if (!titleEl || !btn) return;
+
+    const nativePlugin = getNativeNotifyPlugin();
+    if (nativePlugin && typeof nativePlugin.checkPermission === 'function') {
+      Promise.resolve(nativePlugin.checkPermission()).then((perm) => {
+        if (perm && perm.granted) {
+          titleEl.textContent = '✅ Notificações nativas Android ativas (mesmo com o app fechado)!';
+          descEl.innerHTML = 'Os alertas de <strong>Medicação</strong>, <strong>Água</strong> e <strong>Treino</strong> estão agendados direto no sistema Android e tocam na tela mesmo com o app fechado ou tela bloqueada.';
+          btn.textContent = '✅ Notificações Ativas';
+          btn.className = 'btn btn-secondary btn-sm';
+        } else {
+          titleEl.textContent = 'Ative as notificações do Android para receber alertas com o app fechado';
+          descEl.innerHTML = 'Libere a permissão de notificações para receber alertas de <strong>Medicação</strong> (com repetição a cada 30 min) e <strong>Água</strong> direto na tela do celular.';
+          btn.textContent = '🔔 Ativar Notificações';
+          btn.className = 'btn btn-primary btn-sm';
+        }
+      }).catch(() => {});
+      return;
+    }
 
     if (!('Notification' in global)) {
       titleEl.textContent = 'Alertas visuais e sonoros ativos dentro do app';
@@ -4233,6 +4437,7 @@
     try {
       global.localStorage.setItem(WATER_REM_LAST_KEY, String(Date.now()));
     } catch (e) {}
+    syncNativeWaterAlarms();
   }
 
   function checkWaterReminder() {
@@ -4265,7 +4470,16 @@
       const msg = `Você registrou ${consumedL} L de ${goalL} L hoje. Faltam ${formatInt(remMl)} ml para bater sua meta!`;
 
       showToast(`💧 Hora de beber água! ${msg}`, 'warn');
-      if ('Notification' in global && Notification.permission === 'granted') {
+      const nativePlugin = getNativeNotifyPlugin();
+      if (nativePlugin && typeof nativePlugin.showNow === 'function') {
+        Promise.resolve(nativePlugin.showNow({
+          id: stableAlarmId('water_now'),
+          title: '💧 Hora de beber água — NutriTrack Pro',
+          body: msg,
+          channel: 'water',
+          view: 'dashboard'
+        })).catch(() => {});
+      } else if ('Notification' in global && Notification.permission === 'granted') {
         try {
           if ('serviceWorker' in navigator) {
             navigator.serviceWorker.getRegistration().then((reg) => {
@@ -4549,6 +4763,7 @@
     if (medReminderTimerId) clearInterval(medReminderTimerId);
     checkMedicationReminders(true);
     checkWaterReminder();
+    syncAllNativeAlarms();
     medReminderTimerId = setInterval(() => {
       checkMedicationReminders(true);
       checkWaterReminder();
@@ -4558,6 +4773,14 @@
       if (document.visibilityState === 'visible') {
         checkMedicationReminders(true);
         checkWaterReminder();
+        syncAllNativeAlarms();
+        updateMedNotificationBannerUI();
+      }
+    });
+
+    global.addEventListener('nutri-open-view', (ev) => {
+      if (ev && ev.detail) {
+        navigateTo(ev.detail);
       }
     });
 
@@ -5608,6 +5831,7 @@
     $('restTimerBar')?.classList.remove('hidden');
     if ($('restTimerDisplay')) $('restTimerDisplay').textContent = Exercises.formatDurationSec(UI.restTimerSecLeft);
     persistActiveWorkout();
+    syncNativeRestAlarm(UI.restEndAtMs);
 
     if (UI.restTimerId) clearInterval(UI.restTimerId);
     UI.restTimerId = setInterval(() => {
@@ -5631,6 +5855,7 @@
     UI.restEndAtMs = null;
     $('restTimerBar')?.classList.add('hidden');
     persistActiveWorkout();
+    syncNativeRestAlarm(null);
   }
 
   function renderActiveWorkoutRunner() {
@@ -6083,6 +6308,7 @@
       if (waterBtn) {
         const ml = Number(waterBtn.dataset.addWater);
         Store.addHydration(UI.activeDate, ml);
+        resetWaterReminderClock();
         showToast(`+${ml} ml de água registrados!`);
         renderActiveView();
       }
@@ -6582,6 +6808,7 @@
       const ml = Number($('customWaterMl').value);
       if (ml > 0) {
         Store.addHydration(UI.activeDate, ml);
+        resetWaterReminderClock();
         $('customWaterMl').value = '';
         showToast(`+${ml} ml registrados!`);
         renderHydrationSection();
@@ -6592,6 +6819,7 @@
       const del = e.target.closest('[data-delete-water]');
       if (del) {
         Store.deleteHydrationEntry(UI.activeDate, del.dataset.deleteWater);
+        syncNativeWaterAlarms();
         showToast('Registro de água removido.');
         renderHydrationSection();
       }
@@ -7114,6 +7342,7 @@
         clearMedAlertForDose(key);
       }
       checkMedicationReminders(false);
+      syncNativeMedicationAlarms();
       if (UI.activeView === 'medications') renderMedicationsView();
       if (UI.activeView === 'dashboard') renderDashboardMedicationsMini(UI.activeDate);
       showToast(isTaken ? '✅ Medicação confirmada! Lembretes desta dose encerrados.' : 'Marcação desfeita.');
@@ -7152,6 +7381,7 @@
         resetMedicationForm();
         renderMedicationsView();
         checkMedicationReminders(true);
+        syncNativeMedicationAlarms();
         showToast(editId ? 'Medicamento atualizado com sucesso!' : '💊 Medicamento cadastrado com projeção automática!');
       } catch (err) {
         showToast(err.message, 'error');
@@ -7166,6 +7396,7 @@
         const updated = Store.toggleMedicationActive(toggleBtn.dataset.toggleMed);
         renderMedicationsView();
         checkMedicationReminders(false);
+        syncNativeMedicationAlarms();
         showToast(updated?.active ? 'Medicamento reativado!' : 'Medicamento pausado.');
         return;
       }
@@ -7182,11 +7413,25 @@
         if (UI.editingMedicationId === id) resetMedicationForm();
         renderMedicationsView();
         checkMedicationReminders(false);
+        syncNativeMedicationAlarms();
         showToast('Medicamento excluído.');
       }
     });
 
     $('enableMedNotifBtn')?.addEventListener('click', async () => {
+      const nativePlugin = getNativeNotifyPlugin();
+      if (nativePlugin && typeof nativePlugin.requestPermission === 'function') {
+        try {
+          await Promise.resolve(nativePlugin.requestPermission());
+          syncAllNativeAlarms();
+          setTimeout(updateMedNotificationBannerUI, 600);
+          playMedicationChime();
+          showToast('🔔 Notificações nativas Android sincronizadas! Elas tocam mesmo com o app fechado.');
+        } catch (err) {
+          showToast('Não foi possível solicitar permissão de notificação.', 'error');
+        }
+        return;
+      }
       if (!('Notification' in global)) {
         showToast('Seu navegador não suporta notificações do sistema; os alertas visuais e sonoros dentro do app continuam ativos.', 'warn');
         return;
@@ -7208,7 +7453,16 @@
 
     $('testMedAlertBtn')?.addEventListener('click', () => {
       playMedicationChime();
-      if ('Notification' in global && Notification.permission === 'granted') {
+      const nativePlugin = getNativeNotifyPlugin();
+      if (nativePlugin && typeof nativePlugin.showNow === 'function') {
+        Promise.resolve(nativePlugin.showNow({
+          id: stableAlarmId(`test_${Date.now()}`),
+          title: '💊 Teste de Alerta — NutriTrack Pro',
+          body: 'Notificações nativas funcionando! Seus alertas de medicação e água vão aparecer assim mesmo com o app fechado.',
+          channel: 'medications',
+          view: 'medications'
+        })).catch(() => {});
+      } else if ('Notification' in global && Notification.permission === 'granted') {
         fireSystemMedicationNotification({
           key: `test_${Date.now()}`,
           date: getTodayISO(),
@@ -7227,7 +7481,10 @@
     $('waterReminderToggle')?.addEventListener('change', async (e) => {
       const enabled = e.target.checked;
       const intervalMinutes = Number($('waterReminderInterval')?.value) || 120;
-      if (enabled && 'Notification' in global && Notification.permission === 'default') {
+      const nativePlugin = getNativeNotifyPlugin();
+      if (enabled && nativePlugin && typeof nativePlugin.requestPermission === 'function') {
+        try { await Promise.resolve(nativePlugin.requestPermission()); } catch (err) {}
+      } else if (enabled && 'Notification' in global && Notification.permission === 'default') {
         try { await Notification.requestPermission(); } catch (err) {}
       }
       Store.updateSettings({ waterReminder: { enabled, intervalMinutes } });
@@ -7235,6 +7492,7 @@
         resetWaterReminderClock();
         showToast(`💧 Lembrete de água ativado (a cada ${intervalMinutes / 60}h, entre 08h e 22h)!`);
       } else {
+        syncNativeWaterAlarms();
         showToast('Lembrete de água desativado.');
       }
     });
@@ -7246,6 +7504,8 @@
       if (cur.enabled) {
         resetWaterReminderClock();
         showToast(`Intervalo do lembrete de água ajustado para ${intervalMinutes / 60}h.`);
+      } else {
+        syncNativeWaterAlarms();
       }
     });
 
@@ -8270,6 +8530,7 @@
           closeOnboarding();
         }
         renderActiveView();
+        syncAllNativeAlarms();
       } catch (err) {
         showToast(err.message, 'error');
       } finally {

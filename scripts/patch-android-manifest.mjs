@@ -22,7 +22,11 @@ const permissions = [
   'android.permission.FOREGROUND_SERVICE_LOCATION',
   'android.permission.WAKE_LOCK',
   'android.permission.POST_NOTIFICATIONS',
-  'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'
+  'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+  'android.permission.SCHEDULE_EXACT_ALARM',
+  'android.permission.USE_EXACT_ALARM',
+  'android.permission.RECEIVE_BOOT_COMPLETED',
+  'android.permission.VIBRATE'
 ];
 
 for (const perm of permissions) {
@@ -48,8 +52,15 @@ if (!xml.includes('NutriGpsForegroundService')) {
   );
 }
 
+if (!xml.includes('NutriAlarmReceiver')) {
+  xml = xml.replace(
+    '</application>',
+    `        <receiver\n            android:name=".NutriAlarmReceiver"\n            android:enabled="true"\n            android:exported="false" />\n        <receiver\n            android:name=".NutriBootReceiver"\n            android:enabled="true"\n            android:exported="true">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED" />\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n            </intent-filter>\n        </receiver>\n    </application>`
+  );
+}
+
 fs.writeFileSync(manifestPath, xml, 'utf8');
-console.log('AndroidManifest.xml atualizado com NutriGpsForegroundService (foregroundServiceType=location).');
+console.log('AndroidManifest.xml atualizado com NutriGpsForegroundService + NutriAlarmReceiver + NutriBootReceiver.');
 
 // 2) Criar NutriGpsForegroundService.java (roda em 2º plano com tela bloqueada + PARTIAL_WAKE_LOCK + buffer nativo)
 fs.mkdirSync(javaPkgDir, { recursive: true });
@@ -435,14 +446,430 @@ public class NutriBgGpsPlugin extends Plugin {
 fs.writeFileSync(path.join(javaPkgDir, 'NutriBgGpsPlugin.java'), pluginJava, 'utf8');
 console.log('NutriBgGpsPlugin.java criado.');
 
-// 4) Atualizar MainActivity.java registrando NutriBgGpsPlugin + WindowInsets (Status Bar & Navigation Bar)
+// 3B) Criar NutriAlarmReceiver.java (dispara notificação nativa de alta prioridade mesmo com o app fechado)
+const alarmReceiverJava = `package com.nutritrack.pro;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
+
+public class NutriAlarmReceiver extends BroadcastReceiver {
+    public static final String CH_MEDS = "nutritrack_meds_alerts";
+    public static final String CH_WATER = "nutritrack_water_alerts";
+    public static final String CH_WORKOUT = "nutritrack_workout_alerts";
+
+    public static void ensureChannels(Context ctx) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+
+        AudioAttributes audioAttr = new AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build();
+
+        createChannel(nm, CH_MEDS, "Alertas de Medicação", "Lembretes no horário das suas medicações e repetições até confirmar.", audioAttr);
+        createChannel(nm, CH_WATER, "Lembretes de Água", "Avisos periódicos para manter sua hidratação em dia.", audioAttr);
+        createChannel(nm, CH_WORKOUT, "Alertas de Treino", "Fim do tempo de descanso entre séries e avisos de treino.", audioAttr);
+    }
+
+    private static void createChannel(NotificationManager nm, String id, String name, String desc, AudioAttributes audioAttr) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationChannel ch = new NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription(desc);
+        ch.enableLights(true);
+        ch.setLightColor(Color.parseColor("#A3E635"));
+        ch.enableVibration(true);
+        ch.setVibrationPattern(new long[]{0, 260, 120, 260});
+        ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        ch.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), audioAttr);
+        nm.createNotificationChannel(ch);
+    }
+
+    public static String resolveChannelId(String channelType) {
+        if ("water".equals(channelType)) return CH_WATER;
+        if ("workout".equals(channelType)) return CH_WORKOUT;
+        return CH_MEDS;
+    }
+
+    public static void showNotificationNow(Context ctx, int id, String title, String body, String channelType, String openView) {
+        ensureChannels(ctx);
+        String chId = resolveChannelId(channelType);
+
+        Intent openIntent = new Intent(ctx, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (openView != null && !openView.isEmpty()) {
+            openIntent.putExtra("nutriOpenView", openView);
+        }
+        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pi = PendingIntent.getActivity(ctx, id, openIntent, piFlags);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(ctx, chId)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setColor(Color.parseColor("#A3E635"))
+            .setContentTitle(title != null && !title.isEmpty() ? title : "NutriTrack Pro")
+            .setContentText(body != null ? body : "")
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body != null ? body : ""))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(pi);
+
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.notify(id, builder.build());
+        }
+    }
+
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent == null) return;
+        int id = intent.getIntExtra("id", (int) (System.currentTimeMillis() & 0x7fffffff));
+        String key = intent.getStringExtra("key");
+        String title = intent.getStringExtra("title");
+        String body = intent.getStringExtra("body");
+        String channel = intent.getStringExtra("channel");
+        String view = intent.getStringExtra("view");
+
+        showNotificationNow(context, id, title, body, channel, view);
+
+        if (key != null && !key.isEmpty()) {
+            NutriNotifyPlugin.removeSavedAlarmKey(context, key);
+        }
+    }
+}
+`;
+
+fs.writeFileSync(path.join(javaPkgDir, 'NutriAlarmReceiver.java'), alarmReceiverJava, 'utf8');
+console.log('NutriAlarmReceiver.java criado.');
+
+// 3C) Criar NutriBootReceiver.java (reagenda todos os alarmes futuros após reiniciar o celular)
+const bootReceiverJava = `package com.nutritrack.pro;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+public class NutriBootReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        if (intent == null || intent.getAction() == null) return;
+        String action = intent.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
+            NutriNotifyPlugin.rescheduleAllSavedAlarms(context);
+        }
+    }
+}
+`;
+
+fs.writeFileSync(path.join(javaPkgDir, 'NutriBootReceiver.java'), bootReceiverJava, 'utf8');
+console.log('NutriBootReceiver.java criado.');
+
+// 3D) Criar NutriNotifyPlugin.java (ponte Capacitor JS <-> AlarmManager nativo Android)
+const notifyPluginJava = `package com.nutritrack.pro;
+
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.List;
+
+@CapacitorPlugin(name = "NutriNotify")
+public class NutriNotifyPlugin extends Plugin {
+    private static final String PREFS_NAME = "nutritrack_native_alarms_v1";
+    private static final String KEY_ALARMS_JSON = "alarms_json";
+
+    @Override
+    public void load() {
+        super.load();
+        NutriAlarmReceiver.ensureChannels(getContext());
+    }
+
+    private static PendingIntent buildAlarmPendingIntent(Context ctx, int id, String key, String title, String body, String channel, String view) {
+        Intent intent = new Intent(ctx, NutriAlarmReceiver.class);
+        intent.setAction("com.nutritrack.pro.ALARM_" + id);
+        intent.putExtra("id", id);
+        intent.putExtra("key", key);
+        intent.putExtra("title", title);
+        intent.putExtra("body", body);
+        intent.putExtra("channel", channel);
+        intent.putExtra("view", view);
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        return PendingIntent.getBroadcast(ctx, id, intent, flags);
+    }
+
+    public static void scheduleSingleAlarm(Context ctx, int id, String key, long triggerAtMs, String title, String body, String channel, String view) {
+        if (triggerAtMs <= System.currentTimeMillis() + 500L) return;
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        PendingIntent pi = buildAlarmPendingIntent(ctx, id, key, title, body, channel, view);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (am.canScheduleExactAlarms()) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                }
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+            } else {
+                am.setExact(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+            }
+        } catch (SecurityException se) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                } else {
+                    am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
+                }
+            } catch (Exception ignored) {}
+        } catch (Exception ignored) {}
+    }
+
+    private static void cancelSingleAlarm(Context ctx, int id) {
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        Intent intent = new Intent(ctx, NutriAlarmReceiver.class);
+        intent.setAction("com.nutritrack.pro.ALARM_" + id);
+        int flags = PendingIntent.FLAG_NO_CREATE | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, id, intent, flags);
+        if (pi != null) {
+            am.cancel(pi);
+            pi.cancel();
+        }
+    }
+
+    private static List<JSONObject> loadSavedAlarms(Context ctx) {
+        List<JSONObject> list = new ArrayList<>();
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String raw = prefs.getString(KEY_ALARMS_JSON, "[]");
+        try {
+            JSONArray arr = new JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject obj = arr.optJSONObject(i);
+                if (obj != null) list.add(obj);
+            }
+        } catch (Exception ignored) {}
+        return list;
+    }
+
+    private static void saveAlarms(Context ctx, List<JSONObject> list) {
+        JSONArray arr = new JSONArray();
+        for (JSONObject obj : list) arr.put(obj);
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putString(KEY_ALARMS_JSON, arr.toString()).apply();
+    }
+
+    public static synchronized void removeSavedAlarmKey(Context ctx, String key) {
+        List<JSONObject> saved = loadSavedAlarms(ctx);
+        List<JSONObject> kept = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (JSONObject obj : saved) {
+            String k = obj.optString("key", "");
+            long trig = obj.optLong("triggerAtMs", 0L);
+            if (!k.equals(key) && trig > now) {
+                kept.add(obj);
+            }
+        }
+        saveAlarms(ctx, kept);
+    }
+
+    public static synchronized void rescheduleAllSavedAlarms(Context ctx) {
+        NutriAlarmReceiver.ensureChannels(ctx);
+        List<JSONObject> saved = loadSavedAlarms(ctx);
+        List<JSONObject> kept = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (JSONObject obj : saved) {
+            long trig = obj.optLong("triggerAtMs", 0L);
+            if (trig <= now + 500L) continue;
+            int id = obj.optInt("id", 0);
+            String key = obj.optString("key", "");
+            String title = obj.optString("title", "NutriTrack Pro");
+            String body = obj.optString("body", "");
+            String channel = obj.optString("channel", "medications");
+            String view = obj.optString("view", "dashboard");
+            scheduleSingleAlarm(ctx, id, key, trig, title, body, channel, view);
+            kept.add(obj);
+        }
+        saveAlarms(ctx, kept);
+    }
+
+    private boolean isNotificationGranted(Context ctx) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                return false;
+            }
+        }
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            return nm.areNotificationsEnabled();
+        }
+        return true;
+    }
+
+    @PluginMethod
+    public void checkPermission(PluginCall call) {
+        Context ctx = getContext();
+        boolean granted = isNotificationGranted(ctx);
+        boolean canExact = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            canExact = am != null && am.canScheduleExactAlarms();
+        }
+        JSObject res = new JSObject();
+        res.put("granted", granted);
+        res.put("canExact", canExact);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void requestPermission(PluginCall call) {
+        Context ctx = getContext();
+        NutriAlarmReceiver.ensureChannels(ctx);
+        boolean granted = isNotificationGranted(ctx);
+        boolean requested = false;
+        if (!granted && Build.VERSION.SDK_INT >= 33 && getActivity() != null) {
+            ActivityCompat.requestPermissions(getActivity(), new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9044);
+            requested = true;
+        }
+        JSObject res = new JSObject();
+        res.put("granted", granted);
+        res.put("requested", requested);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void showNow(PluginCall call) {
+        Context ctx = getContext();
+        int id = call.getInt("id", (int) (System.currentTimeMillis() & 0x7fffffff));
+        String title = call.getString("title", "NutriTrack Pro");
+        String body = call.getString("body", "");
+        String channel = call.getString("channel", "medications");
+        String view = call.getString("view", "dashboard");
+        NutriAlarmReceiver.showNotificationNow(ctx, id, title, body, channel, view);
+        JSObject res = new JSObject();
+        res.put("shown", true);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public synchronized void syncAlarms(PluginCall call) {
+        Context ctx = getContext();
+        NutriAlarmReceiver.ensureChannels(ctx);
+        String prefix = call.getString("prefix", "");
+        JSArray incoming = call.getArray("alarms");
+
+        List<JSONObject> existing = loadSavedAlarms(ctx);
+        List<JSONObject> kept = new ArrayList<>();
+        long now = System.currentTimeMillis();
+
+        for (JSONObject obj : existing) {
+            String k = obj.optString("key", "");
+            int id = obj.optInt("id", 0);
+            boolean matchesPrefix = prefix == null || prefix.isEmpty() || k.startsWith(prefix);
+            if (matchesPrefix) {
+                cancelSingleAlarm(ctx, id);
+            } else if (obj.optLong("triggerAtMs", 0L) > now + 500L) {
+                kept.add(obj);
+            }
+        }
+
+        int scheduledCount = 0;
+        if (incoming != null) {
+            for (int i = 0; i < incoming.length(); i++) {
+                JSONObject item = incoming.optJSONObject(i);
+                if (item == null) continue;
+                long trig = item.optLong("triggerAtMs", 0L);
+                if (trig <= now + 500L) continue;
+                int id = item.optInt("id", 0);
+                String key = item.optString("key", prefix + "_" + id);
+                String title = item.optString("title", "NutriTrack Pro");
+                String body = item.optString("body", "");
+                String channel = item.optString("channel", "medications");
+                String view = item.optString("view", "dashboard");
+
+                scheduleSingleAlarm(ctx, id, key, trig, title, body, channel, view);
+                kept.add(item);
+                scheduledCount++;
+            }
+        }
+
+        saveAlarms(ctx, kept);
+
+        JSObject res = new JSObject();
+        res.put("scheduled", scheduledCount);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public synchronized void cancelByPrefix(PluginCall call) {
+        Context ctx = getContext();
+        String prefix = call.getString("prefix", "");
+        List<JSONObject> existing = loadSavedAlarms(ctx);
+        List<JSONObject> kept = new ArrayList<>();
+        int cancelled = 0;
+        for (JSONObject obj : existing) {
+            String k = obj.optString("key", "");
+            int id = obj.optInt("id", 0);
+            if (prefix == null || prefix.isEmpty() || k.startsWith(prefix)) {
+                cancelSingleAlarm(ctx, id);
+                cancelled++;
+            } else {
+                kept.add(obj);
+            }
+        }
+        saveAlarms(ctx, kept);
+        JSObject res = new JSObject();
+        res.put("cancelled", cancelled);
+        call.resolve(res);
+    }
+}
+`;
+
+fs.writeFileSync(path.join(javaPkgDir, 'NutriNotifyPlugin.java'), notifyPluginJava, 'utf8');
+console.log('NutriNotifyPlugin.java criado.');
+
+// 4) Atualizar MainActivity.java registrando NutriBgGpsPlugin + NutriNotifyPlugin + WindowInsets
 const mainActivityPath = path.join(javaPkgDir, 'MainActivity.java');
 const patchedMainActivity = `package com.nutritrack.pro;
 
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -454,7 +881,17 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(NutriBgGpsPlugin.class);
+        registerPlugin(NutriNotifyPlugin.class);
         super.onCreate(savedInstanceState);
+
+        NutriAlarmReceiver.ensureChannels(this);
+
+        // No Android 13+, solicita permissão de notificação logo ao abrir o app para os lembretes funcionarem em 2º plano
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9044);
+            }
+        }
 
         Window window = getWindow();
         int bgColor = Color.parseColor("#0B0E14");
@@ -477,8 +914,31 @@ public class MainActivity extends BridgeActivity {
             });
             ViewCompat.requestApplyInsets(content);
         }
+
+        handleOpenViewIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleOpenViewIntent(intent);
+    }
+
+    private void handleOpenViewIntent(Intent intent) {
+        if (intent == null) return;
+        String openView = intent.getStringExtra("nutriOpenView");
+        if (openView != null && !openView.isEmpty() && getBridge() != null && getBridge().getWebView() != null) {
+            final String safeView = openView.replaceAll("[^a-zA-Z0-9_-]", "");
+            getBridge().getWebView().post(() -> {
+                getBridge().getWebView().evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('nutri-open-view', { detail: '" + safeView + "' }));",
+                    null
+                );
+            });
+        }
     }
 }
 `;
 fs.writeFileSync(mainActivityPath, patchedMainActivity, 'utf8');
-console.log('MainActivity.java atualizado com registerPlugin(NutriBgGpsPlugin.class) + WindowInsets.');
+console.log('MainActivity.java atualizado com NutriBgGpsPlugin + NutriNotifyPlugin + WindowInsets.');
