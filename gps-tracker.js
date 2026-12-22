@@ -478,31 +478,41 @@
     const bgGeo = getNativeBgGeoPlugin();
     if (bgGeo && typeof bgGeo.startTracking === 'function') {
       State.usingNativeBgGps = true;
-      if (!State.nativeWatcherId && typeof bgGeo.addListener === 'function') {
-        bgGeo.addListener('gpsPoint', (pt) => {
-          if (!pt) return;
-          handlePosition({
-            coords: {
-              latitude: pt.latitude,
-              longitude: pt.longitude,
-              altitude: pt.altitude,
-              accuracy: pt.accuracy
-            }
-          }, pt.timeMs);
-        }).then((handle) => {
-          State.nativeWatcherId = handle;
-        }).catch(() => {});
-      }
-      bgGeo.startTracking({ reset: !isResume }).then(() => {
+      try {
+        if (!State.nativeWatcherId && typeof bgGeo.addListener === 'function') {
+          const maybeHandle = bgGeo.addListener('gpsPoint', (pt) => {
+            if (!pt) return;
+            handlePosition({
+              coords: {
+                latitude: pt.latitude,
+                longitude: pt.longitude,
+                altitude: pt.altitude,
+                accuracy: pt.accuracy
+              }
+            }, pt.timeMs);
+          });
+          Promise.resolve(maybeHandle).then((handle) => {
+            State.nativeWatcherId = handle;
+          }).catch(() => {});
+        }
+      } catch { /* ignore listener setup error */ }
+
+      Promise.resolve(bgGeo.startTracking({ reset: !isResume })).then(() => {
         if (isResume) syncNativeBuffer();
         notifyUpdate();
       }).catch((err) => {
         State.usingNativeBgGps = false;
-        if (onError) onError(err?.message || 'Conceda a permissão de Localização e Notificação e tente novamente.');
+        if (onError) onError(err?.message || 'Conceda a permissão de Localização e Notificação e toque em Iniciar novamente.');
+        // Fallback para geolocation padrão caso o serviço nativo aguarde permissão
+        startBrowserWatch(onError);
       });
       return;
     }
 
+    startBrowserWatch(onError);
+  }
+
+  function startBrowserWatch(onError) {
     State.usingNativeBgGps = false;
     if (!navigator.geolocation) {
       if (onError) onError('Seu navegador não suporta GPS (Geolocation API).');
@@ -544,13 +554,14 @@
     if (State.liveStartMarker && State.liveMap) { State.liveMap.removeLayer(State.liveStartMarker); State.liveStartMarker = null; }
     if (State.livePosMarker && State.liveMap) { State.liveMap.removeLayer(State.livePosMarker); State.livePosMarker = null; }
 
-    ensureLiveMap(mapContainerId);
-    acquireWakeLock();
-    startWatch(onError);
-    if (State.clockId) clearInterval(State.clockId);
-    State.clockId = setInterval(notifyUpdate, 1000);
+    // Atualiza a UI primeiro para tornar #gpsLiveTelemetryWrap visível antes de inicializar o mapa Leaflet
     persistState();
     notifyUpdate();
+    try { ensureLiveMap(mapContainerId); } catch { /* ignore */ }
+    acquireWakeLock();
+    try { startWatch(onError); } catch (err) { if (onError) onError(err?.message || 'Erro ao iniciar GPS.'); }
+    if (State.clockId) clearInterval(State.clockId);
+    State.clockId = setInterval(notifyUpdate, 1000);
   }
 
   function togglePause() {

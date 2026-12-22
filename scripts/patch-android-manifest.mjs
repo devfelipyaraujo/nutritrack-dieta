@@ -358,7 +358,8 @@ public class NutriBgGpsPlugin extends Plugin {
 
         // Solicita permissões necessárias se ainda não concedidas
         List<String> needed = new ArrayList<>();
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        boolean hasFine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (!hasFine) {
             needed.add(Manifest.permission.ACCESS_FINE_LOCATION);
             needed.add(Manifest.permission.ACCESS_COARSE_LOCATION);
         }
@@ -367,8 +368,10 @@ public class NutriBgGpsPlugin extends Plugin {
         }
         if (!needed.isEmpty() && getActivity() != null) {
             ActivityCompat.requestPermissions(getActivity(), needed.toArray(new String[0]), 9012);
-            call.reject("Conceda a permissão de Localização e Notificação e toque em Iniciar novamente.");
-            return;
+            if (!hasFine) {
+                call.reject("Conceda a permissão de Localização e toque em Iniciar novamente.");
+                return;
+            }
         }
 
         // Solicita isenção de otimização de bateria se ainda não liberada (evita corte no bolso)
