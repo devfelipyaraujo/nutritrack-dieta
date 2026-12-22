@@ -7733,7 +7733,7 @@
         }
         const modLabel = snap.modality === 'caminhada' ? 'Caminhada' : (snap.modality === 'ciclismo' ? 'Ciclismo' : 'Corrida');
         const distTxt = `${formatNumber(snap.distanceKm, 2)} km`;
-        const timeTxt = window.NutriGpsTracker.formatDuration(snap.elapsedSec);
+        const timeTxt = snap.elapsedText || '00:00';
         if ($('gpsFinishSummaryText')) {
           $('gpsFinishSummaryText').textContent = `${modLabel} • ${distTxt} • ${timeTxt}`;
         }
