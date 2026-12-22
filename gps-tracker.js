@@ -368,7 +368,7 @@
     State.liveMap.setView(latlng, Math.max(State.liveMap.getZoom(), 16), { animate: true });
   }
 
-  function handlePosition(pos) {
+  function handlePosition(pos, explicitTimeMs = null) {
     const { latitude: lat, longitude: lng, altitude: alt, accuracy } = pos.coords;
     State.accuracyMeters = Number.isFinite(accuracy) ? Math.round(accuracy) : null;
     if (!State.active || State.paused) {
@@ -382,16 +382,17 @@
       return;
     }
 
-    const now = Date.now();
+    const now = Number.isFinite(explicitTimeMs) ? explicitTimeMs : Date.now();
     if (State.points.length > 0) {
       const prev = State.points[State.points.length - 1];
+      if (now <= prev.tMs) return; // evita duplicata ao drenar buffer nativo
       const dist = haversineMeters(prev.lat, prev.lng, lat, lng);
       const dtSec = Math.max(0.5, (now - prev.tMs) / 1000);
       const speedKmh = (dist / dtSec) * 3.6;
 
       // Limiar dinâmico de movimento: ignora deriva parado sem descartar caminhada/corrida contínua
       const acc = Number.isFinite(accuracy) ? accuracy : 15;
-      const minMoveM = Math.max(4, Math.min(12, acc * 0.35));
+      const minMoveM = Math.max(3.5, Math.min(12, acc * 0.35));
       const maxSpeed = State.modality === 'bicicleta' ? 85 : 45;
       if (dist < minMoveM || speedKmh > maxSpeed) {
         notifyUpdate();
@@ -447,52 +448,57 @@
     try {
       const cap = global.Capacitor;
       if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
-        return cap.Plugins?.BackgroundGeolocation || null;
+        return cap.Plugins?.NutriBgGps || null;
       }
     } catch { /* ignore */ }
     return null;
   }
 
-  function startWatch(onError) {
+  async function syncNativeBuffer() {
     const bgGeo = getNativeBgGeoPlugin();
-    if (bgGeo && typeof bgGeo.addWatcher === 'function') {
-      if (State.nativeWatcherId) {
-        try { bgGeo.removeWatcher({ id: State.nativeWatcherId }); } catch { /* ignore */ }
-        State.nativeWatcherId = null;
+    if (!bgGeo || typeof bgGeo.getBufferedPoints !== 'function' || !State.active) return;
+    try {
+      const lastMs = State.points.length > 0 ? State.points[State.points.length - 1].tMs : 0;
+      const res = await bgGeo.getBufferedPoints({ sinceMs: lastMs });
+      const pts = Array.isArray(res?.points) ? res.points : [];
+      for (const p of pts) {
+        handlePosition({
+          coords: {
+            latitude: p.latitude,
+            longitude: p.longitude,
+            altitude: p.altitude,
+            accuracy: p.accuracy
+          }
+        }, p.timeMs);
       }
+    } catch { /* ignore */ }
+  }
+
+  function startWatch(onError, isResume = false) {
+    const bgGeo = getNativeBgGeoPlugin();
+    if (bgGeo && typeof bgGeo.startTracking === 'function') {
       State.usingNativeBgGps = true;
-      bgGeo.addWatcher(
-        {
-          backgroundMessage: 'Rastreando sua corrida por GPS mesmo com a tela bloqueada.',
-          backgroundTitle: 'NutriTrack Pro · Corrida em andamento',
-          requestPermissions: true,
-          stale: false,
-          distanceFilter: 4
-        },
-        (location, error) => {
-          if (error) {
-            if (error.code === 'NOT_AUTHORIZED' && onError) {
-              onError('Permissão de GPS em segundo plano negada. Libere "Permitir o tempo todo" nas configurações do app.');
+      if (!State.nativeWatcherId && typeof bgGeo.addListener === 'function') {
+        bgGeo.addListener('gpsPoint', (pt) => {
+          if (!pt) return;
+          handlePosition({
+            coords: {
+              latitude: pt.latitude,
+              longitude: pt.longitude,
+              altitude: pt.altitude,
+              accuracy: pt.accuracy
             }
-            return;
-          }
-          if (location) {
-            handlePosition({
-              coords: {
-                latitude: location.latitude,
-                longitude: location.longitude,
-                altitude: location.altitude,
-                accuracy: location.accuracy
-              }
-            });
-          }
-        }
-      ).then((watcherId) => {
-        State.nativeWatcherId = watcherId;
+          }, pt.timeMs);
+        }).then((handle) => {
+          State.nativeWatcherId = handle;
+        }).catch(() => {});
+      }
+      bgGeo.startTracking({ reset: !isResume }).then(() => {
+        if (isResume) syncNativeBuffer();
         notifyUpdate();
       }).catch((err) => {
         State.usingNativeBgGps = false;
-        if (onError) onError(err?.message || 'Erro ao iniciar GPS nativo em segundo plano.');
+        if (onError) onError(err?.message || 'Conceda a permissão de Localização e Notificação e tente novamente.');
       });
       return;
     }
@@ -595,13 +601,14 @@
   function discard() {
     State.active = false;
     State.paused = false;
-    if (State.nativeWatcherId) {
-      const bgGeo = getNativeBgGeoPlugin();
-      if (bgGeo && typeof bgGeo.removeWatcher === 'function') {
-        try { bgGeo.removeWatcher({ id: State.nativeWatcherId }); } catch { /* ignore */ }
-      }
-      State.nativeWatcherId = null;
+    const bgGeo = getNativeBgGeoPlugin();
+    if (bgGeo && typeof bgGeo.stopTracking === 'function') {
+      try { bgGeo.stopTracking(); } catch { /* ignore */ }
     }
+    if (State.nativeWatcherId && typeof State.nativeWatcherId.remove === 'function') {
+      try { State.nativeWatcherId.remove(); } catch { /* ignore */ }
+    }
+    State.nativeWatcherId = null;
     State.usingNativeBgGps = false;
     if (State.watchId !== null) {
       navigator.geolocation.clearWatch(State.watchId);
@@ -644,7 +651,7 @@
         updateLiveMapPoint(last.lat, last.lng);
       }
       if (!State.paused) acquireWakeLock();
-      startWatch(onError);
+      startWatch(onError, true);
       if (State.clockId) clearInterval(State.clockId);
       State.clockId = setInterval(notifyUpdate, 1000);
       notifyUpdate();
@@ -679,10 +686,11 @@
     setTimeout(() => map.invalidateSize(), 120);
   }
 
-  // Reativa Wake Lock ao voltar para o app durante corrida ativa
+  // Reativa Wake Lock e sincroniza pontos coletados no serviço nativo ao desbloquear a tela
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && State.active && !State.paused) {
       acquireWakeLock();
+      syncNativeBuffer();
     }
   });
 
