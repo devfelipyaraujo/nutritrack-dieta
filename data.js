@@ -2672,8 +2672,19 @@
 
     deleteCardioSession(id) {
       if (!Array.isArray(this.state.cardioSessions)) return;
+      const target = this.state.cardioSessions.find((c) => c.id === id);
       this.state.cardioSessions = this.state.cardioSessions.filter((c) => c.id !== id);
       this._markDeleted(id);
+      if (target && target.date) {
+        const remaining = this.state.cardioSessions.filter((c) => c.date === target.date);
+        if (remaining.length === 0) {
+          this.saveWorkout(target.date, { cardio: false, cardioKm: null, cardioPace: '' });
+          return;
+        }
+        const totalKm = Number(remaining.reduce((s, c) => s + (Number(c.distanceKm) || 0), 0).toFixed(2));
+        this.saveWorkout(target.date, { cardio: true, cardioKm: totalKm, cardioPace: remaining[0].pace || '' });
+        return;
+      }
       this.save();
     },
 
@@ -2968,7 +2979,8 @@
     },
 
     getWeeklyWorkoutsSummary(anchorIsoDate) {
-      const d = parseISODate(anchorIsoDate || getTodayISO());
+      const anchorIso = anchorIsoDate || getTodayISO();
+      const d = parseISODate(anchorIso);
       // Semana segunda-feira -> domingo
       const dow = d.getDay(); // 0=Dom..6=Sab
       const diffToMon = dow === 0 ? -6 : (1 - dow);
@@ -2977,29 +2989,41 @@
       let strengthCount = 0;
       let cardioCount = 0;
       let totalCardioKm = 0;
+      const allCardio = Array.isArray(this.state.cardioSessions) ? this.state.cardioSessions : [];
 
       for (let i = 0; i < 7; i++) {
         const cur = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i);
         const iso = toISODate(cur);
         const w = (this.state.workouts && this.state.workouts[iso]) || null;
+        const dayCardio = allCardio.filter((c) => c.date === iso);
         const hasStr = Boolean(w && w.strength);
-        const hasCar = Boolean(w && w.cardio);
+        const hasCar = dayCardio.length > 0;
         if (hasStr) strengthCount++;
         if (hasCar) {
           cardioCount++;
-          totalCardioKm += Number(w.cardioKm) || Number(this.state.profile.cardioDistanceKm) || 0;
+          totalCardioKm += dayCardio.reduce((sum, c) => sum + (Number(c.distanceKm) || 0), 0);
         }
         days.push({ date: iso, strength: hasStr, cardio: hasCar });
       }
 
-      const todayWorkout = this.getWorkout(anchorIsoDate || getTodayISO());
+      const todayCardioSessions = allCardio.filter((c) => c.date === anchorIso);
+      const todayCardioKm = Number(todayCardioSessions.reduce((s, c) => s + (Number(c.distanceKm) || 0), 0).toFixed(2));
+      const todayCardioKcal = Math.round(todayCardioSessions.reduce((s, c) => s + (Number(c.caloriesKcal) || 0), 0));
+      const baseWorkout = this.getWorkout(anchorIso);
+      const todayWorkout = {
+        ...baseWorkout,
+        cardio: todayCardioSessions.length > 0,
+        cardioKm: todayCardioSessions.length > 0 ? todayCardioKm : null,
+        cardioPace: todayCardioSessions[0]?.pace || '',
+        cardioKcal: todayCardioKcal,
+        cardioSessionsCount: todayCardioSessions.length
+      };
+
       const p = this.state.profile;
       const strengthKcalToday = todayWorkout.strength
         ? Calc.estimateStrengthSessionKcal({ weight: p.weight, strengthDurationMin: todayWorkout.strengthMin || p.strengthDurationMin || 60 })
         : 0;
-      const cardioKcalToday = todayWorkout.cardio
-        ? Calc.estimateCardioSessionKcal({ weight: p.weight, cardioDistanceKm: todayWorkout.cardioKm || p.cardioDistanceKm || 5, cardioPace: todayWorkout.cardioPace || p.cardioPace })
-        : 0;
+      const cardioKcalToday = todayCardioKcal;
 
       return {
         days,

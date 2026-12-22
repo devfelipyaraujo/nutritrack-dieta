@@ -561,24 +561,15 @@
     carBtn.classList.toggle('active', w.cardio);
     $('dashCardioCheck').textContent = w.cardio ? '✓' : '○';
     $('dashCardioSub').textContent = w.cardio
-      ? `Concluído${w.cardioKm ? ` • ${formatNumber(w.cardioKm, 1)} km` : ''}${w.cardioPace ? ` (${w.cardioPace})` : ''}`
-      : 'Toque para marcar hoje';
+      ? `Concluído${w.cardioKm ? ` • ${formatNumber(w.cardioKm, 2)} km` : ''}${w.cardioKcal ? ` (${formatInt(w.cardioKcal)} kcal)` : ''}`
+      : 'Registrar em Corrida ou Exercícios →';
 
     const detailsRow = $('dashWorkoutDetailsRow');
-    const anyActive = w.strength || w.cardio;
-    detailsRow?.classList.toggle('hidden', !anyActive);
+    detailsRow?.classList.toggle('hidden', !w.strength);
     $('dashStrengthMinWrap')?.classList.toggle('hidden', !w.strength);
-    $('dashCardioKmWrap')?.classList.toggle('hidden', !w.cardio);
-    $('dashCardioPaceWrap')?.classList.toggle('hidden', !w.cardio);
 
     if ($('dashWorkoutStrengthMin') && document.activeElement !== $('dashWorkoutStrengthMin')) {
       $('dashWorkoutStrengthMin').value = w.strengthMin ?? '';
-    }
-    if ($('dashWorkoutCardioKm') && document.activeElement !== $('dashWorkoutCardioKm')) {
-      $('dashWorkoutCardioKm').value = w.cardioKm ?? '';
-    }
-    if ($('dashWorkoutCardioPace') && document.activeElement !== $('dashWorkoutCardioPace')) {
-      $('dashWorkoutCardioPace').value = w.cardioPace || '';
     }
 
     const kcalBadge = $('dashWorkoutKcalBadge');
@@ -6819,20 +6810,13 @@
     });
 
     $('dashToggleCardioBtn')?.addEventListener('click', () => {
-      const cur = Store.getWorkout(UI.activeDate);
-      saveTodayWorkoutPatch({ cardio: !cur.cardio });
-      showToast(!cur.cardio ? '🏃 Corrida/Cardio marcado para este dia!' : 'Corrida/Cardio desmarcado.');
+      navigateTo('running');
+      showToast('🏃 O check-in de corrida é preenchido automaticamente ao registrar em Corrida ou Exercícios → Cardio.');
     });
 
     ['input', 'change'].forEach((ev) => {
       $('dashWorkoutStrengthMin')?.addEventListener(ev, (e) => {
         saveTodayWorkoutPatch({ strengthMin: e.target.value });
-      });
-      $('dashWorkoutCardioKm')?.addEventListener(ev, (e) => {
-        saveTodayWorkoutPatch({ cardioKm: e.target.value });
-      });
-      $('dashWorkoutCardioPace')?.addEventListener(ev, (e) => {
-        saveTodayWorkoutPatch({ cardioPace: e.target.value });
       });
     });
 
