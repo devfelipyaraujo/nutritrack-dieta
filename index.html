@@ -20,7 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=94" />
+  <link rel="stylesheet" href="style.css?v=95" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -38,7 +38,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v94</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v95</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -943,38 +943,44 @@
         <!-- 4. VIEW: HISTÓRICO ALIMENTAR                                    -->
         <!-- =============================================================== -->
         <section class="view" id="view-history">
-          <div class="history-layout">
+          <div class="hist-layout">
             <!-- Calendário Mensal -->
-            <div class="card calendar-card">
-              <div class="calendar-header">
-                <button class="icon-btn" id="calPrevMonthBtn" aria-label="Mês anterior">‹</button>
-                <h2 id="calMonthLabel">Dezembro 2026</h2>
-                <button class="icon-btn" id="calNextMonthBtn" aria-label="Próximo mês">›</button>
+            <div class="card hist-cal-card">
+              <div class="hist-cal-header">
+                <button type="button" class="hist-cal-nav-btn" id="calPrevMonthBtn" aria-label="Mês anterior">
+                  <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+                </button>
+                <h2 id="calMonthLabel">Dezembro de 2026</h2>
+                <button type="button" class="hist-cal-nav-btn" id="calNextMonthBtn" aria-label="Próximo mês">
+                  <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                </button>
               </div>
-              <div class="calendar-weekdays">
+              <div class="hist-cal-weekdays">
                 <span>Dom</span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span>
               </div>
-              <div class="calendar-grid" id="calendarGrid"></div>
-              <div class="calendar-legend">
-                <span><i class="legend-dot dot-ok"></i> Na meta (85–108%)</span>
-                <span><i class="legend-dot dot-low"></i> Muito abaixo (&lt;85%)</span>
-                <span><i class="legend-dot dot-high"></i> Acima (&gt;108%)</span>
+              <div class="hist-cal-grid" id="calendarGrid"></div>
+              <div class="hist-cal-legend">
+                <span><i class="hist-dot ok"></i> Na meta (85–108%)</span>
+                <span><i class="hist-dot low"></i> Muito abaixo (&lt;85%)</span>
+                <span><i class="hist-dot high"></i> Acima (&gt;108%)</span>
               </div>
             </div>
 
             <!-- Detalhes do Dia Selecionado no Calendário -->
-            <div class="card history-detail-card">
-              <div class="card-header-inline">
+            <div class="card hist-detail-card">
+              <header class="hist-detail-head">
                 <div>
                   <span class="eyebrow">Consulta Detalhada</span>
                   <h2 id="histSelectedDateTitle">Selecione uma data</h2>
                 </div>
-                <button class="btn btn-primary btn-sm" id="histAddMealBtn">+ Adicionar refeição</button>
-              </div>
+                <button type="button" class="btn btn-primary hist-add-btn" id="histAddMealBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                  <span>Adicionar refeição</span>
+                </button>
+              </header>
 
-              <div class="hist-summary-grid" id="histDaySummary"></div>
-              <div class="divider"></div>
-              <div id="histMealsList" class="meals-list"></div>
+              <div class="hist-kpi-grid" id="histDaySummary"></div>
+              <div id="histMealsList" class="hist-meals-list"></div>
             </div>
           </div>
         </section>
@@ -4043,19 +4049,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=94"></script>
-  <script src="exercises-db.js?v=94"></script>
-  <script src="data.js?v=94"></script>
-  <script src="api.js?v=94"></script>
-  <script src="parser.js?v=94"></script>
-  <script src="assessment.js?v=94"></script>
-  <script src="exercises.js?v=94"></script>
-  <script src="gps-tracker.js?v=94"></script>
-  <script src="run-stickers.js?v=94"></script>
-  <script src="calisthenics.js?v=94"></script>
-  <script src="cloud.js?v=94"></script>
-  <script src="assistant.js?v=94"></script>
-  <script src="social.js?v=94"></script>
-  <script src="app.js?v=94"></script>
+  <script src="taco-db.js?v=95"></script>
+  <script src="exercises-db.js?v=95"></script>
+  <script src="data.js?v=95"></script>
+  <script src="api.js?v=95"></script>
+  <script src="parser.js?v=95"></script>
+  <script src="assessment.js?v=95"></script>
+  <script src="exercises.js?v=95"></script>
+  <script src="gps-tracker.js?v=95"></script>
+  <script src="run-stickers.js?v=95"></script>
+  <script src="calisthenics.js?v=95"></script>
+  <script src="cloud.js?v=95"></script>
+  <script src="assistant.js?v=95"></script>
+  <script src="social.js?v=95"></script>
+  <script src="app.js?v=95"></script>
 </body>
 </html>

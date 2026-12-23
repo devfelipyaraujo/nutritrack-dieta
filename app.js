@@ -960,8 +960,29 @@
     }
   }
 
+  function getMealCategoryAthleticIcon(category) {
+    const key = String(category || '').toLowerCase();
+    if (key.includes('cafe') || key.includes('manh')) return { icon: 'wb_sunny', cls: 'volt' };
+    if (key.includes('almoco') || key.includes('almoço')) return { icon: 'restaurant', cls: 'volt' };
+    if (key.includes('jantar') || key.includes('ceia') || key.includes('noite')) return { icon: 'dark_mode', cls: 'violet' };
+    if (key.includes('treino')) return { icon: 'fitness_center', cls: 'cyan' };
+    return { icon: 'local_cafe', cls: 'cyan' };
+  }
+
   function renderMealsListContainer(container, meals, options = {}) {
     if (!meals || meals.length === 0) {
+      if (options.variant === 'athletic') {
+        container.innerHTML = `
+          <div class="soc-req-empty">
+            <span class="soc-req-empty-ico">
+              <span class="material-symbols-outlined" aria-hidden="true">restaurant</span>
+            </span>
+            <p><strong>Nenhuma refeição registrada ${options.emptyDate ? `em ${formatDateBR(options.emptyDate)}` : 'neste dia'}.</strong></p>
+            <p>Clique em "Adicionar refeição" para lançar seus alimentos e calcular macros automaticamente.</p>
+          </div>
+        `;
+        return;
+      }
       container.innerHTML = `
         <div class="empty-state">
           <span class="empty-state-icon">🍽️</span>
@@ -969,6 +990,45 @@
           <p class="small muted mt-4">Clique em "Registrar Refeição" para lançar seus alimentos e calcular macros automaticamente.</p>
         </div>
       `;
+      return;
+    }
+
+    if (options.variant === 'athletic') {
+      container.innerHTML = meals.map((meal) => {
+        const cat = getCategoryInfo(meal.category);
+        const ico = getMealCategoryAthleticIcon(meal.category);
+        const t = meal.totals || Calc.sumNutrients(meal.items || []);
+        const itemsHtml = (meal.items || []).map((it) => `
+          <div class="hist-meal-item">
+            <span class="hist-meal-item-name">${escapeHtml(it.name)} <span class="hist-meal-item-qty">— ${formatNumber(it.quantity, 1)} ${escapeHtml(it.unit)}</span></span>
+            <span class="hist-meal-item-macros">${formatNumber(it.nutrients.calories, 1)} kcal · P: ${formatNumber(it.nutrients.protein, 1)}g · C: ${formatNumber(it.nutrients.carbs, 1)}g · G: ${formatNumber(it.nutrients.fat, 1)}g</span>
+          </div>
+        `).join('');
+
+        return `
+          <article class="hist-meal-card">
+            <div class="hist-meal-head">
+              <div class="hist-meal-title">
+                <span class="material-symbols-outlined hist-meal-ico ${ico.cls}" aria-hidden="true">${ico.icon}</span>
+                <h3>${escapeHtml(cat.label)}</h3>
+                <span class="hist-meal-time">${escapeHtml(meal.time || '--:--')}</span>
+              </div>
+              <div class="hist-meal-right">
+                <span class="hist-meal-kcal-pill">${formatNumber(t.calories, 1)} kcal</span>
+                <span class="hist-meal-summary">P: ${formatNumber(t.protein, 1)}g · C: ${formatNumber(t.carbs, 1)}g · G: ${formatNumber(t.fat, 1)}g${t.fiber > 0 ? ` · F: ${formatNumber(t.fiber, 1)}g` : ''}</span>
+                <button type="button" class="hist-meal-act" data-edit-meal="${meal.id}" title="Editar refeição" aria-label="Editar refeição">
+                  <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                </button>
+                <button type="button" class="hist-meal-act danger" data-delete-meal="${meal.id}" title="Excluir refeição" aria-label="Excluir refeição">
+                  <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                </button>
+              </div>
+            </div>
+            <div class="hist-meal-items">${itemsHtml}</div>
+            ${meal.notes ? `<p class="hist-meal-note">Obs.: ${escapeHtml(meal.notes)}</p>` : ''}
+          </article>
+        `;
+      }).join('');
       return;
     }
 
@@ -1975,39 +2035,51 @@
     const protPct = Math.round((totals.protein / Math.max(1, p.proteinGoal)) * 100);
 
     $('histDaySummary').innerHTML = `
-      <div class="hist-metric-box">
-        <span>Calorias</span>
-        <strong>${formatInt(totals.calories)} kcal</strong>
-        <small class="muted">${calPct}% de ${formatInt(p.caloriesGoal)}</small>
+      <div class="hist-kpi-card">
+        <span class="hist-kpi-lbl">Calorias</span>
+        <div>
+          <strong class="hist-kpi-val">${formatInt(totals.calories)} kcal</strong>
+          <small class="hist-kpi-sub">${calPct}% de ${formatInt(p.caloriesGoal)}</small>
+        </div>
       </div>
-      <div class="hist-metric-box">
-        <span>Proteínas</span>
-        <strong>${formatNumber(totals.protein, 1)} g</strong>
-        <small class="muted">${protPct}% de ${p.proteinGoal} g</small>
+      <div class="hist-kpi-card">
+        <span class="hist-kpi-lbl">Proteínas</span>
+        <div>
+          <strong class="hist-kpi-val volt">${formatNumber(totals.protein, 1)} g</strong>
+          <small class="hist-kpi-sub">${protPct}% de ${p.proteinGoal} g</small>
+        </div>
       </div>
-      <div class="hist-metric-box">
-        <span>Carboidratos</span>
-        <strong>${formatNumber(totals.carbs, 1)} g</strong>
-        <small class="muted">Meta: ${p.carbsGoal} g</small>
+      <div class="hist-kpi-card">
+        <span class="hist-kpi-lbl">Carboidratos</span>
+        <div>
+          <strong class="hist-kpi-val">${formatNumber(totals.carbs, 1)} g</strong>
+          <small class="hist-kpi-sub">Meta: ${p.carbsGoal} g</small>
+        </div>
       </div>
-      <div class="hist-metric-box">
-        <span>Gorduras</span>
-        <strong>${formatNumber(totals.fat, 1)} g</strong>
-        <small class="muted">Meta: ${p.fatGoal} g</small>
+      <div class="hist-kpi-card">
+        <span class="hist-kpi-lbl">Gorduras</span>
+        <div>
+          <strong class="hist-kpi-val">${formatNumber(totals.fat, 1)} g</strong>
+          <small class="hist-kpi-sub">Meta: ${p.fatGoal} g</small>
+        </div>
       </div>
-      <div class="hist-metric-box">
-        <span>Fibras</span>
-        <strong>${formatNumber(totals.fiber, 1)} g</strong>
-        <small class="muted">Meta: ${p.fiberGoal || 30} g</small>
+      <div class="hist-kpi-card">
+        <span class="hist-kpi-lbl">Fibras</span>
+        <div>
+          <strong class="hist-kpi-val">${formatNumber(totals.fiber, 1)} g</strong>
+          <small class="hist-kpi-sub">Meta: ${p.fiberGoal || 30} g</small>
+        </div>
       </div>
-      <div class="hist-metric-box">
-        <span>Água</span>
-        <strong>${waterL.toFixed(2).replace('.', ',')} L</strong>
-        <small class="muted">Meta: ${formatNumber(p.waterGoalLiters, 1)} L</small>
+      <div class="hist-kpi-card">
+        <span class="hist-kpi-lbl">Água</span>
+        <div>
+          <strong class="hist-kpi-val cyan">${waterL.toFixed(2).replace('.', ',')} L</strong>
+          <small class="hist-kpi-sub">Meta: ${formatNumber(p.waterGoalLiters, 1)} L</small>
+        </div>
       </div>
     `;
 
-    renderMealsListContainer($('histMealsList'), meals, { emptyDate: isoDate });
+    renderMealsListContainer($('histMealsList'), meals, { emptyDate: isoDate, variant: 'athletic' });
   }
 
   // =========================================================================

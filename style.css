@@ -9577,3 +9577,332 @@ html, body {
   color: var(--accent);
   line-height: 1.35;
 }
+
+/* HISTÓRICO ALIMENTAR PERFORMANCE ATLÉTICA (v95) */
+.hist-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 3fr) minmax(0, 9fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 1024px) {
+  .hist-layout { grid-template-columns: 1fr; }
+}
+.hist-cal-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+}
+.hist-cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hist-cal-header h2 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin: 0;
+  color: var(--text-primary);
+}
+.hist-cal-nav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.hist-cal-nav-btn .material-symbols-outlined { font-size: 18px; }
+.hist-cal-nav-btn:hover {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+.hist-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.hist-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+.hist-cal-grid .cal-day {
+  min-height: 36px;
+  padding: 5px 2px;
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.hist-cal-grid .cal-day:hover:not(.empty):not(.selected) {
+  border-color: var(--accent);
+}
+.hist-cal-grid .cal-day.empty {
+  background: transparent;
+  border-color: transparent;
+  cursor: default;
+}
+.hist-cal-grid .cal-day.today:not(.selected) {
+  border-color: var(--blue);
+}
+.hist-cal-grid .cal-day.selected {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #1A2E05);
+  font-weight: 700;
+}
+.hist-cal-grid .cal-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: block;
+}
+.hist-cal-grid .cal-dot.ok { background: var(--accent); }
+.hist-cal-grid .cal-dot.low { background: var(--blue); }
+.hist-cal-grid .cal-dot.high { background: var(--rose); }
+.hist-cal-grid .cal-day.selected .cal-dot { background: var(--on-accent, #1A2E05); }
+.hist-cal-legend {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.hist-cal-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.hist-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.hist-dot.ok { background: var(--accent); }
+.hist-dot.low { background: var(--blue); }
+.hist-dot.high { background: var(--rose); }
+
+.hist-detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.hist-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hist-detail-head h2 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0;
+}
+.hist-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px;
+  font-size: 12px;
+}
+.hist-add-btn .material-symbols-outlined { font-size: 16px; }
+
+.hist-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 1280px) {
+  .hist-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .hist-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.hist-kpi-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.hist-kpi-lbl {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.hist-kpi-val {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.hist-kpi-val.volt { color: var(--accent); }
+.hist-kpi-val.cyan { color: var(--blue); }
+.hist-kpi-sub {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+.hist-meals-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.hist-meal-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 12px;
+}
+.hist-meal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hist-meal-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.hist-meal-ico { font-size: 18px; }
+.hist-meal-ico.volt { color: var(--accent); }
+.hist-meal-ico.cyan { color: var(--blue); }
+.hist-meal-ico.violet { color: var(--purple); }
+.hist-meal-title h3 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0;
+  line-height: 1.1;
+}
+.hist-meal-time {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.hist-meal-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.hist-meal-kcal-pill {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent, #1A2E05);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hist-meal-summary {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.hist-meal-act {
+  background: transparent;
+  border: none;
+  padding: 3px;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+.hist-meal-act .material-symbols-outlined { font-size: 17px; }
+.hist-meal-act:hover { color: var(--text-primary); }
+.hist-meal-act.danger:hover { color: var(--rose); }
+
+.hist-meal-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hist-meal-item {
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hist-meal-item-name {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.hist-meal-item-qty {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.hist-meal-item-macros {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.hist-meal-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-style: italic;
+}
