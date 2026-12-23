@@ -1212,7 +1212,7 @@
 
   function renderFriendDashboard(root) {
     if (!State.friendStats) {
-      root.innerHTML = `<div class="card"><p class="muted">Carregando evolução do amigo...</p></div>`;
+      root.innerHTML = `<section class="card soc-fdash-card"><p class="muted small">Carregando evolução do amigo...</p></section>`;
       return;
     }
 
@@ -1220,115 +1220,208 @@
     const p = d.profile;
     const perms = d.permissions || {};
 
+    const reactMeta = {
+      like: { icon: 'thumb_up', cls: 'volt' },
+      fire: { icon: 'local_fire_department', cls: 'coral' },
+      strength: { icon: 'fitness_center', cls: 'cyan' },
+      congrats: { icon: 'celebration', cls: 'violet' }
+    };
+
     const lockedBox = (label) => `
-      <div class="social-locked-box">
-        <span>🔒</span>
-        <p class="muted small">${esc(p.display_name)} optou por não compartilhar <strong>${label}</strong>.</p>
+      <div class="soc-req-empty soc-fdash-locked">
+        <span class="soc-req-empty-ico">
+          <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+        </span>
+        <p>${esc(p.display_name)} optou por não compartilhar <strong>${esc(label)}</strong>.</p>
       </div>
     `;
 
     root.innerHTML = `
-      <div class="social-friend-dash">
-        <div class="card">
-          <div class="social-dash-topbar">
-            <button type="button" class="btn btn-ghost btn-sm" id="socialBackToFriendsBtn">← Voltar aos amigos</button>
-            <div class="social-period-pills">
-              ${[7, 30, 90].map((days) => `<button type="button" class="btn btn-xs ${State.friendStatsDays === days ? 'btn-primary' : 'btn-secondary'}" data-fstats-days="${days}">${days} dias</button>`).join('')}
+      <div class="soc-fdash-stack">
+        <!-- Cabeçalho do Amigo + Reações + Incentivos -->
+        <section class="card soc-fdash-card">
+          <div class="soc-fdash-topbar">
+            <button type="button" class="soc-fdash-back-btn" id="socialBackToFriendsBtn">
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+              <span>Voltar aos amigos</span>
+            </button>
+            <div class="soc-cmp-periods">
+              ${[7, 30, 90].map((days) => `<button type="button" class="soc-cmp-period-btn ${State.friendStatsDays === days ? 'active' : ''}" data-fstats-days="${days}">${days} dias</button>`).join('')}
             </div>
           </div>
 
-          <div class="social-profile-top" style="margin-top:12px;">
-            ${renderAvatar(p.avatar_url, p.display_name, 'social-avatar-lg')}
-            <div>
-              <h3>${esc(p.display_name)}</h3>
-              <p class="muted small">@${esc(p.username)} · ${esc(GOAL_LABELS[p.fitness_goal] || p.fitness_goal)}</p>
-              ${p.bio ? `<p class="small">${esc(p.bio)}</p>` : ''}
+          <div class="soc-fdash-user">
+            ${renderAvatar(p.avatar_url, p.display_name, 'soc-avatar-md-ring')}
+            <div class="soc-fdash-user-info">
+              <h2>${esc(p.display_name)}</h2>
+              <p class="soc-fdash-handle">@${esc(p.username)} · ${esc(GOAL_LABELS[p.fitness_goal] || p.fitness_goal)}</p>
+              ${p.bio ? `<p class="soc-fdash-bio">${esc(p.bio)}</p>` : ''}
             </div>
           </div>
 
-          <!-- REACOES E INCENTIVOS -->
-          <div class="social-interact-bar">
-            <div class="social-reactions-row">
-              ${REACTIONS.map((r) => `<button type="button" class="btn btn-secondary btn-xs" data-send-react="${r.type}">${r.icon} ${r.label}</button>`).join('')}
-            </div>
-            <div class="social-encourage-row">
-              <select id="socialEncourageSelect" class="input input-sm">
-                ${ENCOURAGEMENTS.map((m) => `<option value="${m.key}">${esc(m.label)}</option>`).join('')}
-              </select>
-              <button type="button" class="btn btn-primary btn-xs" id="socialSendEncourageBtn">💬 Enviar incentivo</button>
-              <button type="button" class="btn btn-secondary btn-xs" id="socialDashCompareBtn">⚔️ Comparar</button>
-            </div>
+          <div class="soc-fdash-reacts">
+            ${REACTIONS.map((r) => {
+              const rm = reactMeta[r.type] || { icon: 'thumb_up', cls: 'volt' };
+              return `
+                <button type="button" class="soc-fdash-react-btn ${rm.cls}" data-send-react="${r.type}">
+                  <span class="material-symbols-outlined" aria-hidden="true">${rm.icon}</span>
+                  <span>${esc(r.label)}</span>
+                </button>
+              `;
+            }).join('')}
           </div>
-        </div>
 
-        <!-- 1. CORPORAL -->
-        <div class="card">
-          <div class="card-head"><div><span class="eyebrow">EVOLUÇÃO CORPORAL</span><h3>Peso & Composição</h3></div></div>
+          <div class="soc-fdash-encourage">
+            <label for="socialEncourageSelect" class="sr-only">Mensagem de incentivo</label>
+            <select id="socialEncourageSelect" class="soc-ch-input">
+              ${ENCOURAGEMENTS.map((m) => `<option value="${m.key}">${esc(m.label)}</option>`).join('')}
+            </select>
+            <button type="button" class="btn btn-primary soc-fdash-enc-btn" id="socialSendEncourageBtn">
+              <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
+              <span>Enviar incentivo</span>
+            </button>
+            <button type="button" class="soc-friends-sec-btn soc-fdash-cmp-btn" id="socialDashCompareBtn">
+              <span class="material-symbols-outlined text-cyan" aria-hidden="true">compare_arrows</span>
+              <span>Comparar</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 1. EVOLUÇÃO CORPORAL -->
+        <section class="card soc-fdash-card">
+          <header class="soc-fdash-sec-head">
+            <span class="eyebrow">Evolução Corporal</span>
+            <h3>Peso &amp; Composição</h3>
+          </header>
           ${!perms.body || !d.body ? lockedBox('Evolução corporal') : `
-            <div class="kpi-grid-4">
-              <div class="mini-kpi"><span class="muted small">Peso atual</span><strong>${d.body.currentWeight !== null ? fmtNum(d.body.currentWeight) + ' kg' : 'Sem registro'}</strong></div>
-              <div class="mini-kpi"><span class="muted small">Variação 7d</span><strong>${fmtDelta(d.body.weightDelta7d)}</strong></div>
-              <div class="mini-kpi"><span class="muted small">Variação 30d</span><strong>${fmtDelta(d.body.weightDelta30d)}</strong></div>
-              <div class="mini-kpi"><span class="muted small">% Gordura</span><strong>${d.body.bodyFatPct !== null ? fmtNum(d.body.bodyFatPct) + '%' : 'Sem registro'}</strong></div>
+            <div class="soc-fdash-kpi-grid">
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Peso atual</span>
+                <span class="soc-fdash-kpi-val">${d.body.currentWeight !== null ? fmtNum(d.body.currentWeight) + ' kg' : 'Sem registro'}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Variação 7d</span>
+                <span class="soc-fdash-kpi-val">${fmtDelta(d.body.weightDelta7d)}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Variação 30d</span>
+                <span class="soc-fdash-kpi-val volt">${fmtDelta(d.body.weightDelta30d)}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">% Gordura</span>
+                <span class="soc-fdash-kpi-val cyan">${d.body.bodyFatPct !== null ? fmtNum(d.body.bodyFatPct) + '%' : 'Sem registro'}</span>
+              </div>
             </div>
             ${(d.body.weightSeries || []).length >= 2
-              ? `<div class="chart-box" style="height:220px;margin-top:14px;"><canvas id="socialFriendWeightChart"></canvas></div>`
-              : `<p class="muted small" style="margin-top:10px;">Sem registros suficientes de peso neste período para gerar gráfico.</p>`
+              ? `<div class="soc-cmp-chart-card"><div class="soc-fdash-chart-box"><canvas id="socialFriendWeightChart"></canvas></div></div>`
+              : `<p class="soc-ch-hint">Sem registros suficientes de peso neste período para gerar gráfico.</p>`
             }
           `}
-        </div>
+        </section>
 
-        <!-- 2. ALIMENTAÇÃO -->
-        <div class="card">
-          <div class="card-head"><div><span class="eyebrow">INDICADORES NUTRICIONAIS</span><h3>Médias & Aderência (${d.periodDays}d)</h3></div></div>
+        <!-- 2. INDICADORES NUTRICIONAIS -->
+        <section class="card soc-fdash-card">
+          <header class="soc-fdash-sec-head">
+            <span class="eyebrow">Indicadores Nutricionais</span>
+            <h3>Médias &amp; Aderência (${d.periodDays}d)</h3>
+          </header>
           ${!perms.nutrition || !d.nutrition ? lockedBox('Alimentação') : `
-            <div class="kpi-grid-4">
-              <div class="mini-kpi"><span class="muted small">Média calórica</span><strong>${d.nutrition.avgCalories !== null ? fmtNum(d.nutrition.avgCalories, 0) + ' kcal' : 'Sem registro'}</strong></div>
-              <div class="mini-kpi"><span class="muted small">Média proteínas</span><strong>${d.nutrition.avgProtein !== null ? fmtNum(d.nutrition.avgProtein, 1) + ' g' : 'Sem registro'}</strong></div>
-              <div class="mini-kpi"><span class="muted small">Dias na meta prot.</span><strong>${d.nutrition.daysLogged > 0 ? d.nutrition.daysHitProtein + ' / ' + d.nutrition.daysLogged : 'Sem registro'}</strong></div>
-              <div class="mini-kpi"><span class="muted small">Aderência</span><strong>${d.nutrition.adherencePct !== null ? fmtNum(d.nutrition.adherencePct, 0) + '%' : 'Sem registro'}</strong></div>
+            <div class="soc-fdash-kpi-grid">
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Média calórica</span>
+                <span class="soc-fdash-kpi-val">${d.nutrition.avgCalories !== null ? fmtNum(d.nutrition.avgCalories, 0) + ' kcal' : 'Sem registro'}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Média proteínas</span>
+                <span class="soc-fdash-kpi-val cyan">${d.nutrition.avgProtein !== null ? fmtNum(d.nutrition.avgProtein, 1) + ' g' : 'Sem registro'}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Dias na meta prot.</span>
+                <span class="soc-fdash-kpi-val">${d.nutrition.daysLogged > 0 ? d.nutrition.daysHitProtein + ' / ' + d.nutrition.daysLogged : 'Sem registro'}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Aderência</span>
+                <span class="soc-fdash-kpi-val volt">${d.nutrition.adherencePct !== null ? fmtNum(d.nutrition.adherencePct, 0) + '%' : 'Sem registro'}</span>
+              </div>
             </div>
           `}
-        </div>
+        </section>
 
         <!-- 3. TREINAMENTO -->
-        <div class="card">
-          <div class="card-head"><div><span class="eyebrow">TREINAMENTO</span><h3>Frequência & Cargas (${d.periodDays}d)</h3></div></div>
+        <section class="card soc-fdash-card">
+          <header class="soc-fdash-sec-head">
+            <span class="eyebrow">Treinamento</span>
+            <h3>Frequência &amp; Cargas (${d.periodDays}d)</h3>
+          </header>
           ${!perms.training || !d.training ? lockedBox('Treinamento') : `
-            <div class="kpi-grid-4">
-              <div class="mini-kpi"><span class="muted small">Treinos totais</span><strong>${d.training.totalWorkouts}</strong></div>
-              <div class="mini-kpi"><span class="muted small">Musculação</span><strong>${d.training.strengthSessions}</strong></div>
-              <div class="mini-kpi"><span class="muted small">Cardio</span><strong>${d.training.cardioSessions}</strong></div>
-              <div class="mini-kpi"><span class="muted small">Frequência semanal</span><strong>${fmtNum(d.training.weeklyFrequency, 1)}x/sem</strong></div>
+            <div class="soc-fdash-kpi-grid">
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Treinos totais</span>
+                <span class="soc-fdash-kpi-val">${d.training.totalWorkouts}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Musculação</span>
+                <span class="soc-fdash-kpi-val">${d.training.strengthSessions}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Cardio</span>
+                <span class="soc-fdash-kpi-val cyan">${d.training.cardioSessions}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Frequência semanal</span>
+                <span class="soc-fdash-kpi-val volt">${fmtNum(d.training.weeklyFrequency, 1)}x/sem</span>
+              </div>
             </div>
             ${(d.training.topLoads || []).length > 0 ? `
-              <div style="margin-top:14px;">
-                <h4 class="small muted" style="margin-bottom:8px;">Principais cargas registradas</h4>
-                <div class="social-loads-list">
-                  ${d.training.topLoads.map((l) => `
-                    <div class="social-load-item">
-                      <span>${esc(l.exercise)}</span>
-                      <strong>${fmtNum(l.bestKg, 1)} kg ${l.deltaKg !== 0 ? `<small class="muted">(${fmtDelta(l.deltaKg)})</small>` : ''}</strong>
-                    </div>
-                  `).join('')}
+              <div class="soc-fdash-loads-wrap">
+                <span class="soc-fdash-loads-title">Principais cargas registradas</span>
+                <div class="soc-fdash-loads">
+                  ${d.training.topLoads.map((l) => {
+                    const deltaNum = Number(l.deltaKg) || 0;
+                    const deltaCls = deltaNum > 0 ? 'volt' : 'coral';
+                    return `
+                      <div class="soc-fdash-load-row">
+                        <span class="soc-fdash-load-name">${esc(l.exercise)}</span>
+                        <span class="soc-fdash-load-val">${fmtNum(l.bestKg, 1)} kg${deltaNum !== 0 ? ` <span class="soc-fdash-load-delta ${deltaCls}">(${fmtDelta(deltaNum)})</span>` : ''}</span>
+                      </div>
+                    `;
+                  }).join('')}
                 </div>
               </div>
             ` : ''}
           `}
-        </div>
+        </section>
 
         <!-- 4. CONSISTÊNCIA -->
-        <div class="card">
-          <div class="card-head"><div><span class="eyebrow">CONSISTÊNCIA</span><h3>Disciplina & Sequência</h3></div></div>
+        <section class="card soc-fdash-card">
+          <header class="soc-fdash-sec-head">
+            <span class="eyebrow">Consistência</span>
+            <h3>Disciplina &amp; Sequência</h3>
+          </header>
           ${!perms.consistency || !d.consistency ? lockedBox('Consistência') : `
-            <div class="kpi-grid-4">
-              <div class="mini-kpi"><span class="muted small">Sequência ativa</span><strong>🔥 ${d.consistency.activeStreakDays} dias</strong></div>
-              <div class="mini-kpi"><span class="muted small">Dias c/ registro</span><strong>${d.consistency.daysWithFoodLog} / ${d.periodDays}</strong></div>
-              <div class="mini-kpi"><span class="muted small">Dias de treino</span><strong>${d.consistency.daysWithWorkout}</strong></div>
-              <div class="mini-kpi"><span class="muted small">Freq. registros</span><strong>${fmtNum(d.consistency.loggingFrequencyPct, 0)}%</strong></div>
+            <div class="soc-fdash-kpi-grid">
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Sequência ativa</span>
+                <span class="soc-fdash-kpi-val volt streak">
+                  <span class="material-symbols-outlined" aria-hidden="true">local_fire_department</span>
+                  <span>${d.consistency.activeStreakDays} dias</span>
+                </span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Dias c/ registro</span>
+                <span class="soc-fdash-kpi-val">${d.consistency.daysWithFoodLog} / ${d.periodDays}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Dias de treino</span>
+                <span class="soc-fdash-kpi-val">${d.consistency.daysWithWorkout}</span>
+              </div>
+              <div class="soc-fdash-kpi">
+                <span class="soc-fdash-kpi-lbl">Freq. registros</span>
+                <span class="soc-fdash-kpi-val cyan">${fmtNum(d.consistency.loggingFrequencyPct, 0)}%</span>
+              </div>
             </div>
           `}
-        </div>
+        </section>
       </div>
     `;
 
@@ -1369,12 +1462,21 @@
       } catch (err) { toast(err.message, 'warn'); }
     });
 
-    // Render Chart.js weight curve if authorized
+    // Render Chart.js weight curve (Performance Atlética — Volt)
     if (perms.body && d.body && (d.body.weightSeries || []).length >= 2 && global.Chart) {
       destroySocialChart('friendWeight');
       const canvas = $('socialFriendWeightChart');
       if (canvas) {
-        const colors = deps.getThemeChartColors ? deps.getThemeChartColors() : { text: '#94a3b8', grid: 'rgba(148,163,184,0.12)' };
+        const isDark = document.documentElement.dataset.theme !== 'light';
+        const textColor = isDark ? '#94A3B8' : '#475569';
+        const gridColor = isDark ? '#263042' : 'rgba(148,163,184,0.22)';
+        const pointBorder = isDark ? '#1A2130' : '#FFFFFF';
+        const ctx = canvas.getContext('2d');
+        const grad = ctx ? ctx.createLinearGradient(0, 0, 0, 220) : null;
+        if (grad) {
+          grad.addColorStop(0, 'rgba(163, 230, 53, 0.28)');
+          grad.addColorStop(1, 'rgba(163, 230, 53, 0.02)');
+        }
         State.charts.friendWeight = new global.Chart(canvas, {
           type: 'line',
           data: {
@@ -1382,10 +1484,16 @@
             datasets: [{
               label: 'Peso (kg)',
               data: d.body.weightSeries.map((pt) => pt.weight),
-              borderColor: '#10b981',
-              backgroundColor: 'rgba(16, 185, 129, 0.14)',
+              borderColor: '#A3E635',
+              backgroundColor: grad || 'rgba(163, 230, 53, 0.18)',
+              borderWidth: 2.5,
+              pointBackgroundColor: '#A3E635',
+              pointBorderColor: pointBorder,
+              pointBorderWidth: 1.5,
+              pointRadius: 3.5,
+              pointHoverRadius: 5,
               fill: true,
-              tension: 0.3
+              tension: 0.22
             }]
           },
           options: {
@@ -1393,8 +1501,14 @@
             maintainAspectRatio: false,
             plugins: { legend: { display: false } },
             scales: {
-              x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
-              y: { ticks: { color: colors.text }, grid: { color: colors.grid } }
+              x: {
+                ticks: { color: textColor, maxTicksLimit: 8, font: { family: "'JetBrains Mono', monospace", size: 11 } },
+                grid: { display: false }
+              },
+              y: {
+                ticks: { color: textColor, font: { family: "'JetBrains Mono', monospace", size: 11 } },
+                grid: { color: gridColor }
+              }
             }
           }
         });
