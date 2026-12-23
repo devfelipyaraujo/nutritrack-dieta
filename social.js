@@ -907,69 +907,93 @@
     const rec = State.requests.received || [];
     const sent = State.requests.sent || [];
     const statusLabels = { pending: 'Pendente', accepted: 'Aceita', rejected: 'Recusada', cancelled: 'Cancelada' };
+    const pendingLabel = `${rec.length} ${rec.length === 1 ? 'pendente' : 'pendentes'}`;
 
     root.innerHTML = `
-      <div class="social-two-col">
-        <div class="card">
-          <div class="card-head">
+      <section class="soc-req-grid">
+        <article class="card soc-req-col">
+          <div class="soc-req-head">
             <div>
-              <span class="eyebrow">RECEBIDAS</span>
-              <h3>Solicitações recebidas (${rec.length})</h3>
+              <span class="eyebrow">Recebidas</span>
+              <h2>Solicitações Recebidas (${rec.length})</h2>
             </div>
+            ${rec.length > 0 ? `<span class="soc-req-pill volt">${pendingLabel}</span>` : ''}
           </div>
           ${rec.length === 0
-            ? `<p class="muted small">Nenhuma solicitação recebida pendente no momento.</p>`
-            : `<div class="social-cards-list">
+            ? `<div class="soc-req-empty">
+                <span class="soc-req-empty-ico">
+                  <span class="material-symbols-outlined" aria-hidden="true">mail</span>
+                </span>
+                <p>Nenhuma solicitação recebida pendente no momento.</p>
+              </div>`
+            : `<div class="soc-req-list">
                 ${rec.map((r) => `
-                  <div class="social-user-card">
-                    <div class="social-user-left">
-                      ${renderAvatar(r.avatar_url, r.display_name, 'social-avatar-md')}
-                      <div>
-                        <strong>${esc(r.display_name)}</strong>
-                        <div class="muted small">@${esc(r.username)} · ${fmtTimeAgo(r.created_at)}</div>
+                  <div class="soc-req-card">
+                    <div class="soc-req-user">
+                      ${renderAvatar(r.avatar_url, r.display_name, 'soc-avatar-cyan-ring')}
+                      <div class="soc-req-user-info">
+                        <h3>${esc(r.display_name)}</h3>
+                        <span class="soc-req-meta">@${esc(r.username)} · ${fmtTimeAgo(r.created_at)}</span>
                       </div>
                     </div>
-                    <div class="social-user-actions">
-                      <button type="button" class="btn btn-primary btn-xs" data-req-accept="${esc(r.id)}">✓ Aceitar</button>
-                      <button type="button" class="btn btn-ghost btn-xs" data-req-reject="${esc(r.id)}">✕ Rejeitar</button>
+                    <div class="soc-req-actions">
+                      <button type="button" class="btn btn-primary soc-req-accept-btn" data-req-accept="${esc(r.id)}">
+                        <span class="material-symbols-outlined" aria-hidden="true">check</span>
+                        <span>Aceitar</span>
+                      </button>
+                      <button type="button" class="soc-req-reject-btn" data-req-reject="${esc(r.id)}">
+                        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                        <span>Rejeitar</span>
+                      </button>
                     </div>
                   </div>
                 `).join('')}
               </div>`
           }
-        </div>
+        </article>
 
-        <div class="card">
-          <div class="card-head">
+        <article class="card soc-req-col">
+          <div class="soc-req-head">
             <div>
-              <span class="eyebrow">ENVIADAS</span>
-              <h3>Solicitações enviadas (${sent.length})</h3>
+              <span class="eyebrow text-cyan">Enviadas</span>
+              <h2>Solicitações Enviadas (${sent.length})</h2>
             </div>
           </div>
           ${sent.length === 0
-            ? `<p class="muted small">Você ainda não enviou solicitações recentes.</p>`
-            : `<div class="social-cards-list">
+            ? `<div class="soc-req-empty">
+                <span class="soc-req-empty-ico">
+                  <span class="material-symbols-outlined" aria-hidden="true">send</span>
+                </span>
+                <p>Você ainda não enviou solicitações recentes.</p>
+              </div>`
+            : `<div class="soc-req-list">
                 ${sent.map((s) => `
-                  <div class="social-user-card">
-                    <div class="social-user-left">
-                      ${renderAvatar(s.avatar_url, s.display_name, 'social-avatar-md')}
-                      <div>
-                        <strong>${esc(s.display_name)}</strong>
-                        <div class="muted small">@${esc(s.username)} · <span class="badge badge-source">${statusLabels[s.status] || s.status}</span></div>
+                  <div class="soc-req-card">
+                    <div class="soc-req-user">
+                      ${renderAvatar(s.avatar_url, s.display_name, 'soc-avatar-cyan-ring')}
+                      <div class="soc-req-user-info">
+                        <h3>${esc(s.display_name)}</h3>
+                        <div class="soc-req-meta-row">
+                          <span class="soc-req-meta">@${esc(s.username)}</span>
+                          <span class="soc-status-pill ${s.status === 'accepted' ? 'volt' : 'cyan'}">${statusLabels[s.status] || s.status}</span>
+                        </div>
                       </div>
                     </div>
-                    <div class="social-user-actions">
+                    <div class="soc-req-actions">
                       ${s.status === 'pending'
-                        ? `<button type="button" class="btn btn-ghost btn-xs" data-req-cancel="${esc(s.id)}">Cancelar</button>`
-                        : `<small class="muted">${fmtTimeAgo(s.responded_at || s.created_at)}</small>`
+                        ? `<button type="button" class="soc-req-reject-btn" data-req-cancel="${esc(s.id)}">
+                            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                            <span>Cancelar</span>
+                          </button>`
+                        : `<span class="soc-req-meta">${fmtTimeAgo(s.responded_at || s.created_at)}</span>`
                       }
                     </div>
                   </div>
                 `).join('')}
               </div>`
           }
-        </div>
-      </div>
+        </article>
+      </section>
     `;
 
     root.querySelectorAll('[data-req-accept]').forEach((btn) => {
