@@ -2626,39 +2626,56 @@
       notesEl.classList.add('hidden');
     }
 
-    // KPIs principais
+    // KPIs principais (Performance Atlética)
     const kpiCards = [
       {
-        label: '⚖️ Peso Corporal',
+        icon: 'scale',
+        iconCls: 'cyan',
+        valCls: '',
+        label: 'Peso Corporal',
         val: active.weight !== null ? `${formatNumber(active.weight, 1)} kg` : '—',
         delta: buildDeltaBadge(active.weight, prev?.weight, ' kg', true),
         sub: active.idealWeightKg ? `Peso ideal ref.: ${formatNumber(active.idealWeightKg, 1)} kg` : `Data: ${formatDateBR(active.date)}`
       },
       {
-        label: '📐 Altura & IMC',
-        val: active.bmi !== null ? `${formatNumber(active.bmi, 2)} kg/m²` : '—',
+        icon: 'straighten',
+        iconCls: 'volt',
+        valCls: '',
+        label: 'Altura & IMC',
+        val: active.bmi !== null ? `${formatNumber(active.bmi, 1)} kg/m²` : '—',
         delta: buildDeltaBadge(active.bmi, prev?.bmi, '', true),
-        sub: `${active.height ? `${formatInt(active.height)} cm • ` : ''}${active.bmiClassification || 'Classificação não informada'}`
+        sub: `${active.height ? `${formatInt(active.height)} cm · ` : ''}${active.bmiClassification || 'Classificação não informada'}`
       },
       {
-        label: '🔥 Gordura Corporal',
+        icon: 'local_fire_department',
+        iconCls: 'coral',
+        valCls: 'coral',
+        label: 'Gordura Corporal',
         val: active.bodyFatPct !== null ? `${formatNumber(active.bodyFatPct, 1)}%` : (active.fatMassKg !== null ? `${formatNumber(active.fatMassKg, 2)} kg` : '—'),
         delta: buildDeltaBadge(active.bodyFatPct, prev?.bodyFatPct, '%', true),
-        sub: `${active.fatMassKg !== null ? `Gorda: ${formatNumber(active.fatMassKg, 2)} kg` : 'Massa gorda não informada'}${active.bodyFatClassification ? ` • ${active.bodyFatClassification}` : ''}`
+        sub: `${active.fatMassKg !== null ? `Gorda: ${formatNumber(active.fatMassKg, 1)} kg` : 'Massa gorda não informada'}${active.bodyFatClassification ? ` · ${active.bodyFatClassification}` : ''}`
       },
       {
-        label: '💪 Massa Magra',
-        val: active.leanMassKg !== null ? `${formatNumber(active.leanMassKg, 2)} kg` : '—',
+        icon: 'fitness_center',
+        iconCls: 'volt',
+        valCls: 'volt',
+        label: 'Massa Magra',
+        val: active.leanMassKg !== null ? `${formatNumber(active.leanMassKg, 1)} kg` : '—',
         delta: buildDeltaBadge(active.leanMassKg, prev?.leanMassKg, ' kg', false),
-        sub: active.muscleMassKg !== null ? `Muscular: ${formatNumber(active.muscleMassKg, 2)} kg${active.cmbCm ? ` • CMB: ${formatNumber(active.cmbCm, 1)} cm` : ''}` : (active.visceralFat !== null ? `Gordura visceral: nível ${formatNumber(active.visceralFat, 1)}` : 'Massa livre de gordura')
+        sub: active.muscleMassKg !== null ? `Muscular: ${formatNumber(active.muscleMassKg, 1)} kg${active.cmbCm ? ` · CMB: ${formatNumber(active.cmbCm, 1)} cm` : ''}` : (active.visceralFat !== null ? `Gordura visceral: nível ${formatNumber(active.visceralFat, 1)}` : 'Massa livre de gordura')
       }
     ];
 
     $('evalPrimaryKpis').innerHTML = kpiCards.map((k) => `
-      <div class="card kpi-card">
-        <span class="kpi-label">${k.label}</span>
-        <div><strong class="kpi-big">${k.val}</strong>${k.delta}</div>
-        <span class="muted small">${escapeHtml(k.sub)}</span>
+      <div class="card eval-kpi-card">
+        <span class="eval-kpi-lbl">
+          <span class="material-symbols-outlined eval-kpi-ico ${k.iconCls}" aria-hidden="true">${k.icon}</span>
+          <span>${k.label}</span>
+        </span>
+        <div>
+          <strong class="eval-kpi-val ${k.valCls}">${k.val}</strong>${k.delta}
+          <span class="eval-kpi-sub">${escapeHtml(k.sub)}</span>
+        </div>
       </div>
     `).join('');
 
@@ -2672,13 +2689,13 @@
       $('evalCompLeanFill').style.width = `${leanPct}%`;
       $('evalCompFatFill').style.width = `${fatPct}%`;
       $('evalCompLegend').innerHTML = `
-        <span><span class="dot dot-protein"></span> <strong>Massa Magra:</strong> ${formatNumber(active.leanMassKg, 2)} kg (${formatNumber(leanPct, 1)}%)</span>
-        <span><span class="dot dot-fat"></span> <strong>Massa de Gordura:</strong> ${formatNumber(active.fatMassKg, 2)} kg (${formatNumber(fatPct, 1)}%)</span>
+        <span class="eval-comp-leg-item"><span class="eval-comp-dot volt"></span><span>Massa Magra: ${formatNumber(active.leanMassKg, 1)} kg (${formatNumber(leanPct, 1)}%)</span></span>
+        <span class="eval-comp-leg-item"><span class="eval-comp-dot coral"></span><span>Massa de Gordura: ${formatNumber(active.fatMassKg, 1)} kg (${formatNumber(fatPct, 1)}%)</span></span>
       `;
       const extraMasses = [];
-      if (active.muscleMassKg !== null) extraMasses.push(`Muscular: ${formatNumber(active.muscleMassKg, 2)} kg`);
-      if (active.boneMassKg !== null) extraMasses.push(`Óssea: ${formatNumber(active.boneMassKg, 2)} kg`);
-      if (active.residualMassKg !== null) extraMasses.push(`Residual: ${formatNumber(active.residualMassKg, 2)} kg`);
+      if (active.muscleMassKg !== null) extraMasses.push(`Muscular: ${formatNumber(active.muscleMassKg, 1)} kg`);
+      if (active.boneMassKg !== null) extraMasses.push(`Óssea: ${formatNumber(active.boneMassKg, 1)} kg`);
+      if (active.residualMassKg !== null) extraMasses.push(`Residual: ${formatNumber(active.residualMassKg, 1)} kg`);
       if (active.bodyDensity !== null && active.bodyDensity !== undefined) extraMasses.push(`Densidade: ${formatNumber(active.bodyDensity, 3)} g/mL`);
       if (active.cmbCm !== null && active.cmbCm !== undefined) extraMasses.push(`CMB: ${formatNumber(active.cmbCm, 1)} cm${active.cmbClassification ? ` (${active.cmbClassification})` : ''}`);
       if (active.visceralFat !== null) extraMasses.push(`Visceral: ${formatNumber(active.visceralFat, 1)}`);
@@ -2695,8 +2712,8 @@
       .filter((f) => circ[f.key] !== null && circ[f.key] !== undefined && circ[f.key] !== '')
       .map((f) => `
         <tr>
-          <td><strong>${escapeHtml(f.label)}</strong> <span class="small muted">(${escapeHtml(f.group)})</span></td>
-          <td class="text-right"><strong>${formatNumber(circ[f.key], 1)} cm</strong>${buildDeltaBadge(circ[f.key], prevCirc[f.key], ' cm', f.key === 'cintura' || f.key === 'abdomen')}</td>
+          <td class="eval-tbl-name">${escapeHtml(f.label)} <span class="eval-tbl-group">(${escapeHtml(f.group)})</span></td>
+          <td class="eval-tbl-val">${formatNumber(circ[f.key], 1)} cm${buildDeltaBadge(circ[f.key], prevCirc[f.key], ' cm', f.key === 'cintura' || f.key === 'abdomen')}</td>
         </tr>
       `).join('');
 
@@ -2706,14 +2723,14 @@
       .filter((f) => diam[f.key] !== null && diam[f.key] !== undefined && diam[f.key] !== '')
       .map((f) => `
         <tr>
-          <td><strong>${escapeHtml(f.label)}</strong> <span class="small muted">(Diâmetro Ósseo)</span></td>
-          <td class="text-right"><strong>${formatNumber(diam[f.key], 1)} cm</strong>${buildDeltaBadge(diam[f.key], prevDiam[f.key], ' cm', false)}</td>
+          <td class="eval-tbl-name">${escapeHtml(f.label)} <span class="eval-tbl-group">(Diâmetro Ósseo)</span></td>
+          <td class="eval-tbl-val">${formatNumber(diam[f.key], 1)} cm${buildDeltaBadge(diam[f.key], prevDiam[f.key], ' cm', false)}</td>
         </tr>
       `).join('');
 
     const combinedCircRows = circRows + diamRows;
     $('evalCircDisplayTable').innerHTML = combinedCircRows
-      ? `<div class="table-responsive"><table class="data-table"><thead><tr><th>Região</th><th class="text-right">Medida</th></tr></thead><tbody>${combinedCircRows}</tbody></table></div>`
+      ? `<div class="table-responsive"><table class="eval-clean-table"><thead><tr><th>Região</th><th class="text-right">Medida</th></tr></thead><tbody>${combinedCircRows}</tbody></table></div>`
       : `<p class="empty-hint">Nenhuma circunferência registrada nesta avaliação. Clique em "Editar" para informar.</p>`;
 
     // Dobras Cutâneas + Gráfico
@@ -2723,22 +2740,28 @@
     const activeSfItems = Assessment.SKINFOLD_FIELDS
       .filter((f) => sf[f.key] !== null && sf[f.key] !== undefined && sf[f.key] !== '');
 
-    const sfRows = activeSfItems.map((f) => `
-      <tr>
-        <td><strong>${escapeHtml(f.label)}</strong></td>
-        <td class="text-right"><strong>${formatNumber(sf[f.key], 1)} mm</strong>${buildDeltaBadge(sf[f.key], prevSf[f.key], ' mm', true)}</td>
-      </tr>
-    `).join('');
+    const sfRows = activeSfItems.map((f) => {
+      const numVal = Number(sf[f.key]);
+      const hiCls = numVal >= 25 ? ' violet' : '';
+      return `
+        <tr>
+          <td class="eval-tbl-name">${escapeHtml(f.label)}</td>
+          <td class="eval-tbl-val${hiCls}">${formatNumber(sf[f.key], 1)} mm${buildDeltaBadge(sf[f.key], prevSf[f.key], ' mm', true)}</td>
+        </tr>
+      `;
+    }).join('');
 
     $('evalSkinfoldDisplayTable').innerHTML = sfRows
-      ? `<div class="table-responsive"><table class="data-table"><thead><tr><th>Dobra Cutânea</th><th class="text-right">Espessura</th></tr></thead><tbody>${sfRows}</tbody></table></div>`
+      ? `<div class="table-responsive"><table class="eval-clean-table"><thead><tr><th>Dobra Cutânea</th><th class="text-right">Espessura</th></tr></thead><tbody>${sfRows}</tbody></table></div>`
       : `<p class="empty-hint">Nenhuma dobra cutânea registrada nesta avaliação.</p>`;
 
     destroyChart('evalSkinfolds');
     const sfChartWrap = $('evalSkinfoldChartWrap');
     if (activeSfItems.length > 0 && global.Chart) {
       sfChartWrap.classList.remove('hidden');
-      const colors = getThemeChartColors();
+      const isDark = document.documentElement.dataset.theme !== 'light';
+      const textColor = isDark ? '#94A3B8' : '#475569';
+      const gridColor = isDark ? '#263042' : 'rgba(148,163,184,0.22)';
       UI.charts.evalSkinfolds = new global.Chart($('evalSkinfoldChart'), {
         type: 'bar',
         data: {
@@ -2746,8 +2769,9 @@
           datasets: [{
             label: 'Dobra (mm)',
             data: activeSfItems.map((f) => Number(sf[f.key])),
-            backgroundColor: 'rgba(139, 92, 246, 0.78)',
-            borderRadius: 6
+            backgroundColor: '#A78BFA',
+            borderRadius: 4,
+            barThickness: 16
           }]
         },
         options: {
@@ -2756,8 +2780,15 @@
           maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } },
-            y: { ticks: { color: colors.text }, grid: { display: false } }
+            x: {
+              beginAtZero: true,
+              ticks: { color: textColor, font: { family: "'JetBrains Mono', monospace", size: 10 } },
+              grid: { color: gridColor }
+            },
+            y: {
+              ticks: { color: textColor, font: { family: "'Inter', sans-serif", size: 11 } },
+              grid: { display: false }
+            }
           }
         }
       });

@@ -20,7 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=97" />
+  <link rel="stylesheet" href="style.css?v=98" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -38,7 +38,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v97</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v98</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -1448,23 +1448,29 @@
         <!-- =============================================================== -->
         <section class="view" id="view-assessment">
           <!-- Card de Importação de Arquivo -->
-          <div class="card mb-16">
-            <div class="card-header-inline">
+          <div class="card eval-panel mb-16">
+            <div class="eval-head-row">
               <div>
                 <span class="eyebrow">Importação de Documentos</span>
                 <h2>Importar Avaliação Física (PDF, DOCX ou Texto)</h2>
               </div>
-              <div class="btn-inline-wrap">
-                <button type="button" class="btn btn-secondary btn-sm" id="evalTogglePasteBtn">📋 Colar texto da avaliação</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="evalManualNewBtn">➕ Lançar manualmente</button>
+              <div class="eval-head-btns">
+                <button type="button" class="soc-friends-sec-btn" id="evalTogglePasteBtn">
+                  <span class="material-symbols-outlined text-cyan" aria-hidden="true">content_paste</span>
+                  <span>Colar texto da avaliação</span>
+                </button>
+                <button type="button" class="btn btn-primary eval-primary-btn" id="evalManualNewBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                  <span>Lançar manualmente</span>
+                </button>
               </div>
             </div>
 
-            <label class="dropzone" id="evalDropzone" for="evalFileInput">
+            <label class="eval-dropzone" id="evalDropzone" for="evalFileInput">
               <input type="file" id="evalFileInput" accept=".pdf,.docx,.txt,.csv,.html,.htm,.md,.json,*/*" hidden />
-              <div class="dropzone-icon">📄</div>
-              <div class="dropzone-title">Arraste o arquivo da sua avaliação física aqui ou clique para selecionar</div>
-              <div class="dropzone-sub">Suporta <strong>PDF</strong>, <strong>DOCX (Word)</strong>, <strong>CSV</strong>, <strong>HTML</strong>, <strong>TXT</strong> e <strong>JSON</strong> — extração 100% local no seu navegador.</div>
+              <span class="material-symbols-outlined eval-dropzone-ico" aria-hidden="true">description</span>
+              <span class="eval-dropzone-title">Arraste o arquivo da sua avaliação física aqui ou clique para selecionar</span>
+              <span class="eval-dropzone-sub">Suporta PDF, DOCX (Word), CSV, HTML, TXT e JSON — extração 100% local no seu navegador.</span>
             </label>
 
             <div id="evalImportStatus" class="api-status-box hidden mt-12"></div>
@@ -1631,78 +1637,89 @@
             </div>
           </div>
 
-          <div id="evalDashboardWrap" class="hidden">
+          <div id="evalDashboardWrap" class="hidden eval-dash-stack">
             <!-- Barra de Seleção de Avaliação -->
-            <div class="card mb-16">
-              <div class="toolbar-row" style="margin-bottom:0;">
-                <div style="display:flex;align-items:center;gap:10px;flex:1;flex-wrap:wrap;">
-                  <strong class="small muted">Avaliação exibida:</strong>
-                  <select id="evalSelectDropdown" class="input select-auto" style="min-width:250px;"></select>
-                  <span class="badge badge-source" id="evalActiveMetaBadge"></span>
+            <div class="card eval-selector-card">
+              <div class="eval-selector-row">
+                <div class="eval-selector-left">
+                  <label for="evalSelectDropdown" class="eval-selector-lbl">Avaliação exibida:</label>
+                  <select id="evalSelectDropdown" class="eval-selector-select"></select>
+                  <span class="eval-meta-pill" id="evalActiveMetaBadge"></span>
                 </div>
-                <div class="btn-inline-wrap">
-                  <button type="button" class="btn btn-secondary btn-sm" id="evalEditActiveBtn">✏️ Editar</button>
-                  <button type="button" class="btn btn-danger-outline btn-sm" id="evalDeleteActiveBtn">🗑️ Excluir</button>
+                <div class="eval-selector-actions">
+                  <button type="button" class="soc-friends-sec-btn eval-act-btn" id="evalEditActiveBtn">
+                    <span class="material-symbols-outlined text-cyan" aria-hidden="true">edit</span>
+                    <span>Editar</span>
+                  </button>
+                  <button type="button" class="soc-friends-sec-btn eval-act-btn danger" id="evalDeleteActiveBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                    <span>Excluir</span>
+                  </button>
                 </div>
               </div>
-              <p class="muted small mt-8 hidden" id="evalActiveNotes"></p>
+              <p class="eval-active-notes hidden" id="evalActiveNotes"></p>
             </div>
 
             <!-- KPIs Principais: Peso, Altura, IMC + Classificação, % Gordura, Massa Gorda, Massa Magra -->
-            <div class="kpi-grid-4 mb-16" id="evalPrimaryKpis"></div>
+            <div class="eval-kpi-grid" id="evalPrimaryKpis"></div>
 
             <!-- Barra Visual de Composição Corporal (Massa Magra vs Massa de Gordura) -->
-            <div class="card mb-16" id="evalCompBarCard">
-              <div class="card-header-inline compact">
+            <div class="card eval-panel" id="evalCompBarCard">
+              <div class="eval-comp-head">
                 <div>
                   <span class="eyebrow">Composição Corporal</span>
-                  <h3>Proporção Massa Magra × Massa de Gordura</h3>
+                  <h2>Proporção Massa Magra × Massa de Gordura</h2>
                 </div>
-                <span class="muted small" id="evalExtraMassesLine"></span>
+                <span class="eval-extra-masses" id="evalExtraMassesLine"></span>
               </div>
-              <div class="comp-bar-track">
-                <div class="comp-bar-lean" id="evalCompLeanFill" style="width:75%"></div>
-                <div class="comp-bar-fat" id="evalCompFatFill" style="width:25%"></div>
+              <div class="eval-comp-track">
+                <div class="eval-comp-lean" id="evalCompLeanFill" style="width:75%"></div>
+                <div class="eval-comp-fat" id="evalCompFatFill" style="width:25%"></div>
               </div>
-              <div class="comp-bar-legend" id="evalCompLegend"></div>
+              <div class="eval-comp-legend" id="evalCompLegend"></div>
             </div>
 
             <!-- Circunferências + Dobras Cutâneas (lado a lado) -->
-            <div class="two-col-layout mb-16">
+            <div class="eval-two-col">
               <!-- Tabela de Circunferências Musculares -->
-              <div class="card">
-                <div class="card-header-inline">
+              <div class="card eval-panel">
+                <div class="eval-head-row">
                   <div>
                     <span class="eyebrow">Perimetria</span>
                     <h2>Circunferências Musculares (cm)</h2>
                   </div>
-                  <span class="badge badge-neutral" id="evalRcqBadge">RCQ: —</span>
+                  <span class="eval-pill-dark" id="evalRcqBadge">RCQ: —</span>
                 </div>
                 <div id="evalCircDisplayTable"></div>
               </div>
 
               <!-- Dobras Cutâneas + Gráfico -->
-              <div class="card">
-                <div class="card-header-inline">
+              <div class="card eval-panel">
+                <div class="eval-head-row">
                   <div>
                     <span class="eyebrow">Adipometria</span>
                     <h2>Dobras Cutâneas (mm)</h2>
                   </div>
-                  <span class="badge badge-accent" id="evalSkinfoldSumBadge">Soma: —</span>
+                  <span class="eval-pill-volt" id="evalSkinfoldSumBadge">Soma: —</span>
                 </div>
-                <div class="chart-box chart-sm mb-16" id="evalSkinfoldChartWrap">
-                  <canvas id="evalSkinfoldChart"></canvas>
+                <div class="eval-sf-chart-card" id="evalSkinfoldChartWrap">
+                  <div class="eval-sf-chart-box">
+                    <canvas id="evalSkinfoldChart"></canvas>
+                  </div>
                 </div>
                 <div id="evalSkinfoldDisplayTable"></div>
               </div>
             </div>
 
-            <!-- 📏 Comparativo de Avaliações Físicas (Antes × Depois) -->
-            <div class="card mb-16" id="evalCompareCard">
-              <div class="card-header-inline">
+            <!-- Comparativo de Avaliações Físicas (Antes × Depois) -->
+            <div class="card eval-panel" id="evalCompareCard">
+              <div class="eval-head-row">
                 <div>
                   <span class="eyebrow">Evolução Corporal Comparada</span>
-                  <h2>📏 Comparativo Antes × Depois</h2>
+                  <h2 class="eval-title-ico">
+                    <span class="material-symbols-outlined text-cyan" aria-hidden="true">compare</span>
+                    <span>Comparativo Antes × Depois</span>
+                  </h2>
                 </div>
                 <div class="eval-compare-selectors hidden" id="evalCompareSelectors">
                   <select id="evalCompareBeforeSel" class="input input-sm" aria-label="Avaliação Antes"></select>
@@ -1711,8 +1728,9 @@
                 </div>
               </div>
 
-              <div id="evalCompareEmptyNote" class="info-banner" style="margin-bottom:0;">
-                📥 Quando você importar sua <strong>2ª avaliação física</strong> (PDF, DOCX ou manual), este painel gera automaticamente gráficos e deltas comparando <strong>% de Gordura, Massa Magra, Cintura e Soma das Dobras</strong>!
+              <div id="evalCompareEmptyNote" class="eval-compare-empty">
+                <span class="material-symbols-outlined text-cyan" aria-hidden="true">description</span>
+                <p>Quando você importar sua <strong>2ª avaliação física</strong> (PDF, DOCX ou manual), este painel gera automaticamente gráficos e deltas comparando <strong>% de Gordura, Massa Magra, Cintura e Soma das Dobras!</strong></p>
               </div>
 
               <div id="evalCompareBody" class="hidden">
@@ -1745,15 +1763,15 @@
             </div>
 
             <!-- Todas as Tabelas Extraídas do Documento Importado -->
-            <div class="card hidden" id="evalAllTablesCard">
-              <div class="card-header-inline">
+            <div class="card eval-panel hidden" id="evalAllTablesCard">
+              <div class="eval-head-row">
                 <div>
                   <span class="eyebrow">Dados Completos do Documento</span>
                   <h2>Tabelas Extraídas da Avaliação</h2>
                 </div>
-                <span class="badge badge-neutral" id="evalTablesCountBadge">0 tabelas</span>
+                <span class="eval-pill-dark" id="evalTablesCountBadge">0 tabelas</span>
               </div>
-              <div id="evalAllTablesContainer" class="stack-col"></div>
+              <div id="evalAllTablesContainer" class="eval-extracted-wrap"></div>
             </div>
           </div>
         </section>
@@ -4049,19 +4067,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=97"></script>
-  <script src="exercises-db.js?v=97"></script>
-  <script src="data.js?v=97"></script>
-  <script src="api.js?v=97"></script>
-  <script src="parser.js?v=97"></script>
-  <script src="assessment.js?v=97"></script>
-  <script src="exercises.js?v=97"></script>
-  <script src="gps-tracker.js?v=97"></script>
-  <script src="run-stickers.js?v=97"></script>
-  <script src="calisthenics.js?v=97"></script>
-  <script src="cloud.js?v=97"></script>
-  <script src="assistant.js?v=97"></script>
-  <script src="social.js?v=97"></script>
-  <script src="app.js?v=97"></script>
+  <script src="taco-db.js?v=98"></script>
+  <script src="exercises-db.js?v=98"></script>
+  <script src="data.js?v=98"></script>
+  <script src="api.js?v=98"></script>
+  <script src="parser.js?v=98"></script>
+  <script src="assessment.js?v=98"></script>
+  <script src="exercises.js?v=98"></script>
+  <script src="gps-tracker.js?v=98"></script>
+  <script src="run-stickers.js?v=98"></script>
+  <script src="calisthenics.js?v=98"></script>
+  <script src="cloud.js?v=98"></script>
+  <script src="assistant.js?v=98"></script>
+  <script src="social.js?v=98"></script>
+  <script src="app.js?v=98"></script>
 </body>
 </html>
