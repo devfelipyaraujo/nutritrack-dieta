@@ -430,6 +430,20 @@
     `;
   }
 
+  function getTreeAthleticIcon(treeId) {
+    const map = {
+      core_anti_ext: { icon: 'accessibility_new', cls: 'volt' },
+      core_flexion: { icon: 'fitness_center', cls: 'cyan' },
+      core_obliques: { icon: 'self_improvement', cls: 'volt' },
+      core_posterior: { icon: 'sports_gymnastics', cls: 'violet' },
+      pull: { icon: 'sports_gymnastics', cls: 'cyan' },
+      legs: { icon: 'directions_run', cls: 'volt' },
+      dip: { icon: 'fitness_center', cls: 'cyan' },
+      push: { icon: 'accessibility_new', cls: 'coral' }
+    };
+    return map[treeId] || { icon: 'fitness_center', cls: 'volt' };
+  }
+
   function render() {
     const root = document.getElementById('calisthenicsRoot');
     if (!root) return;
@@ -441,142 +455,182 @@
     const corePct = Math.round((coreTrees.reduce((a, t) => a + getTreeLevel(t.id), 0) / coreTrees.reduce((a, t) => a + t.levels.length, 0)) * 100);
 
     root.innerHTML = `
-      <div class="kpi-grid-4 mb-20">
-        <div class="card kpi-card">
-          <span class="kpi-label">Treinos de Calistenia</span>
-          <strong class="kpi-big">${totalSessions}</strong>
-          <span class="muted small">Sessões concluídas</span>
-        </div>
-        <div class="card kpi-card">
-          <span class="kpi-label">Domínio de Core</span>
-          <strong class="kpi-big">${corePct}%</strong>
-          <span class="muted small">4 árvores de abdômen/lombar</span>
-        </div>
-        <div class="card kpi-card">
-          <span class="kpi-label">Progressão Geral</span>
-          <strong class="kpi-big">${totalLevelsUnlocked} / ${maxLevels}</strong>
-          <span class="muted small">Níveis nas Skill Trees</span>
-        </div>
-        <div class="card kpi-card">
-          <span class="kpi-label">Rotinas Prontas</span>
-          <strong class="kpi-big">${ROUTINES.length}</strong>
-          <span class="muted small">Estilo FitLoop · Sem aparelhos</span>
-        </div>
-      </div>
-
-      ${renderActivePlayerHtml()}
-
-      <div class="subtabs-bar mb-16">
-        <button type="button" class="sub-tab ${State.subTab === 'routines' ? 'active' : ''}" data-cal-tab="routines">🤸 Rotinas &amp; Core</button>
-        <button type="button" class="sub-tab ${State.subTab === 'progressions' ? 'active' : ''}" data-cal-tab="progressions">🌳 Progressões (Skill Trees)</button>
-        <button type="button" class="sub-tab ${State.subTab === 'history' ? 'active' : ''}" data-cal-tab="history">📅 Histórico (${totalSessions})</button>
-      </div>
-
-      ${State.subTab === 'routines' ? `
-        <div class="cal-routines-grid">
-          ${ROUTINES.map((r) => `
-            <div class="card cal-routine-card">
-              <div class="card-header-inline compact">
-                <div>
-                  <span class="eyebrow">${esc(r.badge)} · ~${r.durationMin} min</span>
-                  <h3>${esc(r.title)}</h3>
-                </div>
-                <span class="badge badge-neutral">${esc(r.levelLabel)}</span>
-              </div>
-              <p class="muted small mt-8">${esc(r.desc)}</p>
-              <div class="cal-routine-preview mt-12">
-                ${r.treeIds.map((tid) => {
-                  const tree = SKILL_TREES.find((t) => t.id === tid);
-                  const lvl = getTreeLevel(tid);
-                  const step = tree.levels[lvl - 1] || tree.levels[0];
-                  return `
-                    <div class="cal-preview-row">
-                      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
-                        ${renderExThumbHtml(step.exId, step.name, 'aw-ex-thumb cal-thumb-sm')}
-                        <div style="min-width:0;">
-                          <strong>${esc(step.name)}</strong>
-                          <div class="muted" style="font-size:11px;">Nv.${lvl} · ${esc(step.target)}</div>
-                        </div>
-                      </div>
-                      ${step.exId ? `<button type="button" class="btn btn-ghost btn-xs" data-open-ex-detail="${esc(step.exId)}" title="Ver como executar">👁️</button>` : ''}
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-              <div class="form-actions mt-12">
-                <button type="button" class="btn btn-primary btn-sm" data-cal-start="${esc(r.id)}">▶️ Iniciar Rotina</button>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-      ` : ''}
-
-      ${State.subTab === 'progressions' ? `
-        <div class="cal-trees-grid">
-          ${SKILL_TREES.map((tree) => {
-            const cur = getTreeLevel(tree.id);
-            const pct = Math.round((cur / tree.levels.length) * 100);
-            return `
-              <div class="card cal-tree-card">
-                <div class="card-header-inline compact">
-                  <div>
-                    <span class="eyebrow">${esc(tree.category)}</span>
-                    <h3>${tree.icon} ${esc(tree.title)}</h3>
-                  </div>
-                  <span class="badge badge-accent">Nível ${cur}/${tree.levels.length}</span>
-                </div>
-                <p class="muted small mt-4">${esc(tree.goal)}</p>
-                <div class="progress-track progress-sm mt-8"><div class="progress-fill" style="width:${pct}%;"></div></div>
-                <div class="cal-levels-list mt-12">
-                  ${tree.levels.map((st) => {
-                    const isCur = st.lvl === cur;
-                    const isUnlocked = st.lvl < cur;
-                    return `
-                      <div class="cal-level-item ${isCur ? 'current' : ''} ${isUnlocked ? 'unlocked' : ''}" data-cal-set-lvl="${tree.id}:${st.lvl}" role="button" tabindex="0">
-                        ${renderExThumbHtml(st.exId, st.name, 'aw-ex-thumb cal-thumb-sm')}
-                        <span class="cal-lvl-num">Nv.${st.lvl}</span>
-                        <div style="min-width:0;flex:1;text-align:left;">
-                          <strong>${esc(st.name)}</strong>
-                          <div class="small muted">${esc(st.target)} · ${esc(st.cue)}</div>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-                          ${st.exId ? `<button type="button" class="btn btn-ghost btn-xs" data-open-ex-detail="${esc(st.exId)}" title="Ver demonstração animada">👁️ Ver</button>` : ''}
-                          <span class="small">${isCur ? '⭐ Atual' : (isUnlocked ? '✓' : 'Usar')}</span>
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      ` : ''}
-
-      ${State.subTab === 'history' ? `
-        <div class="card">
-          <div class="card-header-inline compact">
+      <div class="cal-stack">
+        <!-- Top 4 KPI Cards -->
+        <section class="cal-kpi-grid">
+          <div class="card cal-kpi-card">
+            <span class="cal-kpi-lbl">Treinos de Calistenia</span>
             <div>
-              <span class="eyebrow">Evolução na Calistenia</span>
-              <h3>Sessões Concluídas</h3>
+              <strong class="cal-kpi-val">${totalSessions}</strong>
+              <span class="cal-kpi-sub">Sessões concluídas</span>
             </div>
           </div>
-          ${State.history.length === 0
-            ? `<p class="muted small mt-12">Nenhuma sessão de calistenia registrada ainda. Escolha uma rotina na aba "Rotinas & Core" para começar!</p>`
-            : `<div class="stack-col mt-12">
-                ${State.history.map((h) => `
-                  <div class="cal-history-row">
-                    <div>
-                      <strong>🤸 ${esc(h.routineTitle)}</strong>
-                      <div class="small muted">${h.date.split('-').reverse().join('/')} às ${esc(h.time)} · ${Math.round(h.durationSec / 60)} min · ${h.completedSets} séries concluídas</div>
-                    </div>
-                    <button type="button" class="icon-btn" data-cal-del-hist="${esc(h.id)}" title="Excluir">🗑️</button>
-                  </div>
-                `).join('')}
-              </div>`
-          }
+          <div class="card cal-kpi-card">
+            <span class="cal-kpi-lbl">Domínio de Core</span>
+            <div>
+              <strong class="cal-kpi-val volt">${corePct}%</strong>
+              <span class="cal-kpi-sub">4 árvores de abdômen/lombar</span>
+            </div>
+          </div>
+          <div class="card cal-kpi-card">
+            <span class="cal-kpi-lbl">Progressão Geral</span>
+            <div>
+              <strong class="cal-kpi-val cyan">${totalLevelsUnlocked} / ${maxLevels}</strong>
+              <span class="cal-kpi-sub">Níveis nas Skill Trees</span>
+            </div>
+          </div>
+          <div class="card cal-kpi-card">
+            <span class="cal-kpi-lbl">Rotinas Prontas</span>
+            <div>
+              <strong class="cal-kpi-val">${ROUTINES.length}</strong>
+              <span class="cal-kpi-sub">Estilo FitLoop · Sem aparelhos</span>
+            </div>
+          </div>
+        </section>
+
+        ${renderActivePlayerHtml()}
+
+        <!-- Sub-abas Performance Atlética -->
+        <div class="cal-subtabs">
+          <button type="button" class="cal-subtab ${State.subTab === 'routines' ? 'active' : ''}" data-cal-tab="routines">
+            <span class="material-symbols-outlined ${State.subTab === 'routines' ? '' : 'text-volt'}" aria-hidden="true">self_improvement</span>
+            <span>Rotinas &amp; Core</span>
+          </button>
+          <button type="button" class="cal-subtab ${State.subTab === 'progressions' ? 'active' : ''}" data-cal-tab="progressions">
+            <span class="material-symbols-outlined ${State.subTab === 'progressions' ? '' : 'text-cyan'}" aria-hidden="true">account_tree</span>
+            <span>Progressões (Skill Trees)</span>
+          </button>
+          <button type="button" class="cal-subtab ${State.subTab === 'history' ? 'active' : ''}" data-cal-tab="history">
+            <span class="material-symbols-outlined ${State.subTab === 'history' ? '' : 'cal-ico-violet'}" aria-hidden="true">history</span>
+            <span>Histórico (${totalSessions})</span>
+          </button>
         </div>
-      ` : ''}
+
+        ${State.subTab === 'routines' ? `
+          <section class="cal-routines-grid-v2">
+            ${ROUTINES.map((r) => `
+              <article class="card cal-routine-card-v2">
+                <div class="cal-routine-top">
+                  <div class="cal-routine-head">
+                    <div>
+                      <span class="eyebrow">${esc(r.badge)} · ~${r.durationMin} min</span>
+                      <h2>${esc(r.title)}</h2>
+                    </div>
+                    <span class="cal-level-pill">${esc(r.levelLabel)}</span>
+                  </div>
+                  <p class="cal-routine-desc">${esc(r.desc)}</p>
+                  <div class="cal-ex-list">
+                    ${r.treeIds.map((tid) => {
+                      const tree = SKILL_TREES.find((t) => t.id === tid);
+                      const lvl = getTreeLevel(tid);
+                      const step = tree.levels[lvl - 1] || tree.levels[0];
+                      const ico = getTreeAthleticIcon(tid);
+                      return `
+                        <div class="cal-ex-row">
+                          <div class="cal-ex-row-left">
+                            <span class="cal-ex-ico-box ${ico.cls}">
+                              <span class="material-symbols-outlined" aria-hidden="true">${ico.icon}</span>
+                            </span>
+                            <div class="cal-ex-row-info">
+                              <span class="cal-ex-row-name">${esc(step.name)}</span>
+                              <span class="cal-ex-row-meta">Nv.${lvl} · ${esc(step.target)}</span>
+                            </div>
+                          </div>
+                          ${step.exId ? `
+                            <button type="button" class="cal-ex-eye-btn" data-open-ex-detail="${esc(step.exId)}" title="Ver como executar" aria-label="Visualizar exercício">
+                              <span class="material-symbols-outlined" aria-hidden="true">visibility</span>
+                            </button>
+                          ` : ''}
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+                <div class="cal-routine-foot">
+                  <button type="button" class="btn btn-primary cal-start-btn" data-cal-start="${esc(r.id)}">
+                    <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                    <span>Iniciar Rotina</span>
+                  </button>
+                </div>
+              </article>
+            `).join('')}
+          </section>
+        ` : ''}
+
+        ${State.subTab === 'progressions' ? `
+          <div class="cal-trees-grid">
+            ${SKILL_TREES.map((tree) => {
+              const cur = getTreeLevel(tree.id);
+              const pct = Math.round((cur / tree.levels.length) * 100);
+              return `
+                <div class="card cal-tree-card">
+                  <div class="card-header-inline compact">
+                    <div>
+                      <span class="eyebrow">${esc(tree.category)}</span>
+                      <h3>${tree.icon} ${esc(tree.title)}</h3>
+                    </div>
+                    <span class="badge badge-accent">Nível ${cur}/${tree.levels.length}</span>
+                  </div>
+                  <p class="muted small mt-4">${esc(tree.goal)}</p>
+                  <div class="progress-track progress-sm mt-8"><div class="progress-fill" style="width:${pct}%;"></div></div>
+                  <div class="cal-levels-list mt-12">
+                    ${tree.levels.map((st) => {
+                      const isCur = st.lvl === cur;
+                      const isUnlocked = st.lvl < cur;
+                      return `
+                        <div class="cal-level-item ${isCur ? 'current' : ''} ${isUnlocked ? 'unlocked' : ''}" data-cal-set-lvl="${tree.id}:${st.lvl}" role="button" tabindex="0">
+                          ${renderExThumbHtml(st.exId, st.name, 'aw-ex-thumb cal-thumb-sm')}
+                          <span class="cal-lvl-num">Nv.${st.lvl}</span>
+                          <div style="min-width:0;flex:1;text-align:left;">
+                            <strong>${esc(st.name)}</strong>
+                            <div class="small muted">${esc(st.target)} · ${esc(st.cue)}</div>
+                          </div>
+                          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+                            ${st.exId ? `<button type="button" class="cal-ex-eye-btn" data-open-ex-detail="${esc(st.exId)}" title="Ver demonstração animada" aria-label="Ver demonstração animada"><span class="material-symbols-outlined" aria-hidden="true">visibility</span></button>` : ''}
+                            <span class="small">${isCur ? '⭐ Atual' : (isUnlocked ? '✓' : 'Usar')}</span>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
+
+        ${State.subTab === 'history' ? `
+          <div class="card cal-hist-card">
+            <div class="cal-routine-head">
+              <div>
+                <span class="eyebrow">Evolução na Calistenia</span>
+                <h2>Sessões Concluídas (${totalSessions})</h2>
+              </div>
+            </div>
+            ${State.history.length === 0
+              ? `<div class="soc-req-empty">
+                  <span class="soc-req-empty-ico">
+                    <span class="material-symbols-outlined" aria-hidden="true">self_improvement</span>
+                  </span>
+                  <p>Nenhuma sessão de calistenia registrada ainda. Escolha uma rotina na aba "Rotinas &amp; Core" para começar!</p>
+                </div>`
+              : `<div class="cal-ex-list">
+                  ${State.history.map((h) => `
+                    <div class="cal-ex-row">
+                      <div class="cal-ex-row-info">
+                        <span class="cal-ex-row-name">${esc(h.routineTitle)}</span>
+                        <span class="cal-ex-row-meta">${h.date.split('-').reverse().join('/')} às ${esc(h.time)} · ${Math.round(h.durationSec / 60)} min · ${h.completedSets} séries concluídas</span>
+                      </div>
+                      <button type="button" class="hist-meal-act danger" data-cal-del-hist="${esc(h.id)}" title="Excluir" aria-label="Excluir sessão">
+                        <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                      </button>
+                    </div>
+                  `).join('')}
+                </div>`
+            }
+          </div>
+        ` : ''}
+      </div>
     `;
 
     // Bind eventos
