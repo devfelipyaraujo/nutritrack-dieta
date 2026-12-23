@@ -732,23 +732,43 @@
   // --- SUB-ABA 2: ENCONTRAR AMIGOS ---
   function renderFindTab(root) {
     root.innerHTML = `
-      <div class="card">
-        <div class="card-head">
+      <section class="card soc-find-panel">
+        <div class="soc-find-head">
           <div>
-            <span class="eyebrow">CONEXÕES</span>
-            <h3>Encontrar amigos</h3>
+            <span class="eyebrow">Conexões</span>
+            <h2>Encontrar Amigos</h2>
+          </div>
+          <div class="soc-my-code-bar">
+            <span>Seu código: <strong class="soc-code-val">${esc(State.profile.public_code)}</strong></span>
+            <span>·</span>
+            <span>Username: <strong class="soc-my-user">@${esc(State.profile.username)}</strong></span>
+            <button type="button" class="soc-copy-btn dark" id="socialFindCopyCodeBtn" title="Copiar código público">
+              <span class="material-symbols-outlined text-cyan" aria-hidden="true">content_copy</span>
+              <span>Copiar</span>
+            </button>
           </div>
         </div>
-        <form id="socialSearchForm" class="social-search-row">
-          <input type="search" id="socialSearchInput" class="input" value="${esc(State.searchQuery)}" placeholder="Pesquisar por @username, nome ou código (ex.: NT-7K3Q9X)..." autocomplete="off" />
-          <button type="submit" class="btn btn-primary">🔍 Buscar</button>
+
+        <form id="socialSearchForm" class="soc-find-form">
+          <div class="soc-search-input-wrap">
+            <span class="material-symbols-outlined soc-search-ico" aria-hidden="true">search</span>
+            <input type="search" id="socialSearchInput" class="input soc-search-input" value="${esc(State.searchQuery)}" placeholder="Pesquisar por @username, nome ou código (ex.: NT-7K3Q9X)..." autocomplete="off" />
+          </div>
+          <button type="submit" class="btn btn-primary soc-search-submit">
+            <span class="material-symbols-outlined" aria-hidden="true">search</span>
+            <span>Buscar</span>
+          </button>
         </form>
-        <p class="muted small" style="margin-top:8px;">Seu código para compartilhar: <strong>${esc(State.profile.public_code)}</strong> · Username: <strong>@${esc(State.profile.username)}</strong></p>
-        <div id="socialSearchResults" class="social-cards-list" style="margin-top:14px;">
+
+        <div id="socialSearchResults" class="soc-find-results-wrap">
           ${renderSearchResultsHtml()}
         </div>
-      </div>
+      </section>
     `;
+
+    $('socialFindCopyCodeBtn')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText(State.profile.public_code).then(() => toast(`Código ${State.profile.public_code} copiado!`));
+    });
 
     $('socialSearchForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -779,36 +799,55 @@
     if (State.searchResults.length === 0) {
       return `<div class="social-empty-box"><p class="muted small">Nenhum usuário encontrado para "${esc(State.searchQuery)}".</p></div>`;
     }
-    return State.searchResults.map((u) => {
-      let actionBtn = '';
-      if (u.relation_status === 'friend') {
-        actionBtn = `<span class="badge badge-taco">✓ Já são amigos</span>`;
-      } else if (u.relation_status === 'request_sent') {
-        actionBtn = `
-          <span class="badge badge-source">Solicitação enviada</span>
-          <button type="button" class="btn btn-ghost btn-xs" data-cancel-req="${esc(u.pending_request_id)}">Cancelar</button>
-        `;
-      } else if (u.relation_status === 'request_received') {
-        actionBtn = `
-          <button type="button" class="btn btn-primary btn-xs" data-accept-req="${esc(u.pending_request_id)}">✓ Aceitar</button>
-          <button type="button" class="btn btn-ghost btn-xs" data-reject-req="${esc(u.pending_request_id)}">Recusar</button>
-        `;
-      } else {
-        actionBtn = `<button type="button" class="btn btn-primary btn-sm" data-send-req="${esc(u.id)}">+ Adicionar amigo</button>`;
-      }
-      return `
-        <div class="social-user-card">
-          <div class="social-user-left">
-            ${renderAvatar(u.avatar_url, u.display_name, 'social-avatar-md')}
-            <div>
-              <strong>${esc(u.display_name)}</strong>
-              <div class="muted small">@${esc(u.username)} · ${esc(GOAL_LABELS[u.fitness_goal] || u.fitness_goal)}</div>
-            </div>
-          </div>
-          <div class="social-user-actions">${actionBtn}</div>
-        </div>
-      `;
-    }).join('');
+    const countLabel = `${State.searchResults.length} ${State.searchResults.length === 1 ? 'usuário encontrado' : 'usuários encontrados'}`;
+    return `
+      <div class="soc-find-results-head">
+        <span>Resultado da busca</span>
+        <span class="soc-find-count">${countLabel}</span>
+      </div>
+      <div class="soc-find-cards">
+        ${State.searchResults.map((u) => {
+          let actionBtn = '';
+          if (u.relation_status === 'friend') {
+            actionBtn = `<span class="soc-status-pill volt"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span>Já são amigos</span>`;
+          } else if (u.relation_status === 'request_sent') {
+            actionBtn = `
+              <span class="soc-status-pill cyan">Solicitação enviada</span>
+              <button type="button" class="btn btn-ghost btn-xs" data-cancel-req="${esc(u.pending_request_id)}">Cancelar</button>
+            `;
+          } else if (u.relation_status === 'request_received') {
+            actionBtn = `
+              <button type="button" class="btn btn-primary btn-xs" data-accept-req="${esc(u.pending_request_id)}">Aceitar</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-reject-req="${esc(u.pending_request_id)}">Recusar</button>
+            `;
+          } else {
+            actionBtn = `
+              <button type="button" class="btn btn-primary soc-add-friend-btn" data-send-req="${esc(u.id)}">
+                <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
+                <span>Adicionar amigo</span>
+              </button>
+            `;
+          }
+          const goalLabel = GOAL_LABELS[u.fitness_goal] || u.fitness_goal || '';
+          const codeMeta = u.public_code ? ` · Código ${esc(u.public_code)}` : '';
+          return `
+            <article class="soc-find-card">
+              <div class="soc-find-user">
+                ${renderAvatar(u.avatar_url, u.display_name, 'soc-avatar-sm-ring')}
+                <div class="soc-find-user-info">
+                  <div class="soc-find-name-row">
+                    <h3 class="soc-find-name">${esc(u.display_name)}</h3>
+                    ${goalLabel ? `<span class="soc-find-goal-pill">${esc(goalLabel)}</span>` : ''}
+                  </div>
+                  <span class="soc-find-handle">@${esc(u.username)}${codeMeta}</span>
+                </div>
+              </div>
+              <div class="social-user-actions">${actionBtn}</div>
+            </article>
+          `;
+        }).join('')}
+      </div>
+    `;
   }
 
   function bindSearchResultButtons(container) {
