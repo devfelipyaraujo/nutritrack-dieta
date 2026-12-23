@@ -775,6 +775,68 @@
     bindEvents();
   }
 
+  async function interpretVoiceMeal(transcript, currentTime = '') {
+    const cleanTranscript = String(transcript || '').trim();
+    if (!cleanTranscript) return null;
+
+    const catalogHint = extractMatchedFoodsContext(cleanTranscript);
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 11000) : null;
+
+    try {
+      const resp = await fetch(EDGE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_PUBLISHABLE_KEY
+        },
+        body: JSON.stringify({
+          mode: 'voice_meal_parse',
+          message: cleanTranscript.slice(0, 2000),
+          context: {
+            catalogHint,
+            currentTime: String(currentTime || '').slice(0, 10)
+          }
+        }),
+        ...(ctrl ? { signal: ctrl.signal } : {})
+      });
+      if (timer) clearTimeout(timer);
+      if (!resp.ok) return null;
+
+      const data = await resp.json().catch(() => ({}));
+      const rawReply = String(data?.reply || '').trim();
+      if (!rawReply) return null;
+
+      // Extrai JSON mesmo se vier cercado por crases markdown
+      const stripped = rawReply.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+      const firstBrace = stripped.indexOf('{');
+      const lastBrace = stripped.lastIndexOf('}');
+      const jsonStr = (firstBrace !== -1 && lastBrace > firstBrace)
+        ? stripped.slice(firstBrace, lastBrace + 1)
+        : stripped;
+
+      const parsed = JSON.parse(jsonStr);
+      const linhas = Array.isArray(parsed?.linhas)
+        ? parsed.linhas.map((l) => String(l || '').trim()).filter(Boolean)
+        : [];
+      if (linhas.length === 0) return null;
+
+      const horario = typeof parsed?.horario === 'string' && /^\d{1,2}:\d{2}$/.test(parsed.horario.trim())
+        ? parsed.horario.trim()
+        : '';
+
+      const formattedLines = horario ? [horario, ...linhas] : linhas;
+      return {
+        horario,
+        linhas,
+        formattedText: formattedLines.join('\n')
+      };
+    } catch {
+      if (timer) clearTimeout(timer);
+      return null;
+    }
+  }
+
   function refreshContext() {
     if (isOpen) renderBalanceStrip();
   }
@@ -784,6 +846,7 @@
     open: openDrawer,
     close: closeDrawer,
     refreshContext,
-    parseSuggestedMealBlock
+    parseSuggestedMealBlock,
+    interpretVoiceMeal
   };
 })(window);

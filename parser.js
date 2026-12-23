@@ -815,12 +815,67 @@
   // PARSER PRINCIPAL DE BLOCO DE TEXTO
   // =========================================================================
 
+  const PT_HUNDREDS = {
+    cem: 100, cento: 100, duzentos: 200, duzentas: 200, trezentos: 300, trezentas: 300,
+    quatrocentos: 400, quatrocentas: 400, quinhentos: 500, quinhentas: 500,
+    seiscentos: 600, seiscentas: 600, setecentos: 700, setecentas: 700,
+    oitocentos: 800, oitocentas: 800, novecentos: 900, novecentas: 900
+  };
+  const PT_TENS = {
+    dez: 10, onze: 11, doze: 12, treze: 13, catorze: 14, quatorze: 14, quinze: 15,
+    dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19,
+    vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60,
+    setenta: 70, oitenta: 80, noventa: 90
+  };
+  const PT_UNITS = {
+    um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5,
+    seis: 6, sete: 7, oito: 8, nove: 9
+  };
+
+  // Converte números por extenso em português ("cento e vinte gramas" -> "120g", "meio quilo" -> "500g")
+  function normalizeSpokenPtNumbers(rawText) {
+    let text = String(rawText || '');
+    if (!text.trim()) return text;
+
+    // Casos compostos frequentes
+    text = text.replace(/\bmeio\s+(?:quilo|kilo|kg)\b/gi, '500g');
+    text = text.replace(/\bmeio\s+litro\b/gi, '500ml');
+    text = text.replace(/\bum\s+(?:quilo|kilo)\b/gi, '1000g');
+    text = text.replace(/\bum\s+litro\b/gi, '1L');
+
+    // Converte sequências numéricas por extenso (até 999) seguidas de unidade ou alimento
+    const stripAccents = (w) => w.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const numWordRe = /\b(?:cem|cento|duzent[oa]s|trezent[oa]s|quatrocent[oa]s|quinhent[oa]s|seiscent[oa]s|setecent[oa]s|oitocent[oa]s|novecent[oa]s|dez|onze|doze|treze|catorze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove)(?:\s+e\s+(?:dez|onze|doze|treze|catorze|quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|um|uma|dois|duas|tr[eê]s|quatro|cinco|seis|sete|oito|nove|mei[oa]))*\b/gi;
+
+    text = text.replace(numWordRe, (match) => {
+      const parts = match.split(/\s+e\s+/i).map(stripAccents);
+      // Evita converter artigo "um"/"uma" isolado se não vier seguido de unidade conhecida (ex.: deixa "um ovo" virar "1 ovo" apenas no contexto certo)
+      let total = 0;
+      let valid = true;
+      for (const p of parts) {
+        if (PT_HUNDREDS[p] !== undefined) total += PT_HUNDREDS[p];
+        else if (PT_TENS[p] !== undefined) total += PT_TENS[p];
+        else if (PT_UNITS[p] !== undefined) total += PT_UNITS[p];
+        else if (p === 'meio' || p === 'meia') total += 0.5;
+        else { valid = false; break; }
+      }
+      if (!valid || total <= 0) return match;
+      return String(total).replace('.', ',');
+    });
+
+    // Compacta "120 gramas" -> "120g" e "350 ml" -> "350ml"
+    text = text.replace(/(\d+(?:[.,]\d+)?)\s*(?:gramas?|grs?)\b/gi, '$1g');
+    text = text.replace(/(\d+(?:[.,]\d+)?)\s*(?:mililitros?|mls?)\b/gi, '$1ml');
+    return text;
+  }
+
   function parseMealText(rawText, options = {}) {
     const defaultDate = options.defaultDate || global.NutriData.getTodayISO();
     const defaultYear = Number(defaultDate.slice(0, 4)) || new Date().getFullYear();
     const foods = Array.isArray(options.foods) ? options.foods : [];
 
-    const lines = String(rawText || '').split(/\r?\n/);
+    const normalizedRaw = normalizeSpokenPtNumbers(rawText);
+    const lines = String(normalizedRaw || '').split(/\r?\n/);
 
     let currentDate = defaultDate;
     let currentMeal = null;
@@ -955,6 +1010,7 @@
 
   global.NutriParser = {
     classifyCategoryByTime,
+    normalizeSpokenPtNumbers,
     parseMealText,
     matchFoodInBank,
     searchFoodCatalog,

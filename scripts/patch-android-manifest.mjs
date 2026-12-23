@@ -26,7 +26,8 @@ const permissions = [
   'android.permission.SCHEDULE_EXACT_ALARM',
   'android.permission.USE_EXACT_ALARM',
   'android.permission.RECEIVE_BOOT_COMPLETED',
-  'android.permission.VIBRATE'
+  'android.permission.VIBRATE',
+  'android.permission.RECORD_AUDIO'
 ];
 
 for (const perm of permissions) {

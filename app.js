@@ -7374,24 +7374,90 @@
     let isListeningVoice = false;
     let voiceTranscriptBuffer = '';
 
+    let voiceSessionSpoken = '';
+    let voiceInterimSnapshot = '';
+    let isInterpretingVoice = false;
+
+    const processSpokenMealWithAI = async (spokenRaw, prefixText) => {
+      const spoken = String(spokenRaw || '').trim();
+      if (!spoken) return;
+      isInterpretingVoice = true;
+      const btn = $('voiceRecordBtn');
+      const bar = $('voiceStatusBar');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '✨ Interpretando...';
+      }
+      bar?.classList.remove('hidden');
+      if ($('voiceStatusTitle')) $('voiceStatusTitle').textContent = '✨ IA interpretando sua fala...';
+      if ($('voiceInterimText')) $('voiceInterimText').textContent = `"${spoken}"`;
+
+      let finalBlock = '';
+      let usedAI = false;
+
+      if (global.NutriAssistant && typeof global.NutriAssistant.interpretVoiceMeal === 'function') {
+        try {
+          const aiRes = await global.NutriAssistant.interpretVoiceMeal(spoken, getCurrentTimeHHMM());
+          if (aiRes && aiRes.formattedText) {
+            finalBlock = aiRes.formattedText;
+            usedAI = true;
+          }
+        } catch (e) {}
+      }
+
+      if (!finalBlock) {
+        finalBlock = (Parser && typeof Parser.normalizeSpokenPtNumbers === 'function')
+          ? Parser.normalizeSpokenPtNumbers(spoken)
+          : spoken;
+      }
+
+      const combined = [prefixText, finalBlock].filter(Boolean).join('\n');
+      if ($('mealPasteInput')) $('mealPasteInput').value = combined;
+
+      isInterpretingVoice = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🎙️ Ditar com IA';
+      }
+      bar?.classList.add('hidden');
+
+      if ($('mealPasteInput')?.value.trim()) {
+        handleAnalyzeText(false);
+        showToast(usedAI
+          ? '✨ IA interpretou sua fala e estruturou os alimentos! Confira abaixo e salve.'
+          : '🎙️ Fala convertida localmente. Confira os alimentos abaixo!');
+      }
+    };
+
     const stopVoiceRecording = (autoAnalyze = false) => {
+      const wasListening = isListeningVoice;
       isListeningVoice = false;
       const btn = $('voiceRecordBtn');
       const bar = $('voiceStatusBar');
       if (btn) {
         btn.classList.remove('recording');
-        btn.textContent = '🎙️ Ditar por Voz';
+        btn.textContent = '🎙️ Ditar com IA';
       }
-      bar?.classList.add('hidden');
       if (speechRec) {
         try { speechRec.stop(); } catch (e) {}
       }
+      const spoken = (voiceSessionSpoken || voiceInterimSnapshot || '').trim();
+      const prefix = voiceTranscriptBuffer;
+      voiceSessionSpoken = '';
+      voiceInterimSnapshot = '';
+
+      if (autoAnalyze && wasListening && spoken) {
+        processSpokenMealWithAI(spoken, prefix);
+        return;
+      }
+      bar?.classList.add('hidden');
       if (autoAnalyze && $('mealPasteInput')?.value.trim()) {
         handleAnalyzeText(false);
       }
     };
 
     const startVoiceRecording = () => {
+      if (isInterpretingVoice) return;
       const SpeechRecognitionCtor = global.SpeechRecognition || global.webkitSpeechRecognition;
       if (!SpeechRecognitionCtor) {
         showToast('Seu navegador não suporta ditado por voz nativo. Use Chrome, Edge ou Safari (ou o microfone do teclado do celular).', 'warn');
@@ -7408,34 +7474,34 @@
       speechRec.interimResults = true;
 
       voiceTranscriptBuffer = $('mealPasteInput').value.trim();
+      voiceSessionSpoken = '';
+      voiceInterimSnapshot = '';
       isListeningVoice = true;
 
       const btn = $('voiceRecordBtn');
       const bar = $('voiceStatusBar');
       if (btn) {
         btn.classList.add('recording');
-        btn.textContent = '⏹️ Parar ditado';
+        btn.textContent = '⏹️ Parar e interpretar';
       }
       bar?.classList.remove('hidden');
-      if ($('voiceStatusTitle')) $('voiceStatusTitle').textContent = 'Ouvindo em português... fale sua refeição!';
-      if ($('voiceInterimText')) $('voiceInterimText').textContent = 'Ex.: "almocei 180g de frango grelhado, 100g de arroz e uma colher de requeijão"';
+      if ($('voiceStatusTitle')) $('voiceStatusTitle').textContent = '🎙️ Ouvindo... fale naturalmente com a IA!';
+      if ($('voiceInterimText')) $('voiceInterimText').textContent = 'Ex.: "almocei cento e vinte gramas de arroz, cento e cinquenta de frango grelhado e dois ovos"';
 
-      let sessionFinal = '';
       speechRec.onresult = (event) => {
         let interim = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const piece = event.results[i][0].transcript;
           if (event.results[i].isFinal) {
-            sessionFinal += (sessionFinal ? '\n' : '') + piece.trim();
+            voiceSessionSpoken += (voiceSessionSpoken ? ' ' : '') + piece.trim();
           } else {
             interim += piece;
           }
         }
-        if ($('voiceInterimText') && (interim || sessionFinal)) {
-          $('voiceInterimText').textContent = interim || sessionFinal;
+        voiceInterimSnapshot = [voiceSessionSpoken, interim.trim()].filter(Boolean).join(' ');
+        if ($('voiceInterimText') && voiceInterimSnapshot) {
+          $('voiceInterimText').textContent = voiceInterimSnapshot;
         }
-        const combined = [voiceTranscriptBuffer, sessionFinal].filter(Boolean).join('\n');
-        $('mealPasteInput').value = combined;
       };
 
       speechRec.onerror = (event) => {
