@@ -19,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="style.css?v=79" />
+  <link rel="stylesheet" href="style.css?v=80" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
@@ -37,7 +37,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v79</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v80</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -2541,24 +2541,26 @@
               <div class="card-header-inline compact">
                 <div>
                   <span class="eyebrow">Biblioteca Completa de Musculação</span>
-                  <h2>🏋️ Catálogo de Exercícios</h2>
+                  <h2 class="ex-cardio-section-title">CATÁLOGO DE EXERCÍCIOS</h2>
                 </div>
-                <span class="small muted">Dados e ilustrações por <a href="https://repdb.co" target="_blank" rel="noopener noreferrer">RepDB (repdb.co)</a></span>
+                <span class="small muted hidden" id="exCatalogCountText"></span>
               </div>
 
-              <div class="catalog-filter-bar mt-12">
-                <input type="text" id="exCatalogSearch" class="input flex-1" placeholder="Buscar exercício (ex.: supino, agachamento, remada, bíceps, bench press)..." />
-                <select id="exCatalogGroupFilter" class="input" style="max-width:210px;">
+              <div class="cat-filter-grid mt-12">
+                <div class="wt-search-wrap cat-col-6">
+                  <span class="material-symbols-outlined wt-search-ico" aria-hidden="true">search</span>
+                  <input type="text" id="exCatalogSearch" class="input wt-search-input" placeholder="Buscar exercício (ex.: supino, agachamento, remada, bíceps)..." />
+                </div>
+                <select id="exCatalogGroupFilter" class="input cat-col-3">
                   <option value="">Todos os grupos musculares</option>
                 </select>
-                <select id="exCatalogEquipFilter" class="input" style="max-width:190px;">
+                <select id="exCatalogEquipFilter" class="input cat-col-3">
                   <option value="">Todos equipamentos</option>
                 </select>
               </div>
-              <div class="small muted mt-8" id="exCatalogCountText">708 exercícios carregados</div>
             </div>
 
-            <div id="exerciseCatalogGrid" class="exercise-catalog-grid"></div>
+            <div id="exerciseCatalogGrid" class="cat-cards-grid"></div>
             <div class="mt-16" style="text-align:center;">
               <button type="button" class="btn btn-secondary hidden" id="exCatalogLoadMoreBtn">Carregar mais exercícios</button>
             </div>
@@ -2570,15 +2572,27 @@
               <div class="card-header-inline">
                 <div>
                   <span class="eyebrow">Progressão de Força</span>
-                  <h2>📈 Evolução de Carga por Exercício</h2>
+                  <h2 class="ex-cardio-section-title sh-title-with-ico">
+                    <span class="material-symbols-outlined text-cyan" aria-hidden="true">trending_up</span>
+                    <span>EVOLUÇÃO DE CARGA POR EXERCÍCIO</span>
+                  </h2>
                 </div>
-                <select id="exHistorySelect" class="input input-sm" style="max-width:280px;">
+                <select id="exHistorySelect" class="input input-sm" style="max-width:260px;">
                   <option value="">Selecione um exercício registrado...</option>
                 </select>
               </div>
-              <div id="exLoadStatsRow" class="eval-compare-kpis mb-12 hidden"></div>
-              <div class="chart-box chart-sm">
-                <canvas id="exerciseLoadChart"></canvas>
+              <div id="exLoadStatsRow" class="sh-kpi-grid mt-12 mb-12 hidden"></div>
+              <div class="sh-chart-shell mt-12">
+                <div class="sh-chart-head">
+                  <div class="sh-chart-legend">
+                    <span class="sh-legend-pill"></span>
+                    <span>Carga máxima (kg)</span>
+                  </div>
+                  <span class="mono-meta small muted" id="exLoadDateRange">—</span>
+                </div>
+                <div class="chart-box chart-sm">
+                  <canvas id="exerciseLoadChart"></canvas>
+                </div>
               </div>
             </div>
 
@@ -2586,11 +2600,11 @@
               <div class="card-header-inline">
                 <div>
                   <span class="eyebrow">Treinos Concluídos</span>
-                  <h2>Histórico de Musculação</h2>
+                  <h2 class="ex-cardio-section-title">HISTÓRICO DE MUSCULAÇÃO</h2>
                 </div>
-                <span class="badge badge-neutral" id="strengthHistoryCountBadge">0 treinos</span>
+                <span class="sh-count-pill" id="strengthHistoryCountBadge">0 treinos</span>
               </div>
-              <div id="strengthHistoryList" class="stack-col"></div>
+              <div id="strengthHistoryList" class="sh-sessions-stack mt-12"></div>
             </div>
           </div>
         </section>
@@ -3974,19 +3988,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=79"></script>
-  <script src="exercises-db.js?v=79"></script>
-  <script src="data.js?v=79"></script>
-  <script src="api.js?v=79"></script>
-  <script src="parser.js?v=79"></script>
-  <script src="assessment.js?v=79"></script>
-  <script src="exercises.js?v=79"></script>
-  <script src="gps-tracker.js?v=79"></script>
-  <script src="run-stickers.js?v=79"></script>
-  <script src="calisthenics.js?v=79"></script>
-  <script src="cloud.js?v=79"></script>
-  <script src="assistant.js?v=79"></script>
-  <script src="social.js?v=79"></script>
-  <script src="app.js?v=79"></script>
+  <script src="taco-db.js?v=80"></script>
+  <script src="exercises-db.js?v=80"></script>
+  <script src="data.js?v=80"></script>
+  <script src="api.js?v=80"></script>
+  <script src="parser.js?v=80"></script>
+  <script src="assessment.js?v=80"></script>
+  <script src="exercises.js?v=80"></script>
+  <script src="gps-tracker.js?v=80"></script>
+  <script src="run-stickers.js?v=80"></script>
+  <script src="calisthenics.js?v=80"></script>
+  <script src="cloud.js?v=80"></script>
+  <script src="assistant.js?v=80"></script>
+  <script src="social.js?v=80"></script>
+  <script src="app.js?v=80"></script>
 </body>
 </html>

@@ -6264,32 +6264,44 @@
         const imgs = Exercises.getExerciseImageUrls(ex);
         const hasPeak = Boolean(imgs.start && imgs.peak);
         const hist = Store.getExerciseLoadHistory(ex.id);
-        const loadLine = hist.lastEntry
-          ? `🏆 PR: ${formatNumber(hist.prWeightKg, 1)} kg • Última: ${formatNumber(hist.lastEntry.maxWeightKg, 1)} kg × ${hist.lastEntry.bestSet?.reps || 0}`
-          : 'Nenhuma carga registrada ainda';
+        const hasPr = Boolean(hist.lastEntry);
+        const fmtKg = (v) => {
+          const n = Number(v || 0);
+          return n % 1 === 0 ? String(n) : formatNumber(n, 1);
+        };
+        const loadHtml = hasPr
+          ? `<span class="cat-pr-line">PR: ${fmtKg(hist.prWeightKg)} kg · ${fmtKg(hist.lastEntry.maxWeightKg)}×${hist.lastEntry.bestSet?.reps || 0}</span>`
+          : '<span class="cat-no-pr-line">Nenhuma carga registrada</span>';
 
         return `
-          <div class="ex-card">
-            <div class="ex-anim-box" data-open-ex-detail="${escapeHtml(ex.id)}" data-has-peak="${hasPeak ? '1' : '0'}">
-              ${imgs.start ? `<img src="${escapeHtml(imgs.start)}" data-pose="0" class="active" loading="lazy" alt="${escapeHtml(ex.namePt)}" />` : ''}
-              ${imgs.peak ? `<img src="${escapeHtml(imgs.peak)}" data-pose="1" loading="lazy" alt="" />` : ''}
-              <span class="ex-anim-badge">${hasPeak ? '▶ Animado' : 'Estático'}</span>
+          <article class="cat-card ${hasPr ? 'has-pr' : ''}">
+            <div class="cat-card-top">
+              <div class="ex-anim-box cat-anim-box" data-open-ex-detail="${escapeHtml(ex.id)}" data-has-peak="${hasPeak ? '1' : '0'}">
+                ${imgs.start ? `<img src="${escapeHtml(imgs.start)}" data-pose="0" class="active" loading="lazy" alt="${escapeHtml(ex.namePt)}" />` : ''}
+                ${imgs.peak ? `<img src="${escapeHtml(imgs.peak)}" data-pose="1" loading="lazy" alt="" />` : ''}
+                <span class="cat-anim-badge"><span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>${hasPeak ? 'Animado' : 'Estático'}</span>
+              </div>
+              <div>
+                <h3 class="cat-card-title">${escapeHtml(ex.namePt)}</h3>
+                ${ex.namePt !== ex.nameEn ? `<span class="cat-card-en">${escapeHtml(ex.nameEn)}</span>` : ''}
+              </div>
+              <div class="cat-tags-row">
+                <span class="cat-tag-pill primary">${escapeHtml(ex.group)}</span>
+                <span class="cat-tag-pill">${escapeHtml(ex.equipment)}</span>
+              </div>
+              ${loadHtml}
             </div>
-            <div>
-              <strong>${escapeHtml(ex.namePt)}</strong>
-              ${ex.namePt !== ex.nameEn ? `<div class="small muted">${escapeHtml(ex.nameEn)}</div>` : ''}
+            <div class="cat-card-footer">
+              <button type="button" class="btn btn-primary cat-log-btn" data-quick-log-ex="${escapeHtml(ex.id)}">Registrar Carga</button>
+              <div class="cat-sub-actions">
+                <button type="button" class="cat-sub-btn" data-add-ex-tpl="${escapeHtml(ex.id)}" title="Adicionar ao treino em construção">+ Treino</button>
+                <button type="button" class="cat-sub-btn info" data-open-ex-detail="${escapeHtml(ex.id)}" title="Ver detalhes">
+                  <span class="material-symbols-outlined" aria-hidden="true">info</span>
+                  <span>Info</span>
+                </button>
+              </div>
             </div>
-            <div class="btn-inline-wrap">
-              <span class="badge badge-neutral">${escapeHtml(ex.group)}</span>
-              <span class="badge badge-neutral">${escapeHtml(ex.equipment)}</span>
-            </div>
-            <div class="small muted">${loadLine}</div>
-            <div class="btn-inline-wrap mt-4">
-              <button type="button" class="btn btn-primary btn-xs flex-1" data-quick-log-ex="${escapeHtml(ex.id)}">📝 Registrar Carga</button>
-              <button type="button" class="btn btn-secondary btn-xs" data-add-ex-tpl="${escapeHtml(ex.id)}" title="Adicionar ao treino em construção">+ Treino</button>
-              <button type="button" class="btn btn-ghost btn-xs" data-open-ex-detail="${escapeHtml(ex.id)}" title="Ver detalhes">ℹ️</button>
-            </div>
-          </div>
+          </article>
         `;
       }).join('');
     }
@@ -6405,40 +6417,68 @@
 
     const listEl = $('strengthHistoryList');
     if (sessions.length === 0) {
-      listEl.innerHTML = '<p class="muted small" style="text-align:center;padding:20px;">Nenhum treino de musculação salvo ainda. Inicie um treino personalizado ou registre cargas direto pelo catálogo!</p>';
+      listEl.innerHTML = '<div class="wt-draft-empty" style="text-align:center;">Nenhum treino de musculação salvo ainda. Inicie um treino personalizado ou registre cargas direto pelo catálogo!</div>';
     } else {
-      listEl.innerHTML = sessions.map((s) => `
-        <div class="strength-session-card">
-          <div class="card-header-inline compact">
-            <div>
-              <strong>🏋️ ${escapeHtml(s.templateName || 'Treino de Musculação')}</strong>
-              <div class="small muted">${formatDateBR(s.date)} às ${escapeHtml(s.time || '—')} • ${Math.round((s.durationSec || 0) / 60)} min • ${s.totalSets} séries • Volume ${formatInt(s.totalVolumeKg)} kg • ~${formatInt(s.caloriesKcal)} kcal</div>
+      const fmtW = (v) => {
+        const n = Number(v || 0);
+        return n % 1 === 0 ? String(n) : formatNumber(n, 1);
+      };
+      listEl.innerHTML = sessions.map((s, sIdx) => {
+        const trophyColor = sIdx % 2 === 0 ? 'volt' : 'cyan';
+        return `
+          <article class="sh-session-card">
+            <div class="sh-session-head">
+              <div class="sh-session-head-left">
+                <span class="sh-trophy-box ${trophyColor}" aria-hidden="true">
+                  <span class="material-symbols-outlined">emoji_events</span>
+                </span>
+                <div style="min-width:0;">
+                  <h3 class="sh-session-title">${escapeHtml(s.templateName || 'Treino de Musculação')}</h3>
+                  <p class="sh-session-meta">${formatDateBR(s.date)} às ${escapeHtml(s.time || '—')} · ${Math.round((s.durationSec || 0) / 60)} min · ${s.totalSets} séries · Volume ${formatInt(s.totalVolumeKg)} kg · ~${formatInt(s.caloriesKcal)} kcal</p>
+                </div>
+              </div>
+              <button type="button" class="wt-icon-btn del" data-del-strength="${s.id}" aria-label="Excluir treino" title="Excluir treino">
+                <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+              </button>
             </div>
-            <button type="button" class="icon-btn" data-del-strength="${s.id}" title="Excluir treino">🗑️</button>
-          </div>
-          <div class="small mt-8" style="display:flex;flex-direction:column;gap:4px;">
-            ${(s.exercises || []).map((ex) => `
-              <div><strong>${escapeHtml(ex.namePt)}:</strong> ${(ex.sets || []).map((st) => `${formatNumber(st.weightKg, 1)} kg × ${st.reps}`).join(' · ')}</div>
-            `).join('')}
-          </div>
-          ${s.notes ? `<div class="small muted mt-8">📝 ${escapeHtml(s.notes)}</div>` : ''}
-        </div>
-      `).join('');
+            <div class="sh-ex-grid">
+              ${(s.exercises || []).map((ex, exIdx) => {
+                const setsStr = (ex.sets || []).map((st) => `${fmtW(st.weightKg)}×${st.reps}`).join(' · ');
+                const accentCls = exIdx === 0 ? 'volt' : (exIdx === 1 ? 'cyan' : 'muted');
+                return `
+                  <div class="sh-ex-pill">
+                    <span class="sh-ex-pill-name">${escapeHtml(ex.namePt)}</span>
+                    <span class="sh-ex-pill-sets ${accentCls}">${escapeHtml(setsStr)}${setsStr ? ' kg' : ''}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            ${s.notes ? `
+              <div class="sh-session-note">
+                <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
+                <span>${escapeHtml(s.notes)}</span>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
     }
   }
 
   function renderExerciseLoadChart(exId) {
     destroyChart('exerciseLoad');
     const statsRow = $('exLoadStatsRow');
+    const rangeEl = $('exLoadDateRange');
     const canvas = $('exerciseLoadChart');
     if (!canvas || !global.Chart) return;
 
     const colors = getThemeChartColors();
     if (!exId) {
       statsRow?.classList.add('hidden');
+      if (rangeEl) rangeEl.textContent = '—';
       UI.charts.exerciseLoad = new global.Chart(canvas, {
         type: 'line',
-        data: { labels: ['Sem registros'], datasets: [{ label: 'Carga máxima (kg)', data: [0], borderColor: '#10b981' }] },
+        data: { labels: ['Sem registros'], datasets: [{ label: 'Carga máxima (kg)', data: [0], borderColor: '#A3E635' }] },
         options: {
           responsive: true,
           maintainAspectRatio: false,
@@ -6450,20 +6490,35 @@
     }
 
     const hist = Store.getExerciseLoadHistory(exId);
+    const fmtKg = (v) => {
+      const n = Number(v || 0);
+      return n % 1 === 0 ? String(n) : formatNumber(n, 1);
+    };
     if (statsRow && hist.history.length > 0) {
       statsRow.classList.remove('hidden');
       const first = hist.history[0];
       const last = hist.lastEntry;
       const delta = Number((last.maxWeightKg - first.maxWeightKg).toFixed(1));
+      if (rangeEl) {
+        const d1 = formatDateBR(first.date).slice(0, 5);
+        const d2 = formatDateBR(last.date).slice(0, 5);
+        rangeEl.textContent = d1 === d2 ? d1 : `${d1} — ${d2}`;
+      }
       statsRow.innerHTML = `
-        <div class="ec-kpi-box"><span class="ec-lbl">Recorde (PR)</span><strong class="ec-delta good">${formatNumber(hist.prWeightKg, 1)} kg</strong></div>
-        <div class="ec-kpi-box"><span class="ec-lbl">Última Carga Máx.</span><strong class="ec-delta neutral">${formatNumber(last.maxWeightKg, 1)} kg</strong></div>
-        <div class="ec-kpi-box"><span class="ec-lbl">Evolução</span><strong class="ec-delta ${delta >= 0 ? 'good' : 'warn'}">${delta > 0 ? '+' : ''}${formatNumber(delta, 1)} kg</strong></div>
-        <div class="ec-kpi-box"><span class="ec-lbl">Sessões Registradas</span><strong class="ec-delta neutral">${hist.history.length}x</strong></div>
+        <div class="sh-kpi-card"><span class="sh-kpi-lbl">Recorde (PR)</span><strong class="sh-kpi-val text-volt">${fmtKg(hist.prWeightKg)} kg</strong></div>
+        <div class="sh-kpi-card"><span class="sh-kpi-lbl">Última Carga Máx.</span><strong class="sh-kpi-val">${fmtKg(last.maxWeightKg)} kg</strong></div>
+        <div class="sh-kpi-card"><span class="sh-kpi-lbl">Evolução</span><strong class="sh-kpi-val ${delta >= 0 ? 'text-volt' : 'text-coral'}">${delta > 0 ? '+' : ''}${fmtKg(delta)} kg</strong></div>
+        <div class="sh-kpi-card"><span class="sh-kpi-lbl">Sessões Registradas</span><strong class="sh-kpi-val text-cyan">${hist.history.length}x</strong></div>
       `;
     } else {
       statsRow?.classList.add('hidden');
+      if (rangeEl) rangeEl.textContent = '—';
     }
+
+    const ctx2d = canvas.getContext('2d');
+    const grad = ctx2d.createLinearGradient(0, 0, 0, 210);
+    grad.addColorStop(0, 'rgba(163, 230, 53, 0.25)');
+    grad.addColorStop(1, 'rgba(163, 230, 53, 0.02)');
 
     UI.charts.exerciseLoad = new global.Chart(canvas, {
       type: 'line',
@@ -6472,21 +6527,24 @@
         datasets: [{
           label: 'Carga máxima (kg)',
           data: hist.history.map((h) => h.maxWeightKg),
-          borderColor: '#10b981',
-          backgroundColor: 'rgba(16, 185, 129, 0.16)',
-          borderWidth: 2.5,
-          tension: 0.25,
+          borderColor: '#A3E635',
+          backgroundColor: grad,
+          borderWidth: 3,
+          tension: 0.2,
           fill: true,
-          pointRadius: 5
+          pointRadius: 5,
+          pointBackgroundColor: '#0B0E14',
+          pointBorderColor: '#A3E635',
+          pointBorderWidth: 3
         }]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: colors.text } } },
+        plugins: { legend: { display: false } },
         scales: {
-          x: { ticks: { color: colors.text }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+          x: { ticks: { color: colors.text, font: { family: 'JetBrains Mono, monospace', size: 11 } }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: colors.text, font: { family: 'JetBrains Mono, monospace', size: 11 } }, grid: { color: colors.grid } }
         }
       }
     });
