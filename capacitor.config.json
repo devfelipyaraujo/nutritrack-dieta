@@ -3,7 +3,7 @@
   "appName": "NutriTrack Pro",
   "webDir": "www",
   "android": {
-    "allowMixedContent": true,
+    "allowMixedContent": false,
     "backgroundColor": "#0B0E14"
   },
   "server": {

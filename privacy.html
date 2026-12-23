@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidade e Exclusão de Conta — NutriTrack Pro</title>
+  <style>
+    :root {
+      --bg: #0B0E14;
+      --panel: #131822;
+      --line: #263042;
+      --ink: #F1F5F9;
+      --muted: #94A3B8;
+      --volt: #A3E635;
+      --cyan: #22D3EE;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+    }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 28px 24px;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.75rem; color: var(--volt); }
+    h2 { margin: 24px 0 8px; font-size: 1.15rem; color: var(--cyan); }
+    p, li { color: var(--ink); font-size: 0.96rem; }
+    .muted { color: var(--muted); font-size: 0.88rem; }
+    ul { padding-left: 20px; }
+    a { color: var(--volt); }
+    .box {
+      background: rgba(163, 230, 53, 0.08);
+      border: 1px solid rgba(163, 230, 53, 0.3);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-top: 12px;
+    }
+    .back-link {
+      display: inline-block;
+      margin-bottom: 16px;
+      text-decoration: none;
+      color: var(--cyan);
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <a class="back-link" href="./index.html">← Voltar ao NutriTrack Pro</a>
+    <h1>Política de Privacidade — NutriTrack Pro</h1>
+    <p class="muted">Última atualização: 23 de dezembro de 2026</p>
+
+    <p>
+      O <strong>NutriTrack Pro</strong> é um aplicativo pessoal de acompanhamento alimentar, nutricional, de hidratação,
+      medicações, treinos de musculação, calistenia e corridas com GPS. Esta política descreve com transparência quais
+      dados são tratados, por que cada permissão é solicitada e como você pode exportar ou excluir completamente sua conta.
+    </p>
+
+    <h2>1. Dados que você registra no aplicativo</h2>
+    <ul>
+      <li><strong>Conta (opcional):</strong> endereço de e-mail para autenticação e sincronização entre dispositivos.</li>
+      <li><strong>Perfil e saúde/bem-estar:</strong> nome, idade, sexo, altura, peso, metas nutricionais, refeições, água, avaliações físicas, medicações e treinos.</li>
+      <li><strong>Localização (GPS):</strong> coletada <em>exclusivamente</em> quando você inicia manualmente uma atividade na aba <strong>Corrida</strong> (inclusive em segundo plano com notificação fixa ativa enquanto a corrida estiver em andamento) ou quando realiza voluntariamente um check-in de desafio na sua academia salva. Suas coordenadas exatas não são exibidas publicamente a outros usuários.</li>
+      <li><strong>Microfone (opcional):</strong> usado apenas quando você toca para ditar uma refeição ou pergunta ao Assistente IA.</li>
+      <li><strong>Notificações e alarmes locais:</strong> usados apenas para disparar seus lembretes configurados de medicação, água e descanso entre séries.</li>
+    </ul>
+
+    <h2>2. Onde os dados ficam armazenados</h2>
+    <ul>
+      <li><strong>Modo local:</strong> todos os dados são armazenados localmente no seu dispositivo (<code>localStorage</code>) com mecanismo de backup JSON e quarentena contra corrupção.</li>
+      <li><strong>Sincronização em nuvem (opcional):</strong> quando você cria uma conta e entra no aplicativo, seus dados são sincronizados de forma criptografada (HTTPS/TLS) no banco de dados <strong>Supabase</strong> com controle de acesso por linha (Row-Level Security — cada usuário acessa apenas seus próprios registros).</li>
+      <li><strong>Assistente IA e pesquisas nutricionais:</strong> ao usar o Assistente IA (exclusivo para contas autenticadas), apenas o resumo nutricional/de treino necessário para responder sua solicitação é enviado ao servidor seguro do app. Não vendemos nem compartilhamos seus dados com anunciantes ou terceiros.</li>
+    </ul>
+
+    <h2>3. Seus direitos, exportação e exclusão de conta</h2>
+    <p>Você tem controle total sobre seus dados a qualquer momento:</p>
+    <ul>
+      <li><strong>Exportar dados:</strong> em <em>Perfil Corporal → Backup e Restauração</em>, você pode baixar todos os seus dados em JSON ou CSV.</li>
+      <li><strong>Limpar dados locais:</strong> você pode limpar registros ou reiniciar o aplicativo diretamente em <em>Perfil Corporal</em>.</li>
+    </ul>
+
+    <div class="box" id="exclusao-conta">
+      <strong>Como excluir permanentemente sua conta e todos os dados da nuvem:</strong>
+      <ol>
+        <li>Abra o <strong>NutriTrack Pro</strong> conectado à sua conta.</li>
+        <li>Acesse a aba <strong>Perfil Corporal</strong>.</li>
+        <li>Na seção <strong>Privacidade e Exclusão de Conta</strong>, toque em <strong>Excluir minha conta e dados</strong>.</li>
+        <li>Confirme digitando <code>EXCLUIR</code>.</li>
+      </ol>
+      <p class="muted" style="margin:0;">
+        A exclusão remove imediatamente seu login, perfil, histórico alimentar, pesos, avaliações, treinos, corridas,
+        medicações, amizades, notificações, desafios criados e localização de academia dos nossos servidores e do aparelho.
+        Caso não consiga acessar o app, solicite a exclusão pelo canal de suporte do desenvolvedor no repositório oficial do projeto.
+      </p>
+    </div>
+
+    <h2>4. Aviso de caráter informativo</h2>
+    <p>
+      As estimativas calóricas, nutricionais, de hidratação e de treino exibidas no NutriTrack Pro têm finalidade
+      exclusivamente informativa e educacional e não substituem acompanhamento médico, nutricional ou de educação física.
+    </p>
+  </main>
+</body>
+</html>

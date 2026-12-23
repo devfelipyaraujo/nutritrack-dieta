@@ -2,7 +2,8 @@ node_modules/
 www/
 android/
 *.apk
+*.mp4
+BRIEFING-*.md
 flyer-*.png
 sherex/
-CANETINHA.mp4
 .DS_Store

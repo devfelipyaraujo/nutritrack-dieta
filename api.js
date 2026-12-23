@@ -16,6 +16,7 @@
   const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias
   const MAX_CACHE_ENTRIES = 80;
   const USDA_EDGE_PROXY_URL = 'https://rugsekojmcmqcfxborlh.supabase.co/functions/v1/usda-search';
+  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_R3tq-YMGNdqBwmMQr5MDrg_KXpp6CTM';
 
   function numOrNull(v) {
     if (v === null || v === undefined || v === '') return null;
@@ -211,6 +212,7 @@
     if (cached) return { items: cached, fromCache: true };
 
     let url;
+    const reqHeaders = { 'Accept': 'application/json' };
     if (customKey) {
       const params = new URLSearchParams({
         api_key: customKey,
@@ -219,6 +221,17 @@
       });
       url = `https://api.nal.usda.gov/fdc/v1/foods/search?${params.toString()}`;
     } else {
+      let token = null;
+      try {
+        if (global.NutriCloud && typeof global.NutriCloud.getAccessToken === 'function') {
+          token = await global.NutriCloud.getAccessToken();
+        }
+      } catch { /* ignore */ }
+      if (!token) {
+        throw new Error('Faça login na sua conta (ou informe uma chave pessoal USDA nas configurações) para pesquisar na base USDA.');
+      }
+      reqHeaders.apikey = SUPABASE_PUBLISHABLE_KEY;
+      reqHeaders.Authorization = `Bearer ${token}`;
       const params = new URLSearchParams({
         query: q,
         pageSize: '15'
@@ -233,11 +246,17 @@
       const resp = await fetch(url, {
         method: 'GET',
         signal: controller.signal,
-        headers: { 'Accept': 'application/json' }
+        headers: reqHeaders
       });
       if (!resp.ok) {
-        if (resp.status === 403 || resp.status === 401) {
+        if (resp.status === 401) {
+          throw new Error('Sessão necessária ou expirada para pesquisar na base USDA. Faça login novamente.');
+        }
+        if (resp.status === 403) {
           throw new Error('Chave da API USDA inválida ou sem permissão.');
+        }
+        if (resp.status === 429) {
+          throw new Error('Limite temporário de pesquisas USDA atingido. Aguarde um pouco e tente novamente.');
         }
         throw new Error(`USDA FoodData respondeu com status ${resp.status}.`);
       }

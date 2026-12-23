@@ -316,6 +316,53 @@
       return { user: this.user };
     },
 
+    async getAccessToken() {
+      if (!this.client) return null;
+      try {
+        const { data } = await this.client.auth.getSession();
+        return data?.session?.access_token || null;
+      } catch {
+        return null;
+      }
+    },
+
+    async deleteAccountAndData() {
+      if (!this.client || !this.user) {
+        throw new Error('Nenhuma conta conectada para excluir na nuvem.');
+      }
+      const token = await this.getAccessToken();
+      if (!token) {
+        throw new Error('Sessão expirada. Entre novamente antes de excluir sua conta.');
+      }
+      const resp = await fetch(`${SUPABASE_URL}/functions/v1/delete-account`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ confirm: 'EXCLUIR' })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.deleted) {
+        throw new Error(data.error || `Falha ao excluir conta (HTTP ${resp.status}).`);
+      }
+      try {
+        await this.client.auth.signOut();
+      } catch { /* ignore */ }
+      this.user = null;
+      this.lastSyncedAt = null;
+      this.pendingPush = false;
+      this.setStatus('disconnected');
+      try {
+        ['nutritrack_pro_db_v2', 'nutritrack_calisthenics_v1', 'nutritrack_gps_settings_v1',
+          'nutritrack_local_secrets_v1', 'nutritrack_pre_import_backup_v1', 'nutritrack_active_workout_v1']
+          .forEach((k) => global.localStorage.removeItem(k));
+      } catch { /* ignore */ }
+      this._emit('signed_out');
+      return data;
+    },
+
     async signOut(clearLocalForNextUser = false) {
       if (this._pushTimer) {
         clearTimeout(this._pushTimer);

@@ -8991,6 +8991,49 @@
       renderActiveView();
       openOnboarding(false);
     });
+
+    $('deleteAccountBtn')?.addEventListener('click', async () => {
+      const isSignedIn = Boolean(Cloud && Cloud.user);
+      const msg = isSignedIn
+        ? 'ATENÇÃO: Esta ação excluirá PERMANENTEMENTE sua conta na nuvem, perfil, histórico alimentar, treinos, corridas, medicações, amigos e dados locais.\n\nPara confirmar, digite EXCLUIR:'
+        : 'ATENÇÃO: Você não está conectado a uma conta na nuvem. Esta ação apagará permanentemente todos os seus dados locais neste aparelho.\n\nPara confirmar, digite EXCLUIR:';
+      const typed = prompt(msg);
+      if (typed === null) return;
+      if (String(typed).trim().toUpperCase() !== 'EXCLUIR') {
+        showToast('Exclusão cancelada (digite EXCLUIR para confirmar).', 'warn');
+        return;
+      }
+
+      const btn = $('deleteAccountBtn');
+      const prevTxt = btn ? btn.textContent : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Excluindo...';
+      }
+
+      try {
+        if (isSignedIn) {
+          await Cloud.deleteAccountAndData();
+          Store.init();
+          showToast('Conta e todos os dados na nuvem e no aparelho foram excluídos.', 'success');
+        } else {
+          ['nutritrack_calisthenics_v1', 'nutritrack_gps_settings_v1', 'nutritrack_local_secrets_v1',
+            'nutritrack_pre_import_backup_v1', 'nutritrack_active_workout_v1']
+            .forEach((k) => { try { localStorage.removeItem(k); } catch {} });
+          Store.resetAllToFreshStart();
+          showToast('Todos os dados locais foram excluídos permanentemente.', 'success');
+        }
+        renderActiveView();
+        openOnboarding(false);
+      } catch (err) {
+        showToast(err?.message || 'Não foi possível concluir a exclusão da conta.', 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevTxt;
+        }
+      }
+    });
   }
 
   // =========================================================================

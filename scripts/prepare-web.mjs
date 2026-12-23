@@ -6,6 +6,7 @@ const WWW = path.join(ROOT, 'www');
 
 const WEB_FILES = [
   'index.html',
+  'privacy.html',
   'style.css',
   'manifest.json',
   'sw.js',

@@ -470,9 +470,32 @@
     body.scrollTop = body.scrollHeight;
   }
 
+  async function getAuthAccessToken() {
+    try {
+      if (global.NutriCloud && typeof global.NutriCloud.getAccessToken === 'function') {
+        return await global.NutriCloud.getAccessToken();
+      }
+    } catch { /* ignore */ }
+    return null;
+  }
+
   async function sendMessage(rawText) {
     const text = String(rawText || '').trim();
     if (!text || isSending) return;
+
+    const accessToken = await getAuthAccessToken();
+    if (!accessToken) {
+      messages.push({
+        role: 'assistant',
+        text: '🔒 **Login necessário:** faça login na sua conta do NutriTrack Pro (em **Perfil Corporal → Sincronização na Nuvem** ou clicando em **Entrar** na barra lateral) para conversar com o Assistente IA.'
+      });
+      saveHistory();
+      renderMessages();
+      if (typeof deps.showToast === 'function') {
+        deps.showToast('Entre na sua conta para usar o Assistente IA.', 'warn');
+      }
+      return;
+    }
 
     const input = $('aiChatInput');
     if (input) {
@@ -497,7 +520,8 @@
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: SUPABASE_PUBLISHABLE_KEY
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${accessToken}`
         },
         body: JSON.stringify({
           message: text,
@@ -779,6 +803,12 @@
     const cleanTranscript = String(transcript || '').trim();
     if (!cleanTranscript) return null;
 
+    const accessToken = await getAuthAccessToken();
+    if (!accessToken) {
+      // Sem login ativo: retorna null para o app usar o conversor local offline sem quebrar o ditado
+      return null;
+    }
+
     const catalogHint = extractMatchedFoodsContext(cleanTranscript);
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 11000) : null;
@@ -788,7 +818,8 @@
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          apikey: SUPABASE_PUBLISHABLE_KEY
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${accessToken}`
         },
         body: JSON.stringify({
           mode: 'voice_meal_parse',
