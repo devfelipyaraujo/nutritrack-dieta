@@ -525,12 +525,11 @@
                       const lvl = getTreeLevel(tid);
                       const step = tree.levels[lvl - 1] || tree.levels[0];
                       const ico = getTreeAthleticIcon(tid);
+                      const thumbHtml = renderExThumbHtml(step.exId, step.name, 'aw-ex-thumb cal-thumb-sm');
                       return `
                         <div class="cal-ex-row">
                           <div class="cal-ex-row-left">
-                            <span class="cal-ex-ico-box ${ico.cls}">
-                              <span class="material-symbols-outlined" aria-hidden="true">${ico.icon}</span>
-                            </span>
+                            ${thumbHtml || `<span class="cal-ex-ico-box ${ico.cls}"><span class="material-symbols-outlined" aria-hidden="true">${ico.icon}</span></span>`}
                             <div class="cal-ex-row-info">
                               <span class="cal-ex-row-name">${esc(step.name)}</span>
                               <span class="cal-ex-row-meta">Nv.${lvl} · ${esc(step.target)}</span>
