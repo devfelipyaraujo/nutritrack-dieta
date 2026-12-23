@@ -19,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="style.css?v=76" />
+  <link rel="stylesheet" href="style.css?v=77" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
@@ -37,7 +37,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v76</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v77</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -1218,7 +1218,7 @@
                   <span class="material-symbols-outlined" aria-hidden="true">sprint</span>
                   <div>
                     <strong>Esteira / Registro Manual</strong>
-                    <small class="muted">Inclinação ACSM ou Print</small>
+                    <small class="muted">Inclinação ACSM ou registro manual</small>
                   </div>
                   <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
                 </button>
@@ -2238,71 +2238,61 @@
         <!-- =============================================================== -->
         <section class="view" id="view-exercises">
           <!-- Sub-abas de Exercícios -->
-          <div class="tabs-bar mb-20" id="exerciseSubTabs">
-            <button type="button" class="tab-btn active" data-ex-tab="cardio">🏃 Cardio (Strava / Print)</button>
-            <button type="button" class="tab-btn" data-ex-tab="templates">📋 Meus Treinos</button>
-            <button type="button" class="tab-btn" data-ex-tab="catalog">🏋️ Catálogo (RepDB)</button>
-            <button type="button" class="tab-btn" data-ex-tab="history">📊 Cargas &amp; Histórico</button>
+          <div class="tabs-bar ex-subtabs-bar mb-20" id="exerciseSubTabs">
+            <button type="button" class="tab-btn ex-subtab-btn active" data-ex-tab="cardio">
+              <span class="material-symbols-outlined" aria-hidden="true">directions_run</span>
+              <span>Cardio</span>
+            </button>
+            <button type="button" class="tab-btn ex-subtab-btn" data-ex-tab="templates">
+              <span class="material-symbols-outlined text-cyan" aria-hidden="true">assignment</span>
+              <span>Meus Treinos</span>
+            </button>
+            <button type="button" class="tab-btn ex-subtab-btn" data-ex-tab="catalog">
+              <span class="material-symbols-outlined text-volt" aria-hidden="true">fitness_center</span>
+              <span>Catálogo</span>
+            </button>
+            <button type="button" class="tab-btn ex-subtab-btn" data-ex-tab="history">
+              <span class="material-symbols-outlined text-violet" aria-hidden="true">bar_chart</span>
+              <span>Cargas &amp; Histórico</span>
+            </button>
           </div>
 
-          <!-- SUB-ABA 1: CARDIO (STRAVA OCR + GASTO CALÓRICO) -->
+          <!-- SUB-ABA 1: CARDIO (REGISTRO & HISTÓRICO DE SESSÕES) -->
           <div id="exTabCardio">
-            <div class="kpi-grid-4 mb-20">
-              <div class="card kpi-card">
+            <div class="kpi-grid-4 ex-cardio-kpi-grid mb-20">
+              <div class="card kpi-card ex-kpi-card">
                 <span class="kpi-label">Corridas / Sessões</span>
                 <strong class="kpi-big" id="cardioKpiCount">0</strong>
-                <span class="muted small" id="cardioKpiLastDate">Nenhum registro ainda</span>
+                <span class="muted small mono-meta" id="cardioKpiLastDate">Nenhum registro ainda</span>
               </div>
-              <div class="card kpi-card">
+              <div class="card kpi-card ex-kpi-card">
                 <span class="kpi-label">Distância Total</span>
-                <strong class="kpi-big" id="cardioKpiTotalKm">0,0 km</strong>
+                <strong class="kpi-big text-cyan" id="cardioKpiTotalKm">0,00 km</strong>
                 <span class="muted small">Acumulado</span>
               </div>
-              <div class="card kpi-card">
+              <div class="card kpi-card ex-kpi-card">
                 <span class="kpi-label">Calorias Queimadas</span>
-                <strong class="kpi-big" id="cardioKpiTotalKcal">0 kcal</strong>
+                <strong class="kpi-big text-volt" id="cardioKpiTotalKcal">0 kcal</strong>
                 <span class="muted small">Estimativa pelo peso &amp; pace</span>
               </div>
-              <div class="card kpi-card">
+              <div class="card kpi-card ex-kpi-card">
                 <span class="kpi-label">Ritmo Médio Geral</span>
                 <strong class="kpi-big" id="cardioKpiAvgPace">—</strong>
-                <span class="muted small">min/km</span>
+                <span class="muted small mono-meta">min/km</span>
               </div>
             </div>
 
-            <div class="two-col-layout">
-              <!-- Esquerda: Importar Print do Strava + Formulário -->
-              <div class="card">
+            <div class="ex-cardio-split">
+              <!-- Esquerda (5 cols): Formulário Registrar Cardio / Corrida -->
+              <div class="card ex-cardio-form-card">
                 <div class="card-header-inline">
                   <div>
-                    <span class="eyebrow">Strava, Garmin, Nike Run, Samsung</span>
-                    <h2 id="cardioFormTitle">🏃 Registrar Cardio / Corrida</h2>
+                    <h2 id="cardioFormTitle" class="ex-cardio-section-title">REGISTRAR CARDIO / CORRIDA</h2>
                   </div>
                   <button type="button" class="btn btn-ghost btn-xs hidden" id="cancelCardioEditBtn">Cancelar</button>
                 </div>
 
-                <!-- Área de Upload do Print (OCR Local) -->
-                <div class="cardio-ocr-dropzone mb-16" id="cardioOcrDropzone">
-                  <div class="cardio-ocr-top">
-                    <div>
-                      <strong>📸 Importar Print do Strava ou outro app</strong>
-                      <p class="muted small">Envie o print da corrida com distância, ritmo, tempo e horário — o app lê os dados e calcula as calorias automaticamente.</p>
-                    </div>
-                    <label class="btn btn-primary btn-sm file-btn-label" for="cardioScreenshotInput">
-                      📷 Selecionar Print
-                      <input type="file" id="cardioScreenshotInput" accept="image/*" hidden />
-                    </label>
-                  </div>
-                  <div id="cardioOcrPreviewRow" class="cardio-ocr-preview hidden mt-12">
-                    <img id="cardioOcrThumb" alt="Prévia do print da corrida" />
-                    <div class="flex-1">
-                      <strong id="cardioOcrStatusTitle">Analisando print...</strong>
-                      <div class="small muted" id="cardioOcrStatusDetail"></div>
-                    </div>
-                  </div>
-                </div>
-
-                <form id="cardioSessionForm">
+                <form id="cardioSessionForm" class="ex-cardio-form">
                   <input type="hidden" id="cardioEditId" value="" />
                   <input type="hidden" id="cardioSource" value="manual" />
 
@@ -2320,7 +2310,7 @@
                     </div>
                     <div class="form-group">
                       <label for="cardioTitle">Título da atividade</label>
-                      <input type="text" id="cardioTitle" class="input" placeholder="Ex.: Corrida matinal, Esteira inclinada..." />
+                      <input type="text" id="cardioTitle" class="input" placeholder="Ex.: Corrida matinal..." />
                     </div>
                   </div>
 
@@ -2349,74 +2339,63 @@
                   <div class="form-grid-2">
                     <div class="form-group">
                       <label for="cardioDate">Data *</label>
-                      <input type="date" id="cardioDate" class="input" required />
+                      <input type="date" id="cardioDate" class="input mono-input" required />
                     </div>
                     <div class="form-group">
                       <label for="cardioTime">Horário *</label>
-                      <input type="time" id="cardioTime" class="input" required value="07:00" />
+                      <input type="time" id="cardioTime" class="input mono-input" required value="07:00" />
                     </div>
                   </div>
 
                   <div class="form-grid-3">
                     <div class="form-group">
                       <label for="cardioDistKm">Distância (km)</label>
-                      <input type="number" id="cardioDistKm" class="input" step="0.01" min="0" placeholder="Auto ou ex.: 2,50" />
+                      <input type="number" id="cardioDistKm" class="input mono-input" step="0.01" min="0" placeholder="Ex.: 2,50" />
                     </div>
                     <div class="form-group">
-                      <label for="cardioPace">Ritmo médio (/km)</label>
-                      <input type="text" id="cardioPace" class="input" placeholder="Auto ou ex.: 8:08" />
+                      <label for="cardioPace">Ritmo (/km)</label>
+                      <input type="text" id="cardioPace" class="input mono-input" placeholder="Ex.: 8:08" />
                     </div>
                     <div class="form-group">
-                      <label for="cardioDuration">Tempo decorrido</label>
-                      <input type="text" id="cardioDuration" class="input" placeholder="Ex.: 30 ou 30:00" />
+                      <label for="cardioDuration">Tempo</label>
+                      <input type="text" id="cardioDuration" class="input mono-input" placeholder="Ex.: 30:00" />
                     </div>
                   </div>
 
                   <div class="form-grid-2">
                     <div class="form-group">
-                      <label for="cardioElevM">Ganho de elevação (m)</label>
-                      <input type="number" id="cardioElevM" class="input" step="1" min="0" placeholder="Ex.: 7" />
+                      <label for="cardioElevM">Elevação (m)</label>
+                      <input type="number" id="cardioElevM" class="input mono-input" step="1" min="0" placeholder="Ex.: 7" />
                     </div>
                     <div class="form-group">
-                      <label for="cardioKcal">Gasto calórico estimado (kcal)</label>
-                      <input type="number" id="cardioKcal" class="input" step="1" min="0" placeholder="Calculado auto" />
+                      <label for="cardioKcal">Gasto est. (kcal)</label>
+                      <input type="number" id="cardioKcal" class="input mono-input" step="1" min="0" placeholder="Calculado auto" />
                     </div>
                   </div>
 
-                  <div class="info-banner mb-12" id="cardioKcalHint" style="margin-bottom:12px;">
-                    🔥 Informe distância e ritmo (ou suba o print do Strava) para calcular o gasto calórico real com base no seu peso corporal.
+                  <div class="ex-cardio-hint-box mb-12" id="cardioKcalHint">
+                    Informe distância e ritmo para calcular o gasto calórico real com base no seu peso corporal.
                   </div>
 
                   <div class="form-actions">
-                    <button type="submit" class="btn btn-primary btn-full" id="saveCardioBtn">💾 Salvar Corrida / Cardio</button>
+                    <button type="submit" class="btn btn-primary btn-full ex-cardio-save-btn" id="saveCardioBtn">
+                      <span class="material-symbols-outlined" aria-hidden="true">save</span>
+                      <span>Salvar Corrida / Cardio</span>
+                    </button>
                   </div>
                 </form>
               </div>
 
-              <!-- Direita: Histórico de Cardio -->
-              <div class="card">
+              <!-- Direita (7 cols): Histórico de Sessões de Cardio em Cards -->
+              <div class="card ex-cardio-history-card">
                 <div class="card-header-inline">
                   <div>
                     <span class="eyebrow">Histórico de Corridas</span>
-                    <h2>Sessões de Cardio</h2>
+                    <h2 class="ex-cardio-section-title">SESSÕES DE CARDIO</h2>
                   </div>
-                  <span class="badge badge-neutral" id="cardioHistoryCountBadge">0 registros</span>
+                  <span class="ex-cardio-count-pill" id="cardioHistoryCountBadge">0 registros</span>
                 </div>
-                <div class="table-wrap">
-                  <table class="data-table mobile-card-table">
-                    <thead>
-                      <tr>
-                        <th>Atividade / Data</th>
-                        <th>Distância</th>
-                        <th>Ritmo</th>
-                        <th>Tempo</th>
-                        <th>Calorias</th>
-                        <th class="text-right">Ações</th>
-                      </tr>
-                    </thead>
-                    <tbody id="cardioHistoryTbody"></tbody>
-                  </table>
-                </div>
+                <div id="cardioHistoryTbody" class="ex-cardio-sessions-list"></div>
               </div>
             </div>
           </div>
@@ -3990,19 +3969,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=76"></script>
-  <script src="exercises-db.js?v=76"></script>
-  <script src="data.js?v=76"></script>
-  <script src="api.js?v=76"></script>
-  <script src="parser.js?v=76"></script>
-  <script src="assessment.js?v=76"></script>
-  <script src="exercises.js?v=76"></script>
-  <script src="gps-tracker.js?v=76"></script>
-  <script src="run-stickers.js?v=76"></script>
-  <script src="calisthenics.js?v=76"></script>
-  <script src="cloud.js?v=76"></script>
-  <script src="assistant.js?v=76"></script>
-  <script src="social.js?v=76"></script>
-  <script src="app.js?v=76"></script>
+  <script src="taco-db.js?v=77"></script>
+  <script src="exercises-db.js?v=77"></script>
+  <script src="data.js?v=77"></script>
+  <script src="api.js?v=77"></script>
+  <script src="parser.js?v=77"></script>
+  <script src="assessment.js?v=77"></script>
+  <script src="exercises.js?v=77"></script>
+  <script src="gps-tracker.js?v=77"></script>
+  <script src="run-stickers.js?v=77"></script>
+  <script src="calisthenics.js?v=77"></script>
+  <script src="cloud.js?v=77"></script>
+  <script src="assistant.js?v=77"></script>
+  <script src="social.js?v=77"></script>
+  <script src="app.js?v=77"></script>
 </body>
 </html>

@@ -124,7 +124,7 @@
     foods: { title: 'Alimentos', subtitle: 'Banco local, cadastro manual e API nutricional' },
     history: { title: 'Histórico Alimentar', subtitle: 'Consulte refeições e metas por data' },
     evolution: { title: 'Evolução e Hidratação', subtitle: 'Peso corporal, tendências e ingestão de água' },
-    exercises: { title: 'Exercícios', subtitle: 'Cardio (importação de print do Strava) e Musculação com catálogo RepDB, treinos e cargas' },
+    exercises: { title: 'Exercícios', subtitle: 'Cardio e Musculação com catálogo RepDB, treinos e cargas' },
     running: { title: 'Corrida', subtitle: '' },
     calisthenics: { title: 'Calistenia', subtitle: 'Rotinas estilo FitLoop, foco em Core/Abdômen, progressões por nível e timers' },
     assessment: { title: 'Avaliação Física', subtitle: 'Importe PDF/DOCX e acompanhe IMC, composição, circunferências e dobras' },
@@ -5176,7 +5176,7 @@
       } else {
         hint.textContent = isTreadmill
           ? '🔥 Informe velocidade (km/h), tempo decorrido e inclinação (%) da esteira — a distância e as calorias ACSM são calculadas automaticamente.'
-          : '🔥 Informe distância e ritmo (ou suba o print do Strava) para calcular o gasto calórico estimado com base no seu peso corporal.';
+          : 'Informe distância e ritmo para calcular o gasto calórico real com base no seu peso corporal.';
       }
     }
     if ($('cardioKcal') && document.activeElement !== $('cardioKcal')) {
@@ -5200,8 +5200,8 @@
     if ($('cardioDuration')) $('cardioDuration').value = '';
     if ($('cardioElevM')) $('cardioElevM').value = '';
     if ($('cardioKcal')) $('cardioKcal').value = '';
-    if ($('cardioFormTitle')) $('cardioFormTitle').textContent = '🏃 Registrar Cardio / Corrida';
-    if ($('saveCardioBtn')) $('saveCardioBtn').textContent = '💾 Salvar Corrida / Cardio';
+    if ($('cardioFormTitle')) $('cardioFormTitle').textContent = 'REGISTRAR CARDIO / CORRIDA';
+    if ($('saveCardioBtn')) $('saveCardioBtn').innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">save</span><span>Salvar Corrida / Cardio</span>';
     $('cancelCardioEditBtn')?.classList.add('hidden');
     $('cardioOcrPreviewRow')?.classList.add('hidden');
     toggleCardioModalityFields();
@@ -5227,8 +5227,8 @@
     $('cardioDuration').value = item.durationText || (item.durationSec ? Exercises.formatDurationSec(item.durationSec) : '');
     $('cardioElevM').value = item.elevationGainM || '';
     $('cardioKcal').value = item.caloriesKcal || '';
-    $('cardioFormTitle').textContent = '✏️ Editar Corrida / Cardio';
-    $('saveCardioBtn').textContent = '💾 Atualizar Corrida';
+    $('cardioFormTitle').textContent = 'EDITAR CORRIDA / CARDIO';
+    $('saveCardioBtn').innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">save</span><span>Atualizar Corrida</span>';
     $('cancelCardioEditBtn').classList.remove('hidden');
     toggleCardioModalityFields();
     if (item.caloriesKcal && $('cardioKcal')) $('cardioKcal').value = item.caloriesKcal;
@@ -5313,32 +5313,45 @@
     }
 
     $('cardioHistoryCountBadge').textContent = `${list.length} ${list.length === 1 ? 'registro' : 'registros'}`;
-    const tbody = $('cardioHistoryTbody');
+    const listWrap = $('cardioHistoryTbody');
     if (list.length === 0) {
-      tbody.innerHTML = '<tr class="empty-table-row"><td colspan="6" class="muted" style="text-align:center;padding:24px;">Nenhuma corrida registrada ainda. Use o Gravador GPS acima, importe um GPX/print ou cadastre manualmente!</td></tr>';
+      listWrap.innerHTML = '<div class="muted small" style="text-align:center;padding:24px;">Nenhuma corrida registrada ainda. Preencha o formulário ao lado ou grave pelo GPS na aba Corrida!</div>';
     } else {
-      tbody.innerHTML = list.map((c) => {
+      listWrap.innerHTML = list.map((c) => {
         const hasRoute = Array.isArray(c.routePoints) && c.routePoints.length >= 2;
-        const srcTag = c.source === 'gps_live' ? ' • 📡 GPS' : (c.source === 'gpx_import' ? ' • 📂 GPX' : (c.source === 'strava_ocr' ? ' • 📸 Print' : ''));
+        const badgeHtml = c.source === 'strava_ocr'
+          ? '<span class="ex-cardio-src-badge">Print</span>'
+          : (c.source === 'gps_live' ? '<span class="ex-cardio-src-badge">GPS</span>' : '');
+        const metaExtra = c.modality === 'esteira'
+          ? ` · Esteira (${formatNumber(c.incline_percentage ?? 0, 0)}% incl.)`
+          : (c.elevationGainM ? ` · +${c.elevationGainM} m` : '');
+        const distVal = Number(c.distanceKm || 0);
+        const distTxt = distVal % 1 === 0 ? `${distVal} km` : `${formatNumber(distVal, 2).replace(/,0$/, '')} km`;
+        const durTxt = c.durationText || (c.durationSec ? Exercises.formatDurationSec(c.durationSec) : '—');
+        const paceTxt = c.pace ? `${escapeHtml(c.pace)} /km` : '—';
         return `
-        <tr>
-          <td data-label="Atividade">
-            <div class="mobile-cell-val">
-              <strong>${escapeHtml(c.title || 'Corrida')}</strong>
-              <div class="small muted">${formatDateBR(c.date)} às ${escapeHtml(c.time || '—')}${c.modality === 'esteira' ? ` • Esteira (${formatNumber(c.incline_percentage ?? 0, 1)}% incl.)` : ''}${srcTag}</div>
+          <div class="ex-cardio-row">
+            <div class="ex-cardio-row-left">
+              <div class="ex-cardio-row-title-line">
+                <strong class="ex-cardio-row-title" ${hasRoute ? `data-view-route="${c.id}" style="cursor:pointer;"` : ''}>${escapeHtml(c.title || 'Corrida')}</strong>
+                ${badgeHtml}
+              </div>
+              <span class="ex-cardio-row-sub">${formatDateBR(c.date)} às ${escapeHtml(c.time || '—')}${escapeHtml(metaExtra)}</span>
             </div>
-          </td>
-          <td data-label="Distância"><strong>${formatNumber(c.distanceKm, 2)} km</strong>${c.elevationGainM ? `<div class="small muted">+${c.elevationGainM} m</div>` : ''}</td>
-          <td data-label="Ritmo">${c.pace ? `${escapeHtml(c.pace)} /km` : '—'}</td>
-          <td data-label="Tempo">${escapeHtml(c.durationText || (c.durationSec ? Exercises.formatDurationSec(c.durationSec) : '—'))}</td>
-          <td data-label="Calorias"><span class="badge badge-accent">${formatInt(c.caloriesKcal)} kcal</span></td>
-          <td data-label="Ações" class="text-right mobile-actions-cell">
-            ${hasRoute ? `<button type="button" class="icon-btn" data-view-route="${c.id}" title="Ver mapa da rota e splits">🗺️</button>` : ''}
-            <button type="button" class="icon-btn" data-edit-cardio="${c.id}" title="Editar">✏️</button>
-            <button type="button" class="icon-btn" data-del-cardio="${c.id}" title="Excluir">🗑️</button>
-          </td>
-        </tr>
-      `;
+            <div class="ex-cardio-row-right">
+              <span class="ex-cardio-stat-dist">${escapeHtml(distTxt)}</span>
+              <span class="ex-cardio-stat-pace">${paceTxt}</span>
+              <span class="ex-cardio-stat-time">${escapeHtml(durTxt)}</span>
+              <span class="ex-cardio-kcal-pill">${formatInt(c.caloriesKcal)} kcal</span>
+              <button type="button" class="ex-cardio-row-icon edit" data-edit-cardio="${c.id}" aria-label="Editar" title="Editar">
+                <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+              </button>
+              <button type="button" class="ex-cardio-row-icon del" data-del-cardio="${c.id}" aria-label="Excluir" title="Excluir">
+                <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+              </button>
+            </div>
+          </div>
+        `;
       }).join('');
     }
 
