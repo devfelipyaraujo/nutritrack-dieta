@@ -1,11 +1,14 @@
 {
   "name": "nutritrack-pro-android",
-  "version": "1.0.83",
+  "version": "1.0.84",
   "private": true,
   "description": "NutriTrack Pro — App Android nativo com GPS em segundo plano (Capacitor)",
   "scripts": {
     "prepare:web": "node scripts/prepare-web.mjs",
-    "patch:android": "node scripts/patch-android-manifest.mjs"
+    "patch:android": "node scripts/patch-android-manifest.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "version:bump": "node scripts/bump-version.mjs",
+    "version:check": "node scripts/bump-version.mjs --check"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",

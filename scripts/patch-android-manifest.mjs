@@ -1068,3 +1068,41 @@ public class MainActivity extends BridgeActivity {
 `;
 fs.writeFileSync(mainActivityPath, patchedMainActivity, 'utf8');
 console.log('MainActivity.java atualizado com NutriBgGpsPlugin + NutriNotifyPlugin + WindowInsets.');
+
+// 5) Configurar versionCode, versionName e signingConfigs.release no android/app/build.gradle
+const appGradlePath = path.join(process.cwd(), 'android', 'app', 'build.gradle');
+if (fs.existsSync(appGradlePath)) {
+  const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8'));
+  const semver = String(pkg.version || '1.0.84').trim();
+  const verCode = Math.max(1, Number(semver.split('.').pop()) || 1);
+
+  let gradle = fs.readFileSync(appGradlePath, 'utf8');
+  gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${verCode}`);
+  gradle = gradle.replace(/versionName\s+"[^"]+"/, `versionName "${semver}"`);
+
+  if (!gradle.includes('signingConfigs {')) {
+    const signingBlock = `    signingConfigs {
+        release {
+            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (ksPath != null && !ksPath.isEmpty()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {`;
+    gradle = gradle.replace('    buildTypes {', signingBlock);
+  }
+
+  if (!gradle.includes('signingConfig signingConfigs.release')) {
+    gradle = gradle.replace(
+      /(buildTypes\s*\{\s*\r?\n\s*release\s*\{)/,
+      `$1\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) {\n                signingConfig signingConfigs.release\n            }`
+    );
+  }
+
+  fs.writeFileSync(appGradlePath, gradle, 'utf8');
+  console.log(`android/app/build.gradle atualizado: versionCode=${verCode}, versionName=${semver}, signingConfigs.release pronto.`);
+}

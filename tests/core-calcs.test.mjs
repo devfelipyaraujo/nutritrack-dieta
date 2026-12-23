@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+
+function loadCalcAndParser() {
+  const dataJs = fs.readFileSync(path.join(ROOT, 'data.js'), 'utf8');
+  const parserJs = fs.readFileSync(path.join(ROOT, 'parser.js'), 'utf8');
+  const map = new Map();
+  const sandbox = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Set,
+    Map,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    parseInt,
+    parseFloat,
+    isNaN,
+    isFinite,
+    crypto: globalThis.crypto,
+    localStorage: {
+      get length() { return map.size; },
+      key: (i) => Array.from(map.keys())[i] ?? null,
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(String(k), String(v)),
+      removeItem: (k) => map.delete(String(k))
+    }
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  const ctx = vm.createContext(sandbox);
+  vm.runInContext(dataJs, ctx, { filename: 'data.js' });
+  vm.runInContext(parserJs, ctx, { filename: 'parser.js' });
+  return {
+    Calc: ctx.NutriData.Calc,
+    Store: ctx.NutriData.Store,
+    Parser: ctx.NutriParser
+  };
+}
+
+test('Versão unificada: package.json, sw.js e index.html estão 100% alinhados', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const verNum = Number(String(pkg.version).split('.').pop());
+  assert.ok(Number.isInteger(verNum) && verNum >= 80, 'Versão em package.json deve ser válida');
+
+  const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
+  assert.ok(sw.includes(`const CACHE_NAME = 'nutritrack-pro-v${verNum}';`), `sw.js deve usar nutritrack-pro-v${verNum}`);
+
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes(`>v${verNum}</span>`), `index.html badge deve exibir v${verNum}`);
+
+  const allQueryVersions = [...html.matchAll(/\?v=(\d+)/g)].map((m) => Number(m[1]));
+  assert.ok(allQueryVersions.length >= 14, 'index.html deve ter cache-busting nos assets');
+  for (const qv of allQueryVersions) {
+    assert.equal(qv, verNum, `Asset com ?v=${qv} desalinhado da versão v${verNum}`);
+  }
+});
+
+test('ACSM Esteira: inclinação aumenta gasto calórico e sinaliza faixa de confiabilidade', () => {
+  const { Calc } = loadCalcAndParser();
+
+  const walkFlat = Calc.estimateTreadmillAcsmKcal({
+    weightKg: 80,
+    speedKmh: 5.0,
+    inclinePct: 0,
+    durationMin: 30,
+    activityType: 'caminhada'
+  });
+  const walkIncline = Calc.estimateTreadmillAcsmKcal({
+    weightKg: 80,
+    speedKmh: 5.0,
+    inclinePct: 10,
+    durationMin: 30,
+    activityType: 'caminhada'
+  });
+  const runFast = Calc.estimateTreadmillAcsmKcal({
+    weightKg: 80,
+    speedKmh: 10.0,
+    inclinePct: 2,
+    durationMin: 30,
+    activityType: 'corrida'
+  });
+  const runTooSlow = Calc.estimateTreadmillAcsmKcal({
+    weightKg: 80,
+    speedKmh: 6.0,
+    inclinePct: 0,
+    durationMin: 30,
+    activityType: 'corrida'
+  });
+
+  assert.equal(walkFlat.lowReliability, false);
+  assert.equal(walkIncline.lowReliability, false);
+  assert.ok(walkIncline.calories > walkFlat.calories * 1.8, '10% de inclinação deve elevar significativamente as calorias');
+  assert.equal(runFast.method, 'acsm_treadmill_run');
+  assert.equal(runFast.lowReliability, false);
+  assert.equal(runTooSlow.lowReliability, true, 'Corrida abaixo de 8 km/h deve alertar menor confiabilidade');
+});
+
+test('Nutrientes: preserva rigorosamente null (dado ausente) diferente de 0 real', () => {
+  const { Calc } = loadCalcAndParser();
+
+  const res = Calc.calculateItemNutrients(
+    { refQty: 100, calories: 200, protein: 20, carbs: 10, fat: 5, saturatedFat: null, fiber: 0, sodium: null },
+    150
+  );
+
+  assert.equal(res.calories, 300);
+  assert.equal(res.protein, 30);
+  assert.equal(res.fiber, 0);
+  assert.equal(res.saturatedFat, null);
+  assert.equal(res.sodium, null);
+});
+
+test('Parser de voz PT-BR: converte números por extenso e frações corretamente', () => {
+  const { Parser } = loadCalcAndParser();
+
+  const out1 = Parser.normalizeSpokenPtNumbers('cento e vinte gramas de arroz e dois ovos');
+  assert.match(out1, /\b120\s*g/i);
+  assert.match(out1, /\b2\s+ovos/i);
+
+  const out2 = Parser.normalizeSpokenPtNumbers('duzentos e cinquenta ml de leite e meio quilo de frango');
+  assert.match(out2, /\b250\s*ml/i);
+  assert.match(out2, /\b500\s*g/i);
+});

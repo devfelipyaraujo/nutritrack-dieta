@@ -6,22 +6,60 @@ on:
     branches: [ main ]
     paths:
       - 'index.html'
+      - 'privacy.html'
       - 'app.js'
       - 'data.js'
+      - 'api.js'
+      - 'parser.js'
+      - 'cloud.js'
+      - 'assistant.js'
+      - 'exercises.js'
       - 'gps-tracker.js'
+      - 'run-stickers.js'
       - 'calisthenics.js'
       - 'social.js'
       - 'style.css'
+      - 'sw.js'
       - 'package.json'
       - 'capacitor.config.json'
       - 'scripts/**'
+      - 'tests/**'
       - '.github/workflows/build-android-apk.yml'
 
 permissions:
   contents: write
 
 jobs:
+  test:
+    name: Automated Tests & Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check JS syntax
+        run: |
+          for f in data.js api.js parser.js assessment.js exercises.js gps-tracker.js run-stickers.js calisthenics.js cloud.js assistant.js social.js app.js sw.js scripts/prepare-web.mjs scripts/patch-android-manifest.mjs scripts/bump-version.mjs; do
+            node --check "$f"
+          done
+
+      - name: Verify unified version alignment
+        run: npm run version:check
+
+      - name: Run automated test suite
+        run: npm test
+
+      - name: Verify web bundle preparation
+        run: npm run prepare:web
+
   build-apk:
+    name: Build Signed Android Release (APK + AAB)
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -38,7 +76,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install Capacitor & Background Geolocation plugin
+      - name: Install Capacitor & Android dependencies
         run: npm install --no-audit --no-fund
 
       - name: Prepare web bundle (www/)
@@ -59,24 +97,53 @@ jobs:
             cp icons/icon-192.png "android/app/src/main/res/$dir/ic_launcher_foreground.png"
           done
 
-      - name: Compile Android Debug APK (installable directly)
+      - name: Decode Release Keystore & Compile Signed APK + AAB
         working-directory: android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > /tmp/nutritrack-release.jks
+            export ANDROID_KEYSTORE_PATH="/tmp/nutritrack-release.jks"
+            ./gradlew assembleRelease bundleRelease --no-daemon
+            echo "BUILD_KIND=release" >> $GITHUB_ENV
+          else
+            ./gradlew assembleDebug --no-daemon
+            echo "BUILD_KIND=debug" >> $GITHUB_ENV
+          fi
 
-      - name: Prepare versioned APK artifact
+      - name: Prepare & verify versioned APK / AAB artifacts
         run: |
           VER=$(node -p "require('./package.json').version.split('.').pop()")
           echo "APK_NAME=NutriTrack-Pro-Android-v${VER}.apk" >> $GITHUB_ENV
-          cp android/app/build/outputs/apk/debug/app-debug.apk "NutriTrack-Pro-Android-v${VER}.apk"
+          echo "AAB_NAME=NutriTrack-Pro-Android-v${VER}.aab" >> $GITHUB_ENV
+          if [ "$BUILD_KIND" = "release" ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "NutriTrack-Pro-Android-v${VER}.apk"
+            cp android/app/build/outputs/bundle/release/app-release.aab "NutriTrack-Pro-Android-v${VER}.aab"
+            keytool -printcert -jarfile "NutriTrack-Pro-Android-v${VER}.apk" | head -n 12
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk "NutriTrack-Pro-Android-v${VER}.apk"
+          fi
           ls -lh "NutriTrack-Pro-Android-v${VER}.apk"
+          [ -f "NutriTrack-Pro-Android-v${VER}.aab" ] && ls -lh "NutriTrack-Pro-Android-v${VER}.aab" || true
 
       - name: Upload APK as GitHub Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.APK_NAME }}
           path: ${{ env.APK_NAME }}
+          retention-days: 30
+
+      - name: Upload AAB (Google Play Store) as GitHub Artifact
+        if: env.BUILD_KIND == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.AAB_NAME }}
+          path: ${{ env.AAB_NAME }}
           retention-days: 30
 
       - name: Publish APK to GitHub Release (latest)
@@ -87,4 +154,4 @@ jobs:
           git push origin :refs/tags/android-latest || true
           gh release create android-latest "${{ env.APK_NAME }}" \
             --title "NutriTrack Pro — App Android (${{ env.APK_NAME }})" \
-            --notes "Aplicativo Android nativo do NutriTrack Pro com GPS em segundo plano (tela bloqueada)."
+            --notes "Aplicativo Android nativo do NutriTrack Pro (Release assinado com chave fixa — atualizações futuras instalam por cima sem precisar desinstalar)."
