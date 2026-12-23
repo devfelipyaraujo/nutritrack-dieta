@@ -2050,22 +2050,32 @@
     const latestBf = [...weights].reverse().find((w) => w.bodyFat !== null && w.bodyFat !== undefined);
     $('evoBodyFat').textContent = latestBf ? `${formatNumber(latestBf.bodyFat, 1)}%` : '—';
 
-    // Lista de pesagens
+    // Lista de pesagens (cards Performance Atlética + pill de contagem)
+    const countPill = $('evoWeightCountPill');
+    if (countPill) {
+      countPill.textContent = `${weights.length} ${weights.length === 1 ? 'pesagem' : 'pesagens'}`;
+    }
     const list = $('weightHistoryList');
     if (weights.length === 0) {
       list.innerHTML = `<p class="empty-hint">Nenhuma pesagem registrada ainda.</p>`;
     } else {
       list.innerHTML = [...weights].reverse().map((w) => `
-        <div class="compact-row">
-          <div>
-            <strong>${formatNumber(w.weight, 1)} kg</strong>
-            <span class="muted"> • ${formatDateBR(w.date)}</span>
-            ${w.bodyFat !== null ? `<span class="badge badge-neutral">${formatNumber(w.bodyFat, 1)}% GC</span>` : ''}
-            ${w.notes ? `<div class="small muted">${escapeHtml(w.notes)}</div>` : ''}
+        <div class="evo-weight-row">
+          <div class="evo-weight-row-info">
+            <div class="evo-weight-row-title">
+              <strong>${formatNumber(w.weight, 1)} kg</strong>
+              <span class="evo-weight-row-date">· ${formatDateBR(w.date)}</span>
+              ${w.bodyFat !== null ? `<span class="badge badge-neutral">${formatNumber(w.bodyFat, 1)}% GC</span>` : ''}
+            </div>
+            ${w.notes ? `<div class="evo-weight-row-note">${escapeHtml(w.notes)}</div>` : ''}
           </div>
-          <div>
-            <button class="icon-btn sm" data-edit-weight="${w.id}" title="Editar">✏️</button>
-            <button class="icon-btn sm danger" data-delete-weight="${w.id}" title="Excluir">🗑️</button>
+          <div class="evo-weight-row-actions">
+            <button type="button" class="evo-icon-sq" data-edit-weight="${w.id}" title="Editar pesagem" aria-label="Editar pesagem">
+              <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+            </button>
+            <button type="button" class="evo-icon-sq danger" data-delete-weight="${w.id}" title="Excluir pesagem" aria-label="Excluir pesagem">
+              <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+            </button>
           </div>
         </div>
       `).join('');
@@ -2173,25 +2183,49 @@
     const targetW = Store.state.profile.targetWeight ? Number(Store.state.profile.targetWeight) : null;
     const allY = targetW ? [...values, targetW] : [...values];
 
+    // Atualiza intervalo de datas e legenda customizada
+    const rangeEl = $('evoWeightRangeLabel');
+    if (rangeEl) {
+      rangeEl.textContent = weights.length >= 2
+        ? `${formatDateBR(weights[0].date)} — ${formatDateBR(weights[weights.length - 1].date)}`
+        : (weights.length === 1 ? formatDateBR(weights[0].date) : 'Sem registros');
+    }
+    const metaLegendEl = $('evoWeightLegendMeta');
+    if (metaLegendEl) {
+      if (targetW) {
+        metaLegendEl.classList.remove('hidden');
+        metaLegendEl.innerHTML = `<span class="evo-legend-dash cyan"></span>Meta (${formatNumber(targetW, 1)} kg)`;
+      } else {
+        metaLegendEl.classList.add('hidden');
+      }
+    }
+
+    const ctx2d = canvas.getContext('2d');
+    const areaGrad = ctx2d.createLinearGradient(0, 0, 0, 260);
+    areaGrad.addColorStop(0, 'rgba(163, 230, 53, 0.24)');
+    areaGrad.addColorStop(1, 'rgba(163, 230, 53, 0.02)');
+
     const datasets = [{
       label: UI.weightChartMode === 'daily' ? 'Peso (kg)' : 'Peso médio (kg)',
       data: values,
-      borderColor: '#10b981',
-      backgroundColor: 'rgba(16, 185, 129, 0.16)',
+      borderColor: '#A3E635',
+      backgroundColor: areaGrad,
       borderWidth: 2.5,
-      tension: 0.3,
+      tension: 0.25,
       fill: true,
-      pointRadius: 5,
-      pointHoverRadius: 7,
-      pointBackgroundColor: '#10b981'
+      pointRadius: 4,
+      pointHoverRadius: 6,
+      pointBackgroundColor: '#0B0E14',
+      pointBorderColor: '#A3E635',
+      pointBorderWidth: 2.5
     }];
 
     if (targetW) {
       datasets.push({
         label: `Meta (${formatNumber(targetW, 1)} kg)`,
         data: labels.map(() => targetW),
-        borderColor: '#f59e0b',
-        borderDash: [6, 5],
+        borderColor: '#22D3EE',
+        borderDash: [6, 4],
         borderWidth: 2,
         pointRadius: 0,
         fill: false
@@ -2205,12 +2239,15 @@
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: { labels: { color: colors.text } }
+          legend: { display: false }
         },
         scales: {
-          x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
+          x: {
+            ticks: { color: colors.text, font: { family: 'JetBrains Mono, monospace', size: 11 } },
+            grid: { display: false }
+          },
           y: {
-            ticks: { color: colors.text },
+            ticks: { color: colors.text, font: { family: 'JetBrains Mono, monospace', size: 11 } },
             grid: { color: colors.grid },
             suggestedMin: Math.floor(Math.min(...allY) - 2),
             suggestedMax: Math.ceil(Math.max(...allY) + 2)
@@ -2240,11 +2277,21 @@
       list.innerHTML = `<p class="empty-hint">Nenhum registro de água nesta data.</p>`;
     } else {
       list.innerHTML = [...entries].reverse().map((e) => `
-        <div class="compact-row">
-          <div><strong>💧 ${formatInt(e.ml)} ml</strong> <span class="muted">às ${escapeHtml(e.time || '--:--')}</span></div>
-          <button class="icon-btn sm danger" data-delete-water="${e.id}" title="Remover registro">✕</button>
+        <div class="evo-hydro-pill">
+          <span class="evo-hydro-pill-text">
+            <span class="material-symbols-outlined text-cyan" aria-hidden="true">water_drop</span>
+            <strong>${formatInt(e.ml)} ml</strong> às ${escapeHtml(e.time || '--:--')}
+          </span>
+          <button type="button" class="evo-hydro-pill-del" data-delete-water="${e.id}" title="Remover registro" aria-label="Remover ${formatInt(e.ml)} ml">
+            <span class="material-symbols-outlined" aria-hidden="true">close</span>
+          </button>
         </div>
       `).join('');
+    }
+
+    const waterLegendMeta = $('evoWaterLegendMeta');
+    if (waterLegendMeta) {
+      waterLegendMeta.innerHTML = `<span class="evo-legend-dash volt"></span>Meta (${formatNumber(goalL, 1)} L)`;
     }
 
     // Gráfico de água dos últimos 7 dias (terminando na data ativa)
@@ -2269,15 +2316,19 @@
           {
             label: 'Água (L)',
             data: values,
-            backgroundColor: values.map((v) => v >= goalL ? 'rgba(16, 185, 129, 0.78)' : 'rgba(56, 189, 248, 0.75)'),
-            borderRadius: 6
+            backgroundColor: values.map((v, idx) => {
+              if (v >= goalL) return '#A3E635';
+              return idx === values.length - 1 ? 'rgba(34, 211, 238, 0.55)' : 'rgba(34, 211, 238, 0.85)';
+            }),
+            borderRadius: 6,
+            maxBarThickness: 44
           },
           {
             type: 'line',
-            label: 'Meta (L)',
+            label: `Meta (${formatNumber(goalL, 1)} L)`,
             data: labels.map(() => goalL),
-            borderColor: '#f59e0b',
-            borderDash: [5, 5],
+            borderColor: '#A3E635',
+            borderDash: [6, 4],
             borderWidth: 2,
             pointRadius: 0
           }
@@ -2286,10 +2337,17 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: colors.text } } },
+        plugins: { legend: { display: false } },
         scales: {
-          x: { ticks: { color: colors.text }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+          x: {
+            ticks: { color: colors.text, font: { family: 'JetBrains Mono, monospace', size: 11 } },
+            grid: { display: false }
+          },
+          y: {
+            beginAtZero: true,
+            ticks: { color: colors.text, font: { family: 'JetBrains Mono, monospace', size: 11 } },
+            grid: { color: colors.grid }
+          }
         }
       }
     });

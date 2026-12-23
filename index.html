@@ -20,7 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=85" />
+  <link rel="stylesheet" href="style.css?v=86" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -38,7 +38,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v85</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v86</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -983,39 +983,42 @@
         <!-- =============================================================== -->
         <section class="view" id="view-evolution">
           <!-- KPIs de Peso -->
-          <div class="kpi-grid-4 mb-20">
-            <div class="card kpi-card">
-              <span class="kpi-label">Peso Atual</span>
-              <strong class="kpi-big" id="evoCurrentWeight">90,0 kg</strong>
-              <span class="muted small" id="evoCurrentWeightDate">—</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Variação Total</span>
-              <strong class="kpi-big" id="evoTotalDiff">0,0 kg</strong>
-              <span class="muted small" id="evoInitialWeightRef">Inicial: 90,0 kg</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Média (últimos 7 dias)</span>
-              <strong class="kpi-big" id="evoAvg7d">—</strong>
-              <span class="muted small" id="evoAvg7dHint">Registre mais pesagens</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">% Gordura Recente</span>
-              <strong class="kpi-big" id="evoBodyFat">—</strong>
-              <span class="muted small">Opcional</span>
-            </div>
+          <div class="evo-kpi-grid">
+            <article class="evo-kpi-card">
+              <span class="evo-kpi-label">Peso Atual</span>
+              <strong class="evo-kpi-value" id="evoCurrentWeight">90,0 kg</strong>
+              <span class="evo-kpi-sub" id="evoCurrentWeightDate">—</span>
+            </article>
+            <article class="evo-kpi-card">
+              <span class="evo-kpi-label">Variação Total</span>
+              <strong class="evo-kpi-value volt" id="evoTotalDiff">0,0 kg</strong>
+              <span class="evo-kpi-sub" id="evoInitialWeightRef">Inicial: 90,0 kg</span>
+            </article>
+            <article class="evo-kpi-card">
+              <span class="evo-kpi-label">Média (últimos 7 dias)</span>
+              <strong class="evo-kpi-value" id="evoAvg7d">—</strong>
+              <span class="evo-kpi-sub" id="evoAvg7dHint">Registre mais pesagens</span>
+            </article>
+            <article class="evo-kpi-card">
+              <span class="evo-kpi-label">% Gordura Recente</span>
+              <strong class="evo-kpi-value cyan" id="evoBodyFat">—</strong>
+              <span class="evo-kpi-sub">Opcional</span>
+            </article>
           </div>
 
-          <!-- 🎯 Meta de Peso + Barra de Progresso (com Média Móvel de 7 dias) -->
-          <div class="card weight-goal-card mb-16">
+          <!-- Meta de Peso + Barra de Progresso (com Média Móvel de 7 dias) -->
+          <div class="card evo-goal-card">
             <div class="card-header-inline compact">
               <div>
                 <span class="eyebrow">Objetivo Corporal (Média Móvel de 7 Dias)</span>
-                <h2>🎯 Meta de Peso &amp; Progresso Real</h2>
+                <h2 class="evo-title-with-ico">
+                  <span class="material-symbols-outlined text-cyan" aria-hidden="true">track_changes</span>
+                  <span>Meta de Peso &amp; Progresso Real</span>
+                </h2>
               </div>
               <form id="evoTargetWeightForm" class="target-weight-inline-form">
                 <label for="evoTargetWeightInput" class="small muted">Meta (kg):</label>
-                <input type="number" id="evoTargetWeightInput" class="input input-xs" step="0.1" min="30" max="300" placeholder="Ex.: 82,0" style="width:92px;" />
+                <input type="number" id="evoTargetWeightInput" class="input input-xs evo-meta-input" step="0.1" min="30" max="300" placeholder="Ex.: 85" />
                 <button type="submit" class="btn btn-primary btn-xs">Salvar meta</button>
               </form>
             </div>
@@ -1025,125 +1028,149 @@
             </div>
 
             <div id="evoGoalProgressBody" class="hidden">
-              <div class="weight-goal-stats">
-                <div class="wg-stat">
-                  <span class="small muted">Peso Inicial</span>
-                  <strong id="wgStartVal">—</strong>
+              <div class="evo-goal-subcards">
+                <div class="evo-goal-subcard">
+                  <span class="evo-sub-label">Peso Inicial</span>
+                  <strong class="evo-sub-val" id="wgStartVal">—</strong>
                 </div>
-                <div class="wg-stat wg-stat-main">
-                  <span class="small muted" id="wgCurrentLabel">Média Móvel 7d</span>
-                  <strong id="wgCurrentVal">—</strong>
+                <div class="evo-goal-subcard">
+                  <span class="evo-sub-label" id="wgCurrentLabel">Média Móvel 7d</span>
+                  <strong class="evo-sub-val" id="wgCurrentVal">—</strong>
                 </div>
-                <div class="wg-stat">
-                  <span class="small muted">Meta de Peso</span>
-                  <strong id="wgTargetVal" style="color:var(--accent);">—</strong>
+                <div class="evo-goal-subcard">
+                  <span class="evo-sub-label">Meta de Peso</span>
+                  <strong class="evo-sub-val volt" id="wgTargetVal">—</strong>
                 </div>
-                <div class="wg-stat">
-                  <span class="small muted">Falta para a meta</span>
-                  <strong id="wgRemainingVal">—</strong>
+                <div class="evo-goal-subcard">
+                  <span class="evo-sub-label">Falta para a meta</span>
+                  <strong class="evo-sub-val cyan" id="wgRemainingVal">—</strong>
                 </div>
               </div>
 
               <div class="weight-goal-bar-head mt-12">
-                <span class="small" id="wgAchievedText">Progresso</span>
-                <strong class="small" id="wgPctText" style="color:var(--accent);">0%</strong>
+                <span class="small muted" id="wgAchievedText">Progresso</span>
+                <strong class="small evo-pct-mono" id="wgPctText">0%</strong>
               </div>
-              <div class="progress-track">
+              <div class="progress-track evo-track-dark">
                 <div class="progress-fill fill-protein" id="wgProgressFill" style="width:0%"></div>
               </div>
             </div>
+
+            <div class="evo-scale-note">
+              <span class="material-symbols-outlined text-cyan" aria-hidden="true">info</span>
+              <p><strong>Nota sobre balança:</strong> oscilações diárias de 0,5 kg a 1,5 kg costumam refletir retenção hídrica, sódio, glicogênio muscular ou trânsito intestinal — não perda ou ganho real de gordura. Priorize sempre a <strong>média semanal</strong> e a tendência ao longo de 2 a 3 semanas.</p>
+            </div>
           </div>
 
-          <div class="info-banner">
-            ℹ️ <strong>Nota sobre balança:</strong> oscilações diárias de 0,5 kg a 1,5 kg costumam refletir retenção hídrica, sódio, glicogênio muscular ou trânsito intestinal — não perda ou ganho real de gordura. Priorize sempre a <strong>média semanal</strong> e a tendência ao longo de 2 a 3 semanas.
-          </div>
-
-          <div class="two-col-layout">
-            <!-- Gráfico de Evolução de Peso -->
-            <div class="card">
-              <div class="card-header-inline">
-                <div>
-                  <span class="eyebrow">Acompanhamento Corporal</span>
-                  <h2>Evolução do Peso</h2>
-                </div>
-                <div class="segmented-control" id="weightChartMode">
-                  <button class="seg-btn active" data-wmode="daily">Diário</button>
-                  <button class="seg-btn" data-wmode="weekly">Semanal</button>
-                  <button class="seg-btn" data-wmode="monthly">Mensal</button>
-                </div>
+          <!-- Gráfico Full-Width de Evolução do Peso -->
+          <div class="card evo-chart-card">
+            <div class="card-header-inline">
+              <div>
+                <span class="eyebrow">Acompanhamento Corporal</span>
+                <h2>Evolução do Peso</h2>
               </div>
-              <div class="chart-box">
+              <div class="segmented-control" id="weightChartMode">
+                <button type="button" class="seg-btn active" data-wmode="daily">Diário</button>
+                <button type="button" class="seg-btn" data-wmode="weekly">Semanal</button>
+                <button type="button" class="seg-btn" data-wmode="monthly">Mensal</button>
+              </div>
+            </div>
+            <div class="evo-chart-meta-row">
+              <div class="evo-chart-legend">
+                <span class="evo-legend-item"><span class="evo-legend-line volt"></span>Peso (kg)</span>
+                <span class="evo-legend-item" id="evoWeightLegendMeta"><span class="evo-legend-dash cyan"></span>Meta</span>
+              </div>
+              <span class="evo-chart-range" id="evoWeightRangeLabel">—</span>
+            </div>
+            <div class="evo-chart-frame">
+              <div class="chart-box evo-weight-chart-box">
                 <canvas id="weightChartCanvas"></canvas>
               </div>
             </div>
+          </div>
 
-            <!-- Formulário de Registro de Peso -->
-            <div class="card">
-              <div class="card-header-inline">
-                <div>
-                  <span class="eyebrow">Nova Pesagem</span>
-                  <h2 id="weightFormTitle">Registrar Peso Corporal</h2>
+          <!-- Nova Pesagem + Histórico Lado a Lado -->
+          <div class="evo-bottom-grid">
+            <!-- Esquerda: Registrar Peso Corporal -->
+            <div class="card evo-form-card">
+              <div class="evo-form-top">
+                <div class="card-header-inline compact">
+                  <div>
+                    <span class="eyebrow">Nova Pesagem</span>
+                    <h2 id="weightFormTitle">Registrar Peso Corporal</h2>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelEditWeightBtn">Cancelar</button>
                 </div>
-                <button class="btn btn-ghost btn-sm hidden" id="cancelEditWeightBtn">Cancelar</button>
+                <form id="weightForm" class="evo-weight-form">
+                  <input type="hidden" id="weightEntryId" />
+                  <div class="form-grid-2">
+                    <div class="form-group">
+                      <label for="weightDate">Data *</label>
+                      <input type="date" id="weightDate" class="input" required />
+                    </div>
+                    <div class="form-group">
+                      <label for="weightValue">Peso (kg) *</label>
+                      <input type="number" id="weightValue" class="input" step="any" min="25" max="350" required placeholder="Ex.: 89.4" />
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label for="weightBodyFat">% de gordura corporal (opcional)</label>
+                    <input type="number" id="weightBodyFat" class="input" step="0.1" min="3" max="65" placeholder="Ex.: 22.5" />
+                  </div>
+                  <div class="form-group">
+                    <label for="weightNotes">Observações (opcional)</label>
+                    <input type="text" id="weightNotes" class="input" placeholder="Ex.: em jejum pela manhã, pós-treino..." />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-full evo-save-weight-btn">
+                    <span class="material-symbols-outlined" aria-hidden="true">monitor_weight</span>
+                    <span>Salvar Pesagem</span>
+                  </button>
+                </form>
               </div>
-              <form id="weightForm">
-                <input type="hidden" id="weightEntryId" />
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label for="weightDate">Data *</label>
-                    <input type="date" id="weightDate" class="input" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="weightValue">Peso (kg) *</label>
-                    <input type="number" id="weightValue" class="input" step="any" min="25" max="350" required placeholder="Ex.: 89.4" />
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label for="weightBodyFat">% de gordura corporal (opcional)</label>
-                  <input type="number" id="weightBodyFat" class="input" step="0.1" min="3" max="65" placeholder="Ex.: 22.5" />
-                </div>
-                <div class="form-group">
-                  <label for="weightNotes">Observações (opcional)</label>
-                  <input type="text" id="weightNotes" class="input" placeholder="Ex.: em jejum pela manhã, pós-treino..." />
-                </div>
-                <button type="submit" class="btn btn-primary btn-full">⚖️ Salvar Pesagem</button>
-              </form>
+            </div>
 
-              <div class="divider"></div>
-              <h3 class="mb-8">Histórico de Pesagens</h3>
-              <div id="weightHistoryList" class="compact-list"></div>
+            <!-- Direita: Histórico de Pesagens -->
+            <div class="card evo-history-card">
+              <div class="card-header-inline compact">
+                <div>
+                  <span class="eyebrow text-cyan">Últimos Registros</span>
+                  <h2>Histórico de Pesagens</h2>
+                </div>
+                <span class="evo-count-pill" id="evoWeightCountPill">0 pesagens</span>
+              </div>
+              <div id="weightHistoryList" class="evo-weight-history-list"></div>
             </div>
           </div>
 
           <!-- Controle Detalhado de Hidratação -->
-          <div class="card mt-20">
+          <div class="card evo-hydro-card">
             <div class="card-header-inline">
               <div>
-                <span class="eyebrow">Controle de Hidratação</span>
+                <span class="eyebrow text-cyan">Controle de Hidratação</span>
                 <h2>Água Ingerida — <span id="hydroDateLabel">Hoje</span></h2>
               </div>
               <div class="inline-goal-edit">
                 <label for="hydroQuickGoalInput" class="muted small">Meta (L):</label>
-                <input type="number" id="hydroQuickGoalInput" class="input input-xs" step="0.1" min="0.5" max="10" />
-                <button class="btn btn-secondary btn-sm" id="saveHydroGoalBtn">Atualizar</button>
+                <input type="number" id="hydroQuickGoalInput" class="input input-xs evo-meta-input" step="0.1" min="0.5" max="10" />
+                <button type="button" class="btn btn-secondary btn-sm" id="saveHydroGoalBtn">Atualizar</button>
               </div>
             </div>
 
-            <div class="hydration-detail-grid">
-              <div>
-                <div class="hydro-big-display">
+            <div class="evo-hydro-grid">
+              <div class="evo-hydro-left">
+                <div class="hydro-big-display evo-hydro-big">
                   <strong id="hydroTotalDisplay">0,00 L</strong>
                   <span class="muted">de <span id="hydroGoalDisplay">3,2 L</span> (<span id="hydroPctDisplay">0%</span>)</span>
                 </div>
-                <div class="progress-track mb-16">
+                <div class="progress-track evo-track-dark mb-12">
                   <div class="progress-fill fill-water" id="hydroProgressBar" style="width:0%"></div>
                 </div>
 
                 <div class="quick-water-row">
-                  <button class="btn btn-secondary btn-sm" data-add-water="200">+200 ml (Copo)</button>
-                  <button class="btn btn-secondary btn-sm" data-add-water="300">+300 ml (Caneca)</button>
-                  <button class="btn btn-secondary btn-sm" data-add-water="500">+500 ml (Garrafa)</button>
-                  <button class="btn btn-secondary btn-sm" data-add-water="1000">+1 L</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-add-water="200">+200 ml (Copo)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-add-water="300">+300 ml (Caneca)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-add-water="500">+500 ml (Garrafa)</button>
+                  <button type="button" class="btn btn-secondary btn-sm" data-add-water="1000">+1 L</button>
                 </div>
 
                 <form id="customWaterForm" class="custom-water-form">
@@ -1151,14 +1178,20 @@
                   <button type="submit" class="btn btn-primary">+ Registrar ml</button>
                 </form>
 
-                <div class="mt-16">
-                  <h3 class="mb-8">Registros do dia</h3>
-                  <div id="hydroEntriesList" class="compact-list"></div>
+                <div class="evo-hydro-entries-wrap">
+                  <h3 class="evo-hydro-subhead">Registros do Dia</h3>
+                  <div id="hydroEntriesList" class="evo-hydro-pills"></div>
                 </div>
               </div>
 
-              <div>
-                <h3 class="mb-8">Água nos últimos 7 dias (Litros)</h3>
+              <div class="evo-hydro-chart-frame">
+                <div class="evo-hydro-chart-head">
+                  <h3>Água nos Últimos 7 Dias (Litros)</h3>
+                  <div class="evo-chart-legend">
+                    <span class="evo-legend-item"><span class="evo-legend-swatch cyan"></span>Água (L)</span>
+                    <span class="evo-legend-item" id="evoWaterLegendMeta"><span class="evo-legend-dash volt"></span>Meta</span>
+                  </div>
+                </div>
                 <div class="chart-box chart-sm">
                   <canvas id="hydrationChartCanvas"></canvas>
                 </div>
@@ -3993,19 +4026,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=85"></script>
-  <script src="exercises-db.js?v=85"></script>
-  <script src="data.js?v=85"></script>
-  <script src="api.js?v=85"></script>
-  <script src="parser.js?v=85"></script>
-  <script src="assessment.js?v=85"></script>
-  <script src="exercises.js?v=85"></script>
-  <script src="gps-tracker.js?v=85"></script>
-  <script src="run-stickers.js?v=85"></script>
-  <script src="calisthenics.js?v=85"></script>
-  <script src="cloud.js?v=85"></script>
-  <script src="assistant.js?v=85"></script>
-  <script src="social.js?v=85"></script>
-  <script src="app.js?v=85"></script>
+  <script src="taco-db.js?v=86"></script>
+  <script src="exercises-db.js?v=86"></script>
+  <script src="data.js?v=86"></script>
+  <script src="api.js?v=86"></script>
+  <script src="parser.js?v=86"></script>
+  <script src="assessment.js?v=86"></script>
+  <script src="exercises.js?v=86"></script>
+  <script src="gps-tracker.js?v=86"></script>
+  <script src="run-stickers.js?v=86"></script>
+  <script src="calisthenics.js?v=86"></script>
+  <script src="cloud.js?v=86"></script>
+  <script src="assistant.js?v=86"></script>
+  <script src="social.js?v=86"></script>
+  <script src="app.js?v=86"></script>
 </body>
 </html>
