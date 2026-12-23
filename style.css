@@ -5739,3 +5739,926 @@ html, body {
 .run-feed-action.danger:hover {
   color: var(--rose);
 }
+
+/* ==========================================================================
+   MÓDULO CORRIDA PRO — ESTILO STRAVA (PERFORMANCE ATLÉTICA v76)
+   ========================================================================== */
+
+/* Launcher de Esportes */
+.run-launcher-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.run-sport-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.run-sport-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.run-sport-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.run-sport-title-wrap h2 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: 0.02em;
+}
+.run-sport-ico {
+  font-size: 26px;
+  color: var(--accent);
+}
+.run-sport-start-btn {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.run-more-sports-btn {
+  width: 100%;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.run-more-sports-btn:hover {
+  background: var(--bg-surface);
+}
+.run-more-sports-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.run-mini-sport-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.run-mini-sport-btn > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.run-mini-sport-btn .material-symbols-outlined:first-child {
+  color: var(--accent);
+  font-size: 22px;
+}
+.run-strength-promo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(163, 230, 53, 0.12), rgba(34, 211, 238, 0.08));
+  border: 1px solid rgba(163, 230, 53, 0.28);
+  cursor: pointer;
+}
+.run-strength-promo h3 {
+  margin: 4px 0 4px;
+  font-size: 17px;
+}
+.run-strength-promo-badge {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: rgba(163, 230, 53, 0.16);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.run-strength-promo-badge .material-symbols-outlined {
+  font-size: 28px;
+}
+
+/* Cockpit Full-Screen AO VIVO */
+.run-cockpit-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: #0B0E14;
+  display: flex;
+  flex-direction: column;
+}
+.run-cockpit-map-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #0B0E14;
+}
+.run-cockpit-map {
+  width: 100%;
+  height: 100%;
+  transition: transform 280ms ease;
+}
+.run-cockpit-map.gps-map-3d {
+  transform: perspective(680px) rotateX(24deg) scale(1.16);
+  transform-origin: center 70%;
+}
+.gps-layer-dark .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(190deg) brightness(92%) contrast(92%) saturate(75%);
+}
+.gps-layer-heat .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(205deg) brightness(76%) contrast(118%) saturate(45%);
+}
+.gps-heading-marker-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.gps-heading-cone {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  background: radial-gradient(circle at 50% 10%, rgba(34, 211, 238, 0.72) 0%, rgba(34, 211, 238, 0) 68%);
+  clip-path: polygon(50% 50%, 15% 0%, 85% 0%);
+  transform-origin: 50% 50%;
+}
+.gps-heading-dot {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #22D3EE;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 0 12px rgba(34, 211, 238, 0.9);
+  position: relative;
+  z-index: 2;
+}
+.gps-finish-pin {
+  font-size: 18px;
+  line-height: 22px;
+  text-align: center;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.75));
+}
+.run-cockpit-top-bar {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top, 14px));
+  left: 14px;
+  right: 14px;
+  z-index: 420;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.run-cockpit-top-bar > * {
+  pointer-events: auto;
+}
+.run-cockpit-top-right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.run-cockpit-right-stack {
+  position: absolute;
+  right: 14px;
+  bottom: 18px;
+  z-index: 420;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.run-float-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(11, 14, 20, 0.86);
+  backdrop-filter: blur(8px);
+  color: #F1F5F9;
+  font-weight: 800;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+.run-float-circle.active {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.run-compass-btn {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  color: var(--accent);
+}
+.run-settings-popover {
+  position: absolute;
+  top: 66px;
+  right: 14px;
+  z-index: 450;
+  width: 240px;
+  background: rgba(19, 24, 34, 0.96);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+}
+.run-setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.run-cockpit-gps-pill {
+  position: absolute;
+  left: 14px;
+  bottom: 16px;
+  z-index: 420;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: rgba(11, 14, 20, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.run-cockpit-sheet {
+  background: #0B0E14;
+  border-top: 1px solid var(--border);
+  padding: 12px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.run-cockpit-sheet.expanded {
+  position: absolute;
+  inset: 0;
+  z-index: 460;
+  justify-content: space-between;
+  padding-top: max(28px, env(safe-area-inset-top, 28px));
+}
+.run-cockpit-sheet.expanded .run-telemetry-card {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.run-cockpit-sheet.expanded .run-telemetry-triple {
+  grid-template-columns: 1fr;
+  gap: 24px;
+  margin: auto 0;
+}
+.run-cockpit-sheet.expanded .run-t-val {
+  font-size: 46px;
+}
+.run-cockpit-sheet.expanded .run-t-val-hero {
+  font-size: 64px;
+}
+.run-telemetry-card {
+  background: #131822;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.run-telemetry-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 9px 14px;
+  background: #1A2130;
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 14px;
+  transition: background 180ms ease, color 180ms ease;
+}
+.run-telemetry-head.is-paused {
+  background: #EAB308;
+  color: #1A1400;
+}
+.run-expand-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.run-telemetry-triple {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  align-items: baseline;
+  text-align: center;
+  padding: 14px 8px 10px;
+  gap: 6px;
+}
+.run-t-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.run-t-val {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--text-primary);
+}
+.run-t-val-hero {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--accent);
+}
+.run-t-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.run-telemetry-extra-row {
+  border-top: 1px solid var(--border);
+  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.run-live-splits-strip {
+  padding: 6px 12px 10px;
+  border-top: 1px solid var(--border);
+}
+.run-cockpit-pause-main {
+  width: 100%;
+  min-height: 54px;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.run-cockpit-paused-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.run-cockpit-resume-btn,
+.run-cockpit-finish-btn {
+  min-height: 54px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.run-cockpit-finish-btn {
+  background: #F1F5F9;
+  color: #0B0E14;
+  border: none;
+}
+.run-minimized-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(163, 230, 53, 0.14);
+  border: 1px solid var(--accent);
+}
+
+/* Tela Completa Salvar Atividade */
+.run-save-screen-card {
+  width: min(560px, 96vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.run-save-form-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+.run-save-scroll {
+  padding: 14px 16px 6px;
+  overflow-y: auto;
+  flex: 1;
+}
+.run-save-sticky-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+.run-save-submit-btn {
+  min-height: 48px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 800;
+}
+.run-save-media-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.run-save-map-thumb,
+.run-save-photo-box {
+  height: 118px;
+  border-radius: 12px;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid var(--border-strong);
+  background: #0E131D;
+}
+.run-save-map-svg {
+  width: 100%;
+  height: 100%;
+}
+.run-save-map-style-badge {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(11, 14, 20, 0.85);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+.run-save-photo-box {
+  border-style: dashed;
+  border-color: rgba(163, 230, 53, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.run-save-photo-placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.run-save-photo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.run-map-style-picker {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.run-map-style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.run-map-style-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.run-map-style-tile.active {
+  border-color: var(--accent);
+}
+.run-map-tile-swatch {
+  width: 100%;
+  height: 44px;
+  border-radius: 6px;
+}
+.run-map-tile-swatch.sw-dark { background: linear-gradient(135deg, #111827, #1f2937); border: 1px solid #334155; }
+.run-map-tile-swatch.sw-sat { background: linear-gradient(135deg, #1b4332, #2d6a4f, #40916c); }
+.run-map-tile-swatch.sw-topo { background: linear-gradient(135deg, #4b5320, #7f8c4f, #c2b280); }
+.run-map-tile-swatch.sw-heat { background: linear-gradient(135deg, #0b0e14, #1e293b, #22d3ee); }
+.run-save-sec-title {
+  margin: 4px 0 8px;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+.run-gear-select-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.run-gear-select-row select {
+  flex: 1;
+}
+.run-toggle-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.run-toggle-check-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+}
+.run-discard-outline-btn {
+  border: 1px solid rgba(251, 113, 133, 0.65);
+  background: transparent;
+  color: var(--rose);
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+/* Gerenciador de Tênis */
+.run-gear-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.run-gear-item {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.run-gear-item-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.run-gear-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.run-gear-bar-fill {
+  height: 100%;
+  background: var(--accent);
+}
+.run-gear-bar-fill.warn { background: #F59E0B; }
+.run-gear-bar-fill.danger { background: var(--rose); }
+
+/* Celebração "Bom trabalho!" */
+.run-celebrate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: #0B0E14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.run-celebrate-ribbon {
+  position: absolute;
+  width: 170%;
+  height: 120px;
+  background: linear-gradient(90deg, #A3E635, #22D3EE);
+  transform: rotate(-18deg);
+  opacity: 0.22;
+  animation: runRibbonPulse 1.3s ease forwards;
+}
+.run-celebrate-content {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: runCelebratePop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+.run-celebrate-icon {
+  font-size: 62px;
+  color: var(--accent);
+}
+.run-celebrate-content h2 {
+  font-family: var(--font-display);
+  font-size: 46px;
+  margin: 0;
+  color: #FFFFFF;
+}
+@keyframes runCelebratePop {
+  from { opacity: 0; transform: scale(0.75); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes runRibbonPulse {
+  from { transform: rotate(-18deg) translateX(-12%); }
+  to { transform: rotate(-18deg) translateX(6%); }
+}
+
+/* Tela de Detalhes da Corrida */
+.run-detail-modal-card {
+  width: min(640px, 96vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.run-detail-hero-map-wrap {
+  position: relative;
+  height: 230px;
+  flex-shrink: 0;
+  background: #0B0E14;
+}
+.run-detail-hero-map {
+  width: 100%;
+  height: 100%;
+}
+.run-detail-back {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 420;
+}
+.run-detail-top-actions {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 420;
+  display: flex;
+  gap: 8px;
+}
+.run-detail-replay-btn {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 420;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+.run-detail-body {
+  overflow-y: auto;
+  flex: 1;
+}
+.run-year-banner {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(163, 230, 53, 0.1);
+  border: 1px solid rgba(163, 230, 53, 0.28);
+  font-size: 12px;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.run-detail-athlete-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.run-detail-title {
+  font-family: var(--font-display);
+  font-size: 28px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  margin: 0;
+}
+.run-detail-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.run-detail-photo {
+  width: 100%;
+  max-height: 260px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.run-detail-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.run-detail-metric-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: center;
+}
+.run-detail-metric-item span {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.run-detail-metric-item strong {
+  font-family: var(--font-display);
+  font-size: 24px;
+  color: var(--text-primary);
+}
+.run-ai-intel-card {
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(163, 230, 53, 0.1), rgba(34, 211, 238, 0.08));
+  border: 1px solid rgba(163, 230, 53, 0.35);
+}
+.run-ai-intel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.run-private-note-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px dashed var(--border-strong);
+}
+
+/* Estúdio de Stickers PNG Transparentes */
+.run-sticker-studio-card {
+  width: min(560px, 96vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.run-sticker-grid-scroll {
+  padding: 12px 14px;
+  overflow-y: auto;
+  flex: 1;
+}
+.run-sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.run-sticker-tile {
+  position: relative;
+  border-radius: 14px;
+  border: 2px solid var(--border);
+  overflow: hidden;
+  cursor: pointer;
+  aspect-ratio: 9 / 14;
+  background-color: #161b26;
+  background-image:
+    linear-gradient(45deg, #1f2736 25%, transparent 25%),
+    linear-gradient(-45deg, #1f2736 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1f2736 75%),
+    linear-gradient(-45deg, transparent 75%, #1f2736 75%);
+  background-size: 18px 18px;
+  background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+  padding: 0;
+}
+.run-sticker-tile.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(163, 230, 53, 0.32);
+}
+.run-sticker-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+.run-sticker-tile-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.run-sticker-tile-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 900;
+}
+.run-sticker-tile.selected .run-sticker-tile-check {
+  display: inline-flex;
+}
+.run-sticker-tile-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 5px 8px;
+  background: linear-gradient(transparent, rgba(11, 14, 20, 0.88));
+  color: #F1F5F9;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+.run-sticker-actions-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 12px 10px calc(14px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+.run-sticker-act {
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.run-sticker-act-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.run-sticker-act-circle.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}

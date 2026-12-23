@@ -2639,14 +2639,28 @@
         calculation_weight: Number(calcWeight.toFixed(1)),
         distanceKm: Number(distanceKm.toFixed(2)),
         durationSec,
+        elapsedTotalSec: Math.max(durationSec, Math.round(Number(entry.elapsedTotalSec ?? existingRec?.elapsedTotalSec ?? durationSec) || durationSec)),
         durationText: entry.durationText || '',
         pace,
         elevationGainM: Math.round(elevationGainM),
+        maxElevationM: Number.isFinite(Number(entry.maxElevationM)) ? Math.round(Number(entry.maxElevationM)) : (existingRec?.maxElevationM ?? null),
         caloriesKcal,
         routePoints,
         splits,
         source: entry.source || 'manual', // strava_ocr | manual | gps_live | gpx_import
         notes: String(entry.notes || '').trim(),
+        description: String(entry.description ?? existingRec?.description ?? '').trim(),
+        privateNotes: String(entry.privateNotes ?? existingRec?.privateNotes ?? '').trim(),
+        activityTag: String(entry.activityTag ?? existingRec?.activityTag ?? '').trim(),
+        rpe: (entry.rpe !== undefined && entry.rpe !== null && entry.rpe !== '') ? Math.min(10, Math.max(1, Number(entry.rpe) || 5)) : (existingRec?.rpe ?? null),
+        mapStyle: String(entry.mapStyle ?? existingRec?.mapStyle ?? 'standard'),
+        gearId: entry.gearId ?? existingRec?.gearId ?? null,
+        visibility: String(entry.visibility ?? existingRec?.visibility ?? 'everyone'),
+        hideStartEnd: Boolean(entry.hideStartEnd ?? existingRec?.hideStartEnd ?? false),
+        muteFeed: Boolean(entry.muteFeed ?? existingRec?.muteFeed ?? false),
+        photoDataUrl: entry.photoDataUrl !== undefined ? (entry.photoDataUrl || null) : (existingRec?.photoDataUrl ?? null),
+        locationName: String(entry.locationName ?? existingRec?.locationName ?? '').trim(),
+        weatherTempC: Number.isFinite(Number(entry.weatherTempC)) ? Math.round(Number(entry.weatherTempC)) : (existingRec?.weatherTempC ?? null),
         updatedAt: new Date().toISOString()
       };
 
@@ -2686,6 +2700,55 @@
         return;
       }
       this.save();
+    },
+
+    getRunningGear() {
+      const gear = Array.isArray(this.state.settings?.runningGear) ? this.state.settings.runningGear : [];
+      const sessions = Array.isArray(this.state.cardioSessions) ? this.state.cardioSessions : [];
+      return gear.map((g) => {
+        const loggedKm = sessions
+          .filter((s) => s.gearId === g.id)
+          .reduce((sum, s) => sum + (Number(s.distanceKm) || 0), 0);
+        const totalKm = Number(((Number(g.initialKm) || 0) + loggedKm).toFixed(1));
+        return { ...g, totalKm };
+      });
+    },
+
+    saveRunningGear({ id, name, brand = '', maxKm = 600, initialKm = 0 }) {
+      const cleanName = String(name || '').trim();
+      if (!cleanName) throw new Error('Informe o nome do tênis/equipamento.');
+      if (!this.state.settings) this.state.settings = {};
+      if (!Array.isArray(this.state.settings.runningGear)) this.state.settings.runningGear = [];
+      const rec = {
+        id: id || generateId('gear'),
+        name: cleanName,
+        brand: String(brand || '').trim(),
+        maxKm: Math.max(100, Number(maxKm) || 600),
+        initialKm: Math.max(0, Number(initialKm) || 0),
+        updatedAt: new Date().toISOString()
+      };
+      const idx = this.state.settings.runningGear.findIndex((g) => g.id === rec.id);
+      if (idx !== -1) this.state.settings.runningGear[idx] = rec;
+      else this.state.settings.runningGear.push(rec);
+      this.save();
+      return rec;
+    },
+
+    deleteRunningGear(id) {
+      if (!Array.isArray(this.state.settings?.runningGear)) return;
+      this.state.settings.runningGear = this.state.settings.runningGear.filter((g) => g.id !== id);
+      this.save();
+    },
+
+    getCardioYearSummary(year = new Date().getFullYear()) {
+      const prefix = `${year}-`;
+      const sessions = (Array.isArray(this.state.cardioSessions) ? this.state.cardioSessions : [])
+        .filter((s) => String(s.date || '').startsWith(prefix));
+      const totalKm = Number(sessions.reduce((sum, s) => sum + (Number(s.distanceKm) || 0), 0).toFixed(2));
+      const totalSec = sessions.reduce((sum, s) => sum + (Number(s.durationSec) || 0), 0);
+      const totalElevM = sessions.reduce((sum, s) => sum + (Number(s.elevationGainM) || 0), 0);
+      const totalKcal = sessions.reduce((sum, s) => sum + (Number(s.caloriesKcal) || 0), 0);
+      return { year, count: sessions.length, totalKm, totalSec, totalElevM, totalKcal };
     },
 
     getCardioPersonalRecords() {

@@ -1,16 +1,75 @@
 /**
- * NutriTrack Pro — Gravador GPS ao Vivo (Estilo Strava) + Mapa Leaflet + Splits por km + GPX
- * Tudo processado localmente no navegador com sincronização via Store.saveCardioSession.
+ * NutriTrack Pro — Gravador GPS ao Vivo (Estilo Strava Pro)
+ * Recursos:
+ *  - Serviço Nativo Android em 2º plano (NutriBgGps) + Fallback Web Geolocation + Wake Lock
+ *  - Camadas de mapa gratuitas sem chave de API: Padrão (OSM Dark), Satélite (Esri), Terreno (OpenTopoMap), Heat (Destaque)
+ *  - Cone direcional / Bússola em tempo real, inclinação 3D, Auto-Pause e avisos de voz por km
+ *  - Tempo em movimento vs. tempo total, elevação máxima, geocodificação reversa (Cidade/Estado) e temperatura local
+ *  - Replay animado da rota na tela de detalhes + opção de privacidade (ocultar início e fim)
  */
 (function (global) {
   'use strict';
 
   const STORAGE_KEY = 'nutritrack_active_gps_run_v1';
-  // OpenStreetMap oficial 100% gratuito e sem chave de API (modo escuro via filtro CSS no .leaflet-tile-pane)
-  const OSM_TILES_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-  const TILES_ATTR = '&copy; OpenStreetMap contributors';
+  const SETTINGS_KEY = 'nutritrack_gps_settings_v1';
+
+  const MAP_LAYERS = {
+    standard: {
+      id: 'standard',
+      label: 'Padrão',
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      attr: '&copy; OpenStreetMap',
+      darkFilter: true,
+      lineColor: '#A3E635'
+    },
+    satellite: {
+      id: 'satellite',
+      label: 'Terra / Satélite',
+      url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      attr: '&copy; Esri',
+      darkFilter: false,
+      lineColor: '#A3E635'
+    },
+    terrain: {
+      id: 'terrain',
+      label: 'Terreno',
+      url: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+      attr: '&copy; OpenTopoMap',
+      darkFilter: false,
+      lineColor: '#FB7185'
+    },
+    heat: {
+      id: 'heat',
+      label: 'Heat da atividade',
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      attr: '&copy; OpenStreetMap',
+      darkFilter: true,
+      lineColor: '#22D3EE'
+    }
+  };
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      return {
+        autoPause: Boolean(parsed.autoPause),
+        voiceSplits: parsed.voiceSplits !== false,
+        mapLayer: MAP_LAYERS[parsed.mapLayer] ? parsed.mapLayer : 'standard'
+      };
+    } catch {
+      return { autoPause: false, voiceSplits: true, mapLayer: 'standard' };
+    }
+  }
+
+  function saveSettings(partial) {
+    const cur = { ...loadSettings(), ...(partial || {}) };
+    try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(cur)); } catch { /* ignore */ }
+    return cur;
+  }
 
   function toRad(deg) { return (deg * Math.PI) / 180; }
+  function toDeg(rad) { return (rad * 180) / Math.PI; }
 
   function haversineMeters(lat1, lng1, lat2, lng2) {
     const R = 6371000;
@@ -19,6 +78,19 @@
     const a = Math.sin(dLat / 2) ** 2 +
       Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
     return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
+  function computeBearingDeg(lat1, lng1, lat2, lng2) {
+    const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
+    const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+      Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
+    return (toDeg(Math.atan2(y, x)) + 360) % 360;
+  }
+
+  function headingToCardinal(deg) {
+    if (!Number.isFinite(deg)) return 'N';
+    const dirs = ['N', 'NE', 'L', 'SE', 'S', 'SO', 'O', 'NO'];
+    return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
   }
 
   function formatPaceSec(secPerKm) {
@@ -38,7 +110,6 @@
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
-  // Simplifica lista de pontos [[lat, lng], ...] para no máximo maxPoints mantendo início e fim
   function downsampleRoute(points, maxPoints = 280) {
     if (!Array.isArray(points) || points.length <= maxPoints) {
       return (points || []).map((p) => [Number(p[0].toFixed(5)), Number(p[1].toFixed(5))]);
@@ -53,7 +124,25 @@
     return out;
   }
 
-  // Calcula splits por km a partir de pontos { lat, lng, tMs, ele }
+  // Oculta ~180m do início e fim para privacidade residencial quando solicitado
+  function trimRoutePrivacy(points, trimMeters = 180) {
+    if (!Array.isArray(points) || points.length < 6) return points || [];
+    let totalM = 0;
+    const cum = [0];
+    for (let i = 1; i < points.length; i++) {
+      totalM += haversineMeters(points[i - 1][0], points[i - 1][1], points[i][0], points[i][1]);
+      cum.push(totalM);
+    }
+    if (totalM < trimMeters * 2.5) return points;
+    const trimmed = [];
+    for (let i = 0; i < points.length; i++) {
+      if (cum[i] >= trimMeters && cum[i] <= totalM - trimMeters) {
+        trimmed.push(points[i]);
+      }
+    }
+    return trimmed.length >= 2 ? trimmed : points;
+  }
+
   function computeSplitsFromTrack(trackPoints) {
     if (!Array.isArray(trackPoints) || trackPoints.length < 2) return [];
     const splits = [];
@@ -90,7 +179,6 @@
     return splits;
   }
 
-  // Parseia arquivo GPX (Strava, Garmin, Apple Watch, Samsung Health, etc.)
   function parseGpxXml(xmlText) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(String(xmlText || ''), 'application/xml');
@@ -120,8 +208,11 @@
 
     let distM = 0;
     let elevGainM = 0;
+    let maxEle = null;
     let lastValidEle = pts[0].ele;
-    for (let i = 1; i < pts.length; i++) {
+    for (let i = 0; i < pts.length; i++) {
+      if (pts[i].ele !== null && (maxEle === null || pts[i].ele > maxEle)) maxEle = pts[i].ele;
+      if (i === 0) continue;
       const d = haversineMeters(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng);
       if (d > 0.5 && d < 500) distM += d;
       if (pts[i].ele !== null && lastValidEle !== null) {
@@ -155,16 +246,17 @@
       time,
       distanceKm,
       durationSec,
+      elapsedTotalSec: durationSec,
       durationText: formatClock(durationSec),
       pace,
       elevationGainM: Math.round(elevGainM),
+      maxElevationM: maxEle !== null ? Math.round(maxEle) : null,
       splits,
       routePoints,
       source: 'gpx_import'
     };
   }
 
-  // Exporta sessão salva para arquivo GPX válido
   function buildGpxXml(session) {
     const pts = Array.isArray(session.routePoints) ? session.routePoints : [];
     const safeTitle = String(session.title || 'Corrida NutriTrack').replace(/[<>&]/g, '');
@@ -188,20 +280,73 @@
     return lines.join('\n');
   }
 
-  // Estado da gravação GPS ao vivo
+  function speakSplitAnnouncement(km, paceText) {
+    try {
+      const cfg = loadSettings();
+      if (!cfg.voiceSplits || !('speechSynthesis' in global)) return;
+      const [m, s] = String(paceText || '').split(':');
+      const paceSpoken = m && s ? `${Number(m)} minutos e ${Number(s)} segundos por quilômetro` : '';
+      const text = `Quilômetro ${km} concluído. ${paceSpoken ? `Ritmo de ${paceSpoken}.` : ''}`;
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'pt-BR';
+      u.rate = 1.05;
+      global.speechSynthesis.speak(u);
+    } catch { /* ignore */ }
+  }
+
+  // Geocodificação reversa (Cidade, Estado) + Temperatura atual (Open-Meteo, gratuito e sem chave)
+  async function fetchLocationAndWeather(lat, lng) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return { locationName: '', weatherTempC: null };
+    const result = { locationName: '', weatherTempC: null };
+    const fetchWithTimeout = (url, ms = 4500) => {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+      return fetch(url, ctrl ? { signal: ctrl.signal } : {})
+        .finally(() => { if (timer) clearTimeout(timer); });
+    };
+
+    await Promise.allSettled([
+      fetchWithTimeout(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=10&addressdetails=1`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const addr = data?.address || {};
+          const city = addr.city || addr.town || addr.municipality || addr.village || '';
+          const state = addr.state || '';
+          if (city && state) result.locationName = `${city}, ${state}`;
+          else if (city || state) result.locationName = city || state;
+        }),
+      fetchWithTimeout(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          const t = data?.current?.temperature_2m;
+          if (Number.isFinite(Number(t))) result.weatherTempC = Math.round(Number(t));
+        })
+    ]);
+    return result;
+  }
+
   const State = {
     active: false,
     paused: false,
+    autoPaused: false,
     modality: 'corrida_ar_livre',
     startedAtMs: null,
     pausedAtMs: null,
     totalPausedMs: 0,
+    lastMoveAtMs: null,
     distanceMeters: 0,
     elevationGainM: 0,
+    maxElevationM: null,
     lastAltitude: null,
     accuracyMeters: null,
-    points: [], // { lat, lng, ele, tMs, cumDistM }
-    splits: [], // { km, splitSec, pace, elevGainM }
+    headingDeg: 0,
+    locationName: '',
+    weatherTempC: null,
+    envFetched: false,
+    mapLayer: loadSettings().mapLayer,
+    is3d: false,
+    points: [],
+    splits: [],
     nextSplitMeters: 1000,
     lastSplitElapsedSec: 0,
     lastSplitElevM: 0,
@@ -211,24 +356,34 @@
     clockId: null,
     wakeLock: null,
     liveMap: null,
+    liveTileLayer: null,
     livePolyline: null,
     liveStartMarker: null,
     livePosMarker: null,
     detailMap: null,
+    detailTileLayer: null,
+    detailRoutePoints: [],
+    detailReplayTimer: null,
+    detailReplayMarker: null,
+    detailReplayPoly: null,
     onUpdate: null
   };
 
   function getElapsedMovingSec() {
     if (!State.startedAtMs) return 0;
-    const now = State.paused && State.pausedAtMs ? State.pausedAtMs : Date.now();
+    const now = (State.paused || State.autoPaused) && State.pausedAtMs ? State.pausedAtMs : Date.now();
     return Math.max(0, Math.floor((now - State.startedAtMs - State.totalPausedMs) / 1000));
+  }
+
+  function getElapsedTotalSec() {
+    if (!State.startedAtMs) return 0;
+    return Math.max(0, Math.floor((Date.now() - State.startedAtMs) / 1000));
   }
 
   function getInstantPaceSec() {
     const pts = State.points;
     if (pts.length < 2) return null;
     const last = pts[pts.length - 1];
-    // Busca ponto de ~25 segundos atrás
     for (let i = pts.length - 2; i >= 0; i--) {
       const dtSec = (last.tMs - pts[i].tMs) / 1000;
       const dM = last.cumDistM - pts[i].cumDistM;
@@ -242,9 +397,10 @@
 
   function getSnapshot() {
     const elapsedSec = getElapsedMovingSec();
+    const elapsedTotalSec = Math.max(elapsedSec, getElapsedTotalSec());
     const distanceKm = State.distanceMeters / 1000;
-    const avgPaceSec = distanceKm >= 0.03 && elapsedSec > 0 ? elapsedSec / distanceKm : null;
-    const instPaceSec = State.paused ? null : getInstantPaceSec();
+    const avgPaceSec = distanceKm >= 0.015 && elapsedSec > 0 ? elapsedSec / distanceKm : null;
+    const instPaceSec = (State.paused || State.autoPaused) ? null : getInstantPaceSec();
     const estKcal = global.NutriData?.Store
       ? global.NutriData.Store.estimateCardioKcal({
           modality: State.modality,
@@ -258,14 +414,23 @@
     return {
       active: State.active,
       paused: State.paused,
+      autoPaused: State.autoPaused,
       modality: State.modality,
       elapsedSec,
+      elapsedTotalSec,
       elapsedText: formatClock(elapsedSec),
       distanceKm: Number(distanceKm.toFixed(2)),
       avgPace: formatPaceSec(avgPaceSec),
       instantPace: formatPaceSec(instPaceSec),
       elevationGainM: Math.round(State.elevationGainM),
+      maxElevationM: State.maxElevationM !== null ? Math.round(State.maxElevationM) : null,
       accuracyMeters: State.accuracyMeters,
+      headingDeg: Math.round(State.headingDeg || 0),
+      cardinal: headingToCardinal(State.headingDeg || 0),
+      mapLayer: State.mapLayer,
+      is3d: State.is3d,
+      locationName: State.locationName,
+      weatherTempC: State.weatherTempC,
       wakeLockActive: Boolean(State.wakeLock),
       nativeBgGpsActive: Boolean(State.usingNativeBgGps),
       pointsCount: State.points.length,
@@ -288,7 +453,10 @@
         totalPausedMs: State.totalPausedMs,
         distanceMeters: State.distanceMeters,
         elevationGainM: State.elevationGainM,
+        maxElevationM: State.maxElevationM,
         lastAltitude: State.lastAltitude,
+        locationName: State.locationName,
+        weatherTempC: State.weatherTempC,
         points: State.points.slice(-1200),
         splits: State.splits,
         nextSplitMeters: State.nextSplitMeters,
@@ -324,8 +492,58 @@
     }
   }
 
-  function getTileUrl() {
-    return OSM_TILES_URL;
+  function buildHeadingMarkerIcon(deg = 0) {
+    return global.L.divIcon({
+      className: 'gps-heading-marker-wrap',
+      iconSize: [34, 34],
+      iconAnchor: [17, 17],
+      html: `<div class="gps-heading-cone" style="transform:rotate(${Math.round(deg || 0)}deg)"></div><div class="gps-heading-dot"></div>`
+    });
+  }
+
+  function applyMapLayerTo(mapObj, currentTile, containerEl, layerId) {
+    const cfg = MAP_LAYERS[layerId] || MAP_LAYERS.standard;
+    if (currentTile && mapObj) {
+      try { mapObj.removeLayer(currentTile); } catch { /* ignore */ }
+    }
+    const tile = global.L.tileLayer(cfg.url, { attribution: cfg.attr, maxZoom: 19 }).addTo(mapObj);
+    if (containerEl) {
+      containerEl.classList.toggle('gps-layer-dark', Boolean(cfg.darkFilter));
+      containerEl.classList.toggle('gps-layer-heat', cfg.id === 'heat');
+    }
+    return { tile, cfg };
+  }
+
+  function setLiveMapLayer(layerId) {
+    if (!MAP_LAYERS[layerId]) return;
+    State.mapLayer = layerId;
+    saveSettings({ mapLayer: layerId });
+    if (State.liveMap) {
+      const el = State.liveMap.getContainer();
+      const { tile, cfg } = applyMapLayerTo(State.liveMap, State.liveTileLayer, el, layerId);
+      State.liveTileLayer = tile;
+      if (State.livePolyline) State.livePolyline.setStyle({ color: cfg.lineColor });
+    }
+    notifyUpdate();
+  }
+
+  function cycleLiveMapLayer() {
+    const order = ['standard', 'satellite', 'terrain', 'heat'];
+    const idx = order.indexOf(State.mapLayer);
+    const next = order[(idx + 1) % order.length];
+    setLiveMapLayer(next);
+    return MAP_LAYERS[next];
+  }
+
+  function toggle3dTilt() {
+    State.is3d = !State.is3d;
+    if (State.liveMap) {
+      const el = State.liveMap.getContainer();
+      if (el) el.classList.toggle('gps-map-3d', State.is3d);
+      setTimeout(() => State.liveMap && State.liveMap.invalidateSize(), 260);
+    }
+    notifyUpdate();
+    return State.is3d;
   }
 
   function ensureLiveMap(containerId) {
@@ -335,15 +553,17 @@
 
     if (!State.liveMap) {
       const firstPt = State.points[0] ? [State.points[0].lat, State.points[0].lng] : [-15.793889, -47.882778];
-      const zoom = State.points.length > 0 ? 16 : 4;
-      State.liveMap = global.L.map(el, { zoomControl: true, attributionControl: false }).setView(firstPt, zoom);
-      global.L.tileLayer(getTileUrl(), { attribution: TILES_ATTR, maxZoom: 19 }).addTo(State.liveMap);
+      const zoom = State.points.length > 0 ? 17 : 4;
+      State.liveMap = global.L.map(el, { zoomControl: false, attributionControl: false }).setView(firstPt, zoom);
+      const { tile, cfg } = applyMapLayerTo(State.liveMap, null, el, State.mapLayer);
+      State.liveTileLayer = tile;
+      el.classList.toggle('gps-map-3d', State.is3d);
       State.livePolyline = global.L.polyline(
         State.points.map((p) => [p.lat, p.lng]),
-        { color: '#A3E635', weight: 5, opacity: 0.95, lineJoin: 'round' }
+        { color: cfg.lineColor, weight: 5, opacity: 0.96, lineJoin: 'round' }
       ).addTo(State.liveMap);
     }
-    setTimeout(() => State.liveMap && State.liveMap.invalidateSize(), 120);
+    setTimeout(() => State.liveMap && State.liveMap.invalidateSize(), 140);
     return State.liveMap;
   }
 
@@ -355,28 +575,44 @@
     }
     if (!State.liveStartMarker && State.points.length === 1) {
       State.liveStartMarker = global.L.circleMarker(latlng, {
-        radius: 6, color: '#1A2E05', fillColor: '#A3E635', fillOpacity: 1, weight: 2
+        radius: 6, color: '#1A2E05', fillColor: '#A3E635', fillOpacity: 1, weight: 2.5
       }).addTo(State.liveMap);
     }
     if (!State.livePosMarker) {
-      State.livePosMarker = global.L.circleMarker(latlng, {
-        radius: 7, color: '#083344', fillColor: '#22D3EE', fillOpacity: 1, weight: 2.5
+      State.livePosMarker = global.L.marker(latlng, {
+        icon: buildHeadingMarkerIcon(State.headingDeg),
+        interactive: false
       }).addTo(State.liveMap);
     } else {
       State.livePosMarker.setLatLng(latlng);
+      State.livePosMarker.setIcon(buildHeadingMarkerIcon(State.headingDeg));
     }
-    State.liveMap.setView(latlng, Math.max(State.liveMap.getZoom(), 16), { animate: true });
+    State.liveMap.setView(latlng, Math.max(State.liveMap.getZoom(), 17), { animate: true });
   }
 
   function handlePosition(pos, explicitTimeMs = null) {
-    const { latitude: lat, longitude: lng, altitude: alt, accuracy } = pos.coords;
+    const { latitude: lat, longitude: lng, altitude: alt, accuracy, heading } = pos.coords;
     State.accuracyMeters = Number.isFinite(accuracy) ? Math.round(accuracy) : null;
+    if (Number.isFinite(heading) && heading >= 0) {
+      State.headingDeg = heading;
+    }
+
+    // Dispara busca única de Cidade/Estado + Temperatura assim que obtém a 1ª coordenada válida
+    if (!State.envFetched && Number.isFinite(lat) && Number.isFinite(lng)) {
+      State.envFetched = true;
+      fetchLocationAndWeather(lat, lng).then((env) => {
+        if (env.locationName) State.locationName = env.locationName;
+        if (env.weatherTempC !== null) State.weatherTempC = env.weatherTempC;
+        persistState();
+        notifyUpdate();
+      }).catch(() => {});
+    }
+
     if (!State.active || State.paused) {
       notifyUpdate();
       return;
     }
 
-    // Filtro anti-ruído calibrado para corrida/caminhada (tolera até 80m em ruas arborizadas)
     if (State.points.length > 0 && Number.isFinite(accuracy) && accuracy > 80) {
       notifyUpdate();
       return;
@@ -385,21 +621,38 @@
     const now = Number.isFinite(explicitTimeMs) ? explicitTimeMs : Date.now();
     if (State.points.length > 0) {
       const prev = State.points[State.points.length - 1];
-      if (now <= prev.tMs) return; // evita duplicata ao drenar buffer nativo
+      if (now <= prev.tMs) return;
       const dist = haversineMeters(prev.lat, prev.lng, lat, lng);
       const dtSec = Math.max(0.5, (now - prev.tMs) / 1000);
       const speedKmh = (dist / dtSec) * 3.6;
 
-      // Limiar dinâmico de movimento: ignora deriva parado sem descartar caminhada/corrida contínua
       const acc = Number.isFinite(accuracy) ? accuracy : 15;
       const minMoveM = Math.max(3.5, Math.min(12, acc * 0.35));
       const maxSpeed = State.modality === 'bicicleta' ? 85 : 45;
       if (dist < minMoveM || speedKmh > maxSpeed) {
+        // Auto-Pause opcional se parado há mais de 12s
+        const cfg = loadSettings();
+        if (cfg.autoPause && !State.autoPaused && State.lastMoveAtMs && (now - State.lastMoveAtMs > 12000)) {
+          State.autoPaused = true;
+          State.pausedAtMs = now;
+        }
         notifyUpdate();
         return;
       }
 
+      // Retoma automaticamente do Auto-Pause ao voltar a se mover
+      if (State.autoPaused) {
+        if (State.pausedAtMs) State.totalPausedMs += Math.max(0, now - State.pausedAtMs);
+        State.autoPaused = false;
+        State.pausedAtMs = null;
+      }
+
+      if (!Number.isFinite(heading) || heading < 0) {
+        State.headingDeg = computeBearingDeg(prev.lat, prev.lng, lat, lng);
+      }
+
       State.distanceMeters += dist;
+      State.lastMoveAtMs = now;
       if (Number.isFinite(alt) && State.lastAltitude !== null) {
         const diff = alt - State.lastAltitude;
         if (diff >= 2 && diff < 45) {
@@ -411,8 +664,13 @@
       } else if (Number.isFinite(alt)) {
         State.lastAltitude = alt;
       }
-    } else if (Number.isFinite(alt)) {
-      State.lastAltitude = alt;
+    } else {
+      State.lastMoveAtMs = now;
+      if (Number.isFinite(alt)) State.lastAltitude = alt;
+    }
+
+    if (Number.isFinite(alt) && (State.maxElevationM === null || alt > State.maxElevationM)) {
+      State.maxElevationM = alt;
     }
 
     State.points.push({
@@ -423,17 +681,19 @@
       cumDistM: State.distanceMeters
     });
 
-    // Verifica novos splits de 1 km
     const elapsedSec = getElapsedMovingSec();
     while (State.distanceMeters >= State.nextSplitMeters) {
       const splitSec = Math.max(1, elapsedSec - State.lastSplitElapsedSec);
       const splitElev = Math.round(State.elevationGainM - State.lastSplitElevM);
+      const kmNum = Math.round(State.nextSplitMeters / 1000);
+      const paceText = formatPaceSec(splitSec);
       State.splits.push({
-        km: Math.round(State.nextSplitMeters / 1000),
+        km: kmNum,
         splitSec,
-        pace: formatPaceSec(splitSec),
+        pace: paceText,
         elevGainM: Math.max(0, splitElev)
       });
+      speakSplitAnnouncement(kmNum, paceText);
       State.lastSplitElapsedSec = elapsedSec;
       State.lastSplitElevM = State.elevationGainM;
       State.nextSplitMeters += 1000;
@@ -495,15 +755,14 @@
             State.nativeWatcherId = handle;
           }).catch(() => {});
         }
-      } catch { /* ignore listener setup error */ }
+      } catch { /* ignore */ }
 
       Promise.resolve(bgGeo.startTracking({ reset: !isResume })).then(() => {
         if (isResume) syncNativeBuffer();
         notifyUpdate();
       }).catch((err) => {
         State.usingNativeBgGps = false;
-        if (onError) onError(err?.message || 'Conceda a permissão de Localização e Notificação e toque em Iniciar novamente.');
-        // Fallback para geolocation padrão caso o serviço nativo aguarde permissão
+        if (onError) onError(err?.message || 'Conceda a permissão de Localização e toque em Iniciar novamente.');
         startBrowserWatch(onError);
       });
       return;
@@ -536,14 +795,20 @@
     if (onUpdate) State.onUpdate = onUpdate;
     State.active = true;
     State.paused = false;
+    State.autoPaused = false;
     State.modality = modality;
     State.startedAtMs = Date.now();
     State.pausedAtMs = null;
     State.totalPausedMs = 0;
+    State.lastMoveAtMs = Date.now();
     State.distanceMeters = 0;
     State.elevationGainM = 0;
+    State.maxElevationM = null;
     State.lastAltitude = null;
     State.accuracyMeters = null;
+    State.locationName = '';
+    State.weatherTempC = null;
+    State.envFetched = false;
     State.points = [];
     State.splits = [];
     State.nextSplitMeters = 1000;
@@ -554,7 +819,6 @@
     if (State.liveStartMarker && State.liveMap) { State.liveMap.removeLayer(State.liveStartMarker); State.liveStartMarker = null; }
     if (State.livePosMarker && State.liveMap) { State.liveMap.removeLayer(State.livePosMarker); State.livePosMarker = null; }
 
-    // Atualiza a UI primeiro para tornar #gpsLiveTelemetryWrap visível antes de inicializar o mapa Leaflet
     persistState();
     notifyUpdate();
     try { ensureLiveMap(mapContainerId); } catch { /* ignore */ }
@@ -564,47 +828,63 @@
     State.clockId = setInterval(notifyUpdate, 1000);
   }
 
-  function togglePause() {
+  function setPaused(shouldPause) {
     if (!State.active) return;
-    if (!State.paused) {
+    if (shouldPause && !State.paused) {
       State.paused = true;
+      State.autoPaused = false;
       State.pausedAtMs = Date.now();
-    } else {
+    } else if (!shouldPause && (State.paused || State.autoPaused)) {
       if (State.pausedAtMs) {
         State.totalPausedMs += Math.max(0, Date.now() - State.pausedAtMs);
       }
       State.paused = false;
+      State.autoPaused = false;
       State.pausedAtMs = null;
+      State.lastMoveAtMs = Date.now();
       acquireWakeLock();
     }
     persistState();
     notifyUpdate();
   }
 
-  function stopAndCollect() {
+  function togglePause() {
+    setPaused(!State.paused);
+  }
+
+  function collectDraftWithoutStopping() {
     const snap = getSnapshot();
     const dObj = new Date(State.startedAtMs || Date.now());
     const date = `${dObj.getFullYear()}-${String(dObj.getMonth() + 1).padStart(2, '0')}-${String(dObj.getDate()).padStart(2, '0')}`;
     const time = `${String(dObj.getHours()).padStart(2, '0')}:${String(dObj.getMinutes()).padStart(2, '0')}`;
     const modTitles = {
-      corrida_ar_livre: 'Corrida GPS',
-      caminhada_ar_livre: 'Caminhada GPS',
-      bicicleta: 'Pedal GPS'
+      corrida_ar_livre: 'Corrida ao ar livre',
+      caminhada_ar_livre: 'Caminhada ao ar livre',
+      bicicleta: 'Pedalada ao ar livre'
     };
-    const payload = {
+    return {
       date,
       time,
       modality: State.modality,
-      title: modTitles[State.modality] || 'Cardio GPS',
+      title: modTitles[State.modality] || 'Corrida GPS',
       distanceKm: snap.distanceKm,
       durationSec: snap.elapsedSec,
+      elapsedTotalSec: snap.elapsedTotalSec,
       durationText: snap.elapsedText,
       pace: snap.avgPace !== '—' ? snap.avgPace : '',
       elevationGainM: snap.elevationGainM,
+      maxElevationM: snap.maxElevationM,
+      mapStyle: State.mapLayer,
+      locationName: State.locationName,
+      weatherTempC: State.weatherTempC,
       splits: snap.splits,
       routePoints: downsampleRoute(State.points.map((p) => [p.lat, p.lng]), 280),
       source: 'gps_live'
     };
+  }
+
+  function stopAndCollect() {
+    const payload = collectDraftWithoutStopping();
     discard();
     return payload;
   }
@@ -612,6 +892,7 @@
   function discard() {
     State.active = false;
     State.paused = false;
+    State.autoPaused = false;
     const bgGeo = getNativeBgGeoPlugin();
     if (bgGeo && typeof bgGeo.stopTracking === 'function') {
       try { bgGeo.stopTracking(); } catch { /* ignore */ }
@@ -649,14 +930,19 @@
       State.totalPausedMs = Number(saved.totalPausedMs) || 0;
       State.distanceMeters = Number(saved.distanceMeters) || 0;
       State.elevationGainM = Number(saved.elevationGainM) || 0;
+      State.maxElevationM = saved.maxElevationM ?? null;
       State.lastAltitude = saved.lastAltitude ?? null;
+      State.locationName = saved.locationName || '';
+      State.weatherTempC = saved.weatherTempC ?? null;
+      State.envFetched = Boolean(saved.locationName);
       State.points = Array.isArray(saved.points) ? saved.points : [];
       State.splits = Array.isArray(saved.splits) ? saved.splits : [];
       State.nextSplitMeters = Number(saved.nextSplitMeters) || 1000;
       State.lastSplitElapsedSec = Number(saved.lastSplitElapsedSec) || 0;
       State.lastSplitElevM = Number(saved.lastSplitElevM) || 0;
 
-      ensureLiveMap(mapContainerId);
+      notifyUpdate();
+      try { ensureLiveMap(mapContainerId); } catch { /* ignore */ }
       if (State.points.length > 0) {
         const last = State.points[State.points.length - 1];
         updateLiveMapPoint(last.lat, last.lng);
@@ -672,32 +958,112 @@
     }
   }
 
-  function renderSavedRouteMap(containerId, routePoints) {
+  function stopDetailReplay() {
+    if (State.detailReplayTimer) {
+      clearInterval(State.detailReplayTimer);
+      State.detailReplayTimer = null;
+    }
+    if (State.detailMap) {
+      if (State.detailReplayMarker) {
+        try { State.detailMap.removeLayer(State.detailReplayMarker); } catch { /* ignore */ }
+        State.detailReplayMarker = null;
+      }
+      if (State.detailReplayPoly) {
+        try { State.detailMap.removeLayer(State.detailReplayPoly); } catch { /* ignore */ }
+        State.detailReplayPoly = null;
+      }
+    }
+  }
+
+  function renderSavedRouteMap(containerId, routePoints, { mapStyle = 'standard', hideStartEnd = false } = {}) {
     if (typeof global.L === 'undefined') return;
     const el = document.getElementById(containerId);
     if (!el) return;
+    stopDetailReplay();
     if (State.detailMap) {
       State.detailMap.remove();
       State.detailMap = null;
     }
-    if (!Array.isArray(routePoints) || routePoints.length < 2) {
-      el.innerHTML = '<p class="muted small" style="padding:18px;text-align:center;">Esta sessão não possui pontos de mapa GPS.</p>';
+    const pts = hideStartEnd ? trimRoutePrivacy(routePoints, 180) : (Array.isArray(routePoints) ? routePoints : []);
+    State.detailRoutePoints = pts;
+    if (pts.length < 2) {
+      el.innerHTML = '<div style="height:100%;display:flex;align-items:center;justify-content:center;padding:18px;text-align:center;" class="muted small">Esta atividade não possui trajeto GPS registrado.</div>';
       return;
     }
     el.innerHTML = '';
-    const map = global.L.map(el, { zoomControl: true, attributionControl: false });
-    global.L.tileLayer(getTileUrl(), { attribution: TILES_ATTR, maxZoom: 19 }).addTo(map);
-    const poly = global.L.polyline(routePoints, { color: '#A3E635', weight: 5, opacity: 0.95, lineJoin: 'round' }).addTo(map);
-    global.L.circleMarker(routePoints[0], { radius: 6, color: '#1A2E05', fillColor: '#A3E635', fillOpacity: 1, weight: 2 })
+    const map = global.L.map(el, { zoomControl: false, attributionControl: false });
+    const { tile, cfg } = applyMapLayerTo(map, null, el, mapStyle || 'standard');
+    State.detailTileLayer = tile;
+
+    // Borda escura + linha Volt para destaque máximo estilo Strava
+    global.L.polyline(pts, { color: '#0B0E14', weight: 8, opacity: 0.65, lineJoin: 'round' }).addTo(map);
+    const poly = global.L.polyline(pts, { color: cfg.lineColor, weight: 5, opacity: 0.98, lineJoin: 'round' }).addTo(map);
+
+    global.L.circleMarker(pts[0], { radius: 6.5, color: '#FFFFFF', fillColor: '#A3E635', fillOpacity: 1, weight: 2.5 })
       .bindTooltip('Início').addTo(map);
-    global.L.circleMarker(routePoints[routePoints.length - 1], { radius: 6, color: '#4C0519', fillColor: '#FB7185', fillOpacity: 1, weight: 2 })
-      .bindTooltip('Chegada').addTo(map);
-    map.fitBounds(poly.getBounds(), { padding: [24, 24] });
+
+    const finishIcon = global.L.divIcon({
+      className: 'gps-finish-pin',
+      iconSize: [22, 22],
+      iconAnchor: [11, 11],
+      html: '🏁'
+    });
+    global.L.marker(pts[pts.length - 1], { icon: finishIcon }).bindTooltip('Chegada').addTo(map);
+
+    map.fitBounds(poly.getBounds(), { padding: [28, 28] });
     State.detailMap = map;
-    setTimeout(() => map.invalidateSize(), 120);
+    setTimeout(() => map.invalidateSize(), 140);
   }
 
-  // Reativa Wake Lock e sincroniza pontos coletados no serviço nativo ao desbloquear a tela
+  function replaySavedRoute(onDone) {
+    if (!State.detailMap || State.detailRoutePoints.length < 2) {
+      if (onDone) onDone();
+      return false;
+    }
+    stopDetailReplay();
+    const pts = State.detailRoutePoints;
+    const totalSteps = Math.min(90, Math.max(24, pts.length));
+    let step = 0;
+    const drawn = [pts[0]];
+    State.detailReplayPoly = global.L.polyline(drawn, { color: '#22D3EE', weight: 6, opacity: 1 }).addTo(State.detailMap);
+    State.detailReplayMarker = global.L.circleMarker(pts[0], {
+      radius: 8, color: '#0B0E14', fillColor: '#22D3EE', fillOpacity: 1, weight: 3
+    }).addTo(State.detailMap);
+
+    State.detailReplayTimer = setInterval(() => {
+      step++;
+      const idx = Math.min(pts.length - 1, Math.round((step / totalSteps) * (pts.length - 1)));
+      const sub = pts.slice(0, idx + 1);
+      State.detailReplayPoly.setLatLngs(sub);
+      State.detailReplayMarker.setLatLng(pts[idx]);
+      if (step >= totalSteps) {
+        setTimeout(() => {
+          stopDetailReplay();
+          if (onDone) onDone();
+        }, 700);
+        clearInterval(State.detailReplayTimer);
+        State.detailReplayTimer = null;
+      }
+    }, 45);
+    return true;
+  }
+
+  // Bússola do dispositivo (opcional quando suportada)
+  if (typeof global.addEventListener === 'function') {
+    global.addEventListener('deviceorientation', (ev) => {
+      if (!State.active || State.paused) return;
+      const heading = Number.isFinite(ev.webkitCompassHeading)
+        ? ev.webkitCompassHeading
+        : (Number.isFinite(ev.alpha) ? (360 - ev.alpha) % 360 : null);
+      if (heading !== null) {
+        State.headingDeg = heading;
+        if (State.livePosMarker) {
+          State.livePosMarker.setIcon(buildHeadingMarkerIcon(heading));
+        }
+      }
+    });
+  }
+
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && State.active && !State.paused) {
       acquireWakeLock();
@@ -709,31 +1075,43 @@
     if (!State.liveMap) return;
     if (State.points.length > 0) {
       const last = State.points[State.points.length - 1];
-      State.liveMap.setView([last.lat, last.lng], Math.max(State.liveMap.getZoom(), 16), { animate: true });
+      State.liveMap.setView([last.lat, last.lng], Math.max(State.liveMap.getZoom(), 17), { animate: true });
     } else if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition((pos) => {
-        State.liveMap.setView([pos.coords.latitude, pos.coords.longitude], 16, { animate: true });
+        State.liveMap.setView([pos.coords.latitude, pos.coords.longitude], 17, { animate: true });
       }, () => {}, { enableHighAccuracy: true, timeout: 8000 });
     }
   }
 
   global.NutriGpsTracker = {
+    MAP_LAYERS,
+    loadSettings,
+    saveSettings,
     haversineMeters,
     formatPaceSec,
     formatClock,
     downsampleRoute,
+    trimRoutePrivacy,
     computeSplitsFromTrack,
     parseGpxXml,
     buildGpxXml,
+    fetchLocationAndWeather,
     ensureLiveMap,
+    setLiveMapLayer,
+    cycleLiveMapLayer,
+    toggle3dTilt,
     recenter,
     start,
+    setPaused,
     togglePause,
+    collectDraftWithoutStopping,
     stopAndCollect,
     discard,
     restoreIfActive,
     getSnapshot,
     renderSavedRouteMap,
+    replaySavedRoute,
+    stopDetailReplay,
     isActive: () => State.active
   };
 })(window);

@@ -19,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="style.css?v=75" />
+  <link rel="stylesheet" href="style.css?v=76" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
@@ -37,7 +37,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v75</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v76</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -1169,84 +1169,204 @@
         <!-- VIEW: CORRIDA (GRAVADOR GPS AO VIVO ESTILO STRAVA + MAPA + PRS) -->
         <!-- =============================================================== -->
         <section class="view" id="view-running">
-          <!-- Estado 1: Preparar / Iniciar Exercício (oculto enquanto AO VIVO) -->
-          <div class="card mb-20 running-hero-card" id="gpsIdleCard">
-            <div class="running-card-head">
-              <div class="running-head-left">
-                <span class="running-icon-badge volt" aria-hidden="true">
-                  <span class="material-symbols-outlined">directions_run</span>
-                </span>
+          <!-- Estado 1: Launcher de Treinos Estilo Strava (oculto enquanto AO VIVO) -->
+          <div id="gpsIdleCard" class="mb-20">
+            <div class="run-launcher-stack">
+              <div class="run-sport-card">
+                <div class="run-sport-card-top">
+                  <div class="run-sport-title-wrap">
+                    <span class="material-symbols-outlined run-sport-ico" aria-hidden="true">directions_run</span>
+                    <h2>Corrida</h2>
+                  </div>
+                  <span class="small muted">GPS 2º plano</span>
+                </div>
+                <button type="button" class="btn btn-primary run-sport-start-btn" data-quick-start-sport="corrida_ar_livre" id="gpsStartBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                  <span>Início</span>
+                </button>
+              </div>
+
+              <div class="run-sport-card">
+                <div class="run-sport-card-top">
+                  <div class="run-sport-title-wrap">
+                    <span class="material-symbols-outlined run-sport-ico" aria-hidden="true">directions_walk</span>
+                    <h2>Caminhada</h2>
+                  </div>
+                  <span class="small muted">GPS 2º plano</span>
+                </div>
+                <button type="button" class="btn btn-primary run-sport-start-btn" data-quick-start-sport="caminhada_ar_livre">
+                  <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                  <span>Início</span>
+                </button>
+              </div>
+
+              <button type="button" class="run-more-sports-btn" id="runMoreSportsBtn" aria-expanded="false">
+                <span>Mais esportes</span>
+                <span class="material-symbols-outlined" id="runMoreSportsChevron" aria-hidden="true">expand_more</span>
+              </button>
+
+              <div id="runMoreSportsPanel" class="run-more-sports-panel hidden">
+                <button type="button" class="run-mini-sport-btn" data-quick-start-sport="bicicleta">
+                  <span class="material-symbols-outlined" aria-hidden="true">directions_bike</span>
+                  <div>
+                    <strong>Ciclismo ao ar livre</strong>
+                    <small class="muted">Rastreamento GPS + velocidade</small>
+                  </div>
+                  <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                </button>
+                <button type="button" class="run-mini-sport-btn" id="runGoTreadmillBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">sprint</span>
+                  <div>
+                    <strong>Esteira / Registro Manual</strong>
+                    <small class="muted">Inclinação ACSM ou Print</small>
+                  </div>
+                  <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                </button>
+                <button type="button" class="run-mini-sport-btn" id="runManageGearBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">steps</span>
+                  <div>
+                    <strong>Meus Tênis &amp; Equipamentos</strong>
+                    <small class="muted" id="runGearSummaryHint">Acompanhe a km dos seus tênis</small>
+                  </div>
+                  <span class="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                </button>
+              </div>
+
+              <!-- Card Força para quem corre (integrado com Exercícios/Calistenia) -->
+              <div class="run-strength-promo" id="runStrengthPromoBtn" role="button" tabindex="0">
                 <div>
-                  <span class="eyebrow">Modalidade</span>
-                  <h2>Treino de Corrida</h2>
+                  <span class="eyebrow">Treino Complementar</span>
+                  <h3>Força para quem corre &rsaquo;</h3>
+                  <p class="small muted">Fortaleça core, pernas e estabilidade para absorver o impacto e manter o ritmo sem fadiga.</p>
+                </div>
+                <span class="run-strength-promo-badge" aria-hidden="true">
+                  <span class="material-symbols-outlined">fitness_center</span>
+                </span>
+              </div>
+            </div>
+            <!-- Select oculto mantido para compatibilidade -->
+            <select id="gpsModalitySelect" class="hidden" aria-hidden="true">
+              <option value="corrida_ar_livre">Corrida ao ar livre</option>
+              <option value="caminhada_ar_livre">Caminhada ao ar livre</option>
+              <option value="bicicleta">Bicicleta</option>
+            </select>
+          </div>
+
+          <!-- Estado 2: Cockpit Full-Screen AO VIVO (Estilo Strava) -->
+          <div id="gpsLiveTelemetryWrap" class="hidden run-cockpit-overlay">
+            <div class="run-cockpit-map-wrap" id="gpsCockpitMapWrap">
+              <div id="gpsLiveMap" class="run-cockpit-map"></div>
+
+              <!-- Botões flutuantes topo -->
+              <div class="run-cockpit-top-bar">
+                <button type="button" class="run-float-circle" id="gpsMinimizeBtn" title="Voltar sem encerrar a corrida" aria-label="Minimizar">
+                  <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+                </button>
+                <div class="run-cockpit-top-right">
+                  <button type="button" class="run-float-circle" id="gpsSettingsBtn" title="Configurações do gravador" aria-label="Configurações">
+                    <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+                  </button>
+                  <button type="button" class="run-float-circle run-compass-btn" id="gpsCompassBtn" title="Direção / Bússola">
+                    <span id="gpsCompassDir">N</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Popover de Configurações do Gravador -->
+              <div id="gpsSettingsPopover" class="run-settings-popover hidden">
+                <label class="run-setting-row">
+                  <span>Pausa automática (Auto-Pause)</span>
+                  <input type="checkbox" id="gpsAutoPauseToggle" />
+                </label>
+                <label class="run-setting-row">
+                  <span>Avisos de voz a cada km</span>
+                  <input type="checkbox" id="gpsVoiceSplitsToggle" checked />
+                </label>
+                <button type="button" class="btn btn-secondary btn-xs btn-full mt-8" id="gpsPocketModeBtn">🌙 Ativar Modo Bolso</button>
+              </div>
+
+              <!-- Controles laterais direitos do mapa (Camadas, 3D, Centralizar) -->
+              <div class="run-cockpit-right-stack">
+                <button type="button" class="run-float-circle" id="gpsLayerToggleBtn" title="Trocar estilo do mapa (Padrão, Satélite, Terreno)" aria-label="Camadas do mapa">
+                  <span class="material-symbols-outlined" aria-hidden="true">layers</span>
+                </button>
+                <button type="button" class="run-float-circle run-3d-btn" id="gps3dToggleBtn" title="Alternar visão 3D inclinada">
+                  <span>3D</span>
+                </button>
+                <button type="button" class="run-float-circle" id="gpsRecenterBtn" title="Centralizar na minha posição" aria-label="Centralizar GPS">
+                  <span class="material-symbols-outlined" aria-hidden="true">explore</span>
+                </button>
+              </div>
+
+              <!-- Info GPS inferior esquerdo -->
+              <div class="run-cockpit-gps-pill" id="gpsInfoPill">
+                <span class="material-symbols-outlined" style="font-size:15px;" aria-hidden="true">info</span>
+                <span id="gpsLiveHint">Buscando sinal GPS...</span>
+              </div>
+            </div>
+
+            <!-- Card flutuante de Telemetria + Controles Inferiores -->
+            <div class="run-cockpit-sheet" id="gpsTelemetrySheet">
+              <div class="run-telemetry-card" id="gpsTelemetryCard">
+                <div class="run-telemetry-head" id="gpsTelemetryHead">
+                  <span id="gpsLiveModLabel">Corrida</span>
+                  <button type="button" class="run-expand-btn" id="gpsExpandMetricsBtn" title="Expandir números em tela cheia" aria-label="Expandir métricas">
+                    <span class="material-symbols-outlined" id="gpsExpandIcon" aria-hidden="true">open_in_full</span>
+                  </button>
+                </div>
+
+                <div class="run-telemetry-triple">
+                  <div class="run-t-col">
+                    <strong class="run-t-val" id="gpsLiveClock">00:00</strong>
+                    <span class="run-t-lbl">Tempo</span>
+                  </div>
+                  <div class="run-t-col run-t-col-center">
+                    <strong class="run-t-val-hero" id="gpsLiveAvgPace">—</strong>
+                    <span class="run-t-lbl" id="gpsPaceLabel">Média parcial (/km)</span>
+                  </div>
+                  <div class="run-t-col">
+                    <strong class="run-t-val" id="gpsLiveDist">0,00</strong>
+                    <span class="run-t-lbl">Distância (km)</span>
+                  </div>
+                </div>
+
+                <div class="run-telemetry-extra-row">
+                  <span id="gpsLiveExtra">Pace atual — · +0 m · 0 kcal</span>
+                  <span class="badge badge-accent hidden" id="gpsLiveStatusBadge">AO VIVO</span>
+                </div>
+
+                <div id="gpsLiveSplitsWrap" class="hidden run-live-splits-strip">
+                  <div id="gpsLiveSplitsList" class="gps-splits-row"></div>
+                </div>
+              </div>
+
+              <!-- Controles Inferiores: 1 botão Pausar enquanto ativo; 2 botões Retomar + Concluir quando pausado -->
+              <div class="run-cockpit-actions" id="gpsActiveActionsRow">
+                <button type="button" class="btn btn-primary run-cockpit-pause-main" id="gpsPauseBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">pause</span>
+                  <span>Pausar</span>
+                </button>
+                <div class="run-cockpit-paused-row hidden" id="gpsPausedActionsRow">
+                  <button type="button" class="btn btn-primary run-cockpit-resume-btn" id="gpsResumeBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                    <span>Retomar</span>
+                  </button>
+                  <button type="button" class="btn run-cockpit-finish-btn" id="gpsFinishBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">stop</span>
+                    <span>Concluir</span>
+                  </button>
                 </div>
               </div>
             </div>
-
-            <div class="running-start-stack mt-12">
-              <select id="gpsModalitySelect" class="input running-modality-select" aria-label="Modalidade do exercício">
-                <option value="corrida_ar_livre">Corrida ao ar livre</option>
-                <option value="caminhada_ar_livre">Caminhada ao ar livre</option>
-                <option value="bicicleta">Bicicleta</option>
-              </select>
-              <button type="button" class="btn btn-primary running-start-cta" id="gpsStartBtn">
-                <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
-                <span>INICIAR EXERCÍCIO</span>
-              </button>
-            </div>
           </div>
 
-          <!-- Estado 2: Cockpit AO VIVO (Mapa no topo + Grid 2x2 + Controles) -->
-          <div id="gpsLiveTelemetryWrap" class="hidden mb-20">
-            <div class="running-live-bar mb-12">
-              <span class="badge badge-accent" id="gpsLiveStatusBadge">AO VIVO</span>
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span class="small muted" id="gpsLiveHint">🔒 Tela ativa</span>
-                <button type="button" class="btn btn-secondary btn-xs" id="gpsPocketModeBtn" title="Escurece a tela mantendo o GPS ligado no bolso">🌙 Modo Bolso</button>
-              </div>
+          <!-- Banner discreto caso o usuário minimize o cockpit durante uma corrida ativa -->
+          <div id="gpsMinimizedBanner" class="run-minimized-banner hidden mb-16">
+            <div>
+              <strong>📡 Corrida gravando em andamento</strong>
+              <div class="small muted" id="gpsMinimizedText">0,00 km · 00:00</div>
             </div>
-
-            <div class="gps-map-stage">
-              <div id="gpsLiveMap" class="gps-map-box"></div>
-              <button type="button" class="gps-recenter-btn" id="gpsRecenterBtn" title="Centralizar na minha posição" aria-label="Centralizar GPS">
-                <span class="material-symbols-outlined" aria-hidden="true">my_location</span>
-              </button>
-            </div>
-
-            <div class="gps-telemetry-grid mt-12">
-              <div class="gps-metric-box">
-                <span class="small muted">Distância</span>
-                <strong class="gps-metric-big" id="gpsLiveDist">0 km</strong>
-              </div>
-              <div class="gps-metric-box">
-                <span class="small muted">Tempo</span>
-                <strong class="gps-metric-big" id="gpsLiveClock">00:00</strong>
-              </div>
-              <div class="gps-metric-box">
-                <span class="small muted">Pace Médio</span>
-                <strong class="gps-metric-big" id="gpsLiveAvgPace">—</strong>
-              </div>
-              <div class="gps-metric-box">
-                <span class="small muted">Pace Atual · Elev · Kcal</span>
-                <strong class="gps-metric-sub" id="gpsLiveExtra">— · +0 m · 0 kcal</strong>
-              </div>
-            </div>
-
-            <div id="gpsLiveSplitsWrap" class="hidden mt-12 card" style="padding:12px;">
-              <span class="eyebrow">Parciais por quilômetro (Splits)</span>
-              <div id="gpsLiveSplitsList" class="gps-splits-row mt-4"></div>
-            </div>
-
-            <div class="card running-live-controls mt-12" id="gpsActiveActionsRow">
-              <div class="running-live-controls-top">
-                <button type="button" class="btn btn-secondary running-ctrl-btn" id="gpsPauseBtn">⏸ Pausar</button>
-                <button type="button" class="btn running-discard-btn" id="gpsDiscardBtn">🗑️ Descartar</button>
-              </div>
-              <button type="button" class="btn btn-primary running-start-cta mt-12" id="gpsFinishBtn">
-                <span class="material-symbols-outlined" aria-hidden="true">sports_score</span>
-                <span>FINALIZAR E SALVAR</span>
-              </button>
-            </div>
+            <button type="button" class="btn btn-primary btn-xs" id="gpsRestoreCockpitBtn">Abrir mapa</button>
           </div>
 
           <div class="card mb-20" id="cardioPrCard">
@@ -3574,48 +3694,284 @@
     </div>
   </div>
 
-  <!-- MODAL DE ROTA GPS & SPLITS (CORRIDA) -->
+  <!-- MODAL DE DETALHES DA CORRIDA + REPLAY + ANÁLISE IA -->
   <div class="modal-backdrop hidden" id="cardioRouteModal" role="dialog" aria-modal="true" aria-labelledby="cardioRouteModalTitle">
-    <div class="modal-card" style="max-width:680px;width:94vw;">
-      <div class="modal-header">
-        <div>
-          <span class="eyebrow" id="cardioRouteModalSub">Rota GPS</span>
-          <h3 id="cardioRouteModalTitle">Mapa da Corrida</h3>
+    <div class="modal-card run-detail-modal-card">
+      <div class="run-detail-hero-map-wrap">
+        <div id="cardioRouteDetailMap" class="run-detail-hero-map"></div>
+        <button type="button" class="run-float-circle run-detail-back" id="cardioRouteModalCloseBtn" aria-label="Fechar">
+          <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+        </button>
+        <div class="run-detail-top-actions">
+          <button type="button" class="run-float-circle" id="cardioDetailShareStickerBtn" title="Compartilhar Stickers Transparentes" aria-label="Compartilhar">
+            <span class="material-symbols-outlined" aria-hidden="true">share</span>
+          </button>
+          <button type="button" class="run-float-circle" id="cardioExportGpxBtn" title="Exportar arquivo .GPX" aria-label="Exportar GPX">
+            <span class="material-symbols-outlined" aria-hidden="true">download</span>
+          </button>
         </div>
-        <button type="button" class="icon-btn" id="cardioRouteModalCloseBtn" aria-label="Fechar">✕</button>
+        <button type="button" class="run-float-circle run-detail-replay-btn" id="cardioReplayRouteBtn" title="Replay animado da rota" aria-label="Replay da rota">
+          <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+        </button>
       </div>
-      <div class="modal-body">
-        <div id="cardioRouteDetailStats" class="gps-telemetry-grid mb-12"></div>
-        <div id="cardioRouteDetailMap" class="gps-map-box"></div>
-        <div id="cardioRouteDetailSplits" class="mt-12"></div>
-        <div class="form-actions mt-12">
-          <button type="button" class="btn btn-primary btn-sm" id="cardioExportGpxBtn">⬇️ Exportar arquivo .GPX</button>
+
+      <div class="modal-body run-detail-body">
+        <div id="cardioYearHighlightBanner" class="run-year-banner mb-12"></div>
+
+        <div class="run-detail-athlete-row mb-12">
+          <span class="run-feed-avatar" id="cardioDetailAvatar">NT</span>
+          <div style="min-width:0;">
+            <strong id="cardioDetailAthleteName">Atleta</strong>
+            <div class="small muted" id="cardioRouteModalSub">Hoje · NutriTrack Pro</div>
+          </div>
         </div>
+
+        <h2 id="cardioRouteModalTitle" class="run-detail-title mb-8">CORRIDA</h2>
+        <p id="cardioDetailDescription" class="small muted mb-12 hidden"></p>
+        <div id="cardioDetailBadgesRow" class="run-detail-badges mb-12"></div>
+        <div id="cardioDetailPhotoWrap" class="hidden mb-12">
+          <img id="cardioDetailPhotoImg" alt="Foto da atividade" class="run-detail-photo" />
+        </div>
+
+        <div id="cardioRouteDetailStats" class="run-detail-metrics-grid mb-16"></div>
+
+        <!-- Card Athlete Intelligence (Análise IA da Corrida) -->
+        <div class="run-ai-intel-card mb-16" id="cardioAiIntelCard">
+          <div class="run-ai-intel-head">
+            <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+            <strong>Análise Inteligente</strong>
+          </div>
+          <p id="cardioAiIntelText" class="small"></p>
+          <button type="button" class="btn btn-primary btn-sm btn-full mt-8" id="cardioAiTellMoreBtn">✨ Diga mais sobre esta corrida</button>
+        </div>
+
+        <div id="cardioDetailPrivateNotesWrap" class="run-private-note-box hidden mb-12">
+          <span class="small muted">🔒 Observações privadas</span>
+          <p id="cardioDetailPrivateNotesText" class="small mt-4"></p>
+        </div>
+
+        <div id="cardioRouteDetailSplits" class="mt-12"></div>
       </div>
     </div>
   </div>
 
-  <!-- MODAL DE NOMEAR CORRIDA AO FINALIZAR -->
+  <!-- TELA COMPLETA "SALVAR ATIVIDADE" (ESTILO STRAVA) -->
   <div class="modal-backdrop hidden" id="gpsFinishNameModal" role="dialog" aria-modal="true" aria-labelledby="gpsFinishNameTitle">
-    <div class="modal-card" style="max-width:440px;width:92vw;">
+    <div class="modal-card run-save-screen-card">
       <div class="modal-header">
-        <div>
-          <span class="eyebrow">Finalizar atividade</span>
-          <h3 id="gpsFinishNameTitle">🏁 Nomear Corrida</h3>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="icon-btn" id="gpsFinishNameCloseBtn" aria-label="Voltar">←</button>
+          <h3 id="gpsFinishNameTitle">Salvar atividade</h3>
         </div>
-        <button type="button" class="icon-btn" id="gpsFinishNameCloseBtn" aria-label="Fechar">✕</button>
+        <span class="small muted" id="gpsFinishSummaryText">0,00 km · 00:00</span>
       </div>
-      <form id="gpsFinishNameForm" class="modal-body">
-        <p class="small muted mb-12" id="gpsFinishSummaryText"></p>
-        <div class="field mb-16">
-          <label for="gpsFinishTitleInput">Nome da atividade</label>
-          <input type="text" id="gpsFinishTitleInput" maxlength="80" placeholder="Ex: Corrida Matinal, Cardio no Parque..." />
+
+      <form id="gpsFinishNameForm" class="run-save-form-body">
+        <div class="run-save-scroll">
+          <div class="field mb-12">
+            <input type="text" id="gpsFinishTitleInput" class="input" maxlength="80" placeholder="Dê um título para sua corrida (ex.: Cardio Matinal)" />
+          </div>
+
+          <div class="field mb-12">
+            <textarea id="gpsFinishDescInput" class="input" rows="2" maxlength="300" placeholder="Como foi? Compartilhe detalhes do treino..."></textarea>
+          </div>
+
+          <div class="field mb-12">
+            <select id="gpsFinishModalitySelect" class="input">
+              <option value="corrida_ar_livre">🏃 Corrida</option>
+              <option value="caminhada_ar_livre">🚶 Caminhada</option>
+              <option value="bicicleta">🚴 Pedalada</option>
+            </select>
+          </div>
+
+          <!-- Prévia do Mapa + Upload de Foto lado a lado -->
+          <div class="run-save-media-grid mb-10">
+            <div class="run-save-map-thumb" id="gpsSaveMapPreviewBox">
+              <div id="gpsSaveMapThumbSvg" class="run-save-map-svg"></div>
+              <span class="run-save-map-style-badge" id="gpsSaveMapStyleBadge">Padrão</span>
+            </div>
+            <label class="run-save-photo-box" for="gpsSavePhotoInput" id="gpsSavePhotoBox">
+              <input type="file" id="gpsSavePhotoInput" accept="image/*" hidden />
+              <img id="gpsSavePhotoPreview" class="hidden run-save-photo-img" alt="Foto anexada" />
+              <div id="gpsSavePhotoPlaceholder" class="run-save-photo-placeholder">
+                <span class="material-symbols-outlined" aria-hidden="true">add_photo_alternate</span>
+                <span>Adicionar foto</span>
+              </div>
+            </label>
+          </div>
+
+          <button type="button" class="btn btn-secondary btn-sm btn-full mb-16" id="gpsChangeMapStyleBtn">🗺️ Alterar tipo de mapa</button>
+
+          <!-- Seletor expansível de Tipos de Mapas -->
+          <div id="gpsMapStylePicker" class="run-map-style-picker hidden mb-16">
+            <span class="eyebrow">Escolha o estilo do mapa</span>
+            <div class="run-map-style-grid mt-8">
+              <button type="button" class="run-map-style-tile active" data-pick-map-style="standard">
+                <span class="run-map-tile-swatch sw-dark"></span>
+                <span>Padrão</span>
+              </button>
+              <button type="button" class="run-map-style-tile" data-pick-map-style="satellite">
+                <span class="run-map-tile-swatch sw-sat"></span>
+                <span>Terra / Satélite</span>
+              </button>
+              <button type="button" class="run-map-style-tile" data-pick-map-style="terrain">
+                <span class="run-map-tile-swatch sw-topo"></span>
+                <span>Terreno</span>
+              </button>
+              <button type="button" class="run-map-style-tile" data-pick-map-style="heat">
+                <span class="run-map-tile-swatch sw-heat"></span>
+                <span>Heat da atividade</span>
+              </button>
+            </div>
+          </div>
+
+          <h4 class="run-save-sec-title">Detalhes</h4>
+          <div class="field mb-10">
+            <select id="gpsFinishTagSelect" class="input">
+              <option value="">🏷️ Tag de atividade (opcional)</option>
+              <option value="Treino">Treino</option>
+              <option value="Longão">Longão</option>
+              <option value="Regenerativo">Regenerativo</option>
+              <option value="Intervalado">Intervalado / Tiro</option>
+              <option value="Prova">Prova / Competição</option>
+            </select>
+          </div>
+
+          <div class="field mb-10">
+            <select id="gpsFinishRpeSelect" class="input">
+              <option value="">💪 Qual o nível de dificuldade (RPE)?</option>
+              <option value="2">2 — Muito leve (regenerativo)</option>
+              <option value="4">4 — Leve / Confortável</option>
+              <option value="6">6 — Moderado</option>
+              <option value="8">8 — Forte / Desafiador</option>
+              <option value="9">9 — Muito forte</option>
+              <option value="10">10 — Esforço máximo</option>
+            </select>
+          </div>
+
+          <div class="field mb-10">
+            <textarea id="gpsFinishPrivateNotes" class="input" rows="2" maxlength="240" placeholder="🔒 Observações privadas (somente você poderá vê-las)"></textarea>
+          </div>
+
+          <div class="run-gear-select-row mb-16">
+            <select id="gpsFinishGearSelect" class="input">
+              <option value="">👟 Nenhum tênis selecionado</option>
+            </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="gpsAddGearQuickBtn" title="Cadastrar tênis">+</button>
+          </div>
+
+          <h4 class="run-save-sec-title">Visibilidade</h4>
+          <div class="field mb-10">
+            <select id="gpsFinishVisibilitySelect" class="input">
+              <option value="everyone">🌎 Todos (Feed Social)</option>
+              <option value="friends">👥 Somente amigos</option>
+              <option value="only_me">🔒 Somente eu</option>
+            </select>
+          </div>
+
+          <label class="run-toggle-check-row mb-8">
+            <div>
+              <strong>Ocultar início e final da rota</strong>
+              <small class="muted">Protege o endereço de casa no mapa compartilhado</small>
+            </div>
+            <input type="checkbox" id="gpsFinishHideStartEnd" />
+          </label>
+
+          <label class="run-toggle-check-row mb-16">
+            <div>
+              <strong>Silenciar atividade</strong>
+              <small class="muted">Não publicar nos feeds de início ou grupos</small>
+            </div>
+            <input type="checkbox" id="gpsFinishMuteFeed" />
+          </label>
+
+          <button type="button" class="btn run-discard-outline-btn btn-full mb-12" id="gpsFinishDiscardBtn">Descartar atividade</button>
         </div>
-        <div class="form-actions" style="justify-content:flex-end;gap:8px;">
-          <button type="button" class="btn btn-secondary btn-sm" id="gpsFinishNameCancelBtn">Voltar à corrida</button>
-          <button type="submit" class="btn btn-primary btn-sm">✅ Salvar atividade</button>
+
+        <div class="run-save-sticky-footer">
+          <button type="submit" class="btn btn-primary btn-full run-save-submit-btn">Salvar atividade</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL DE GERENCIAR TÊNIS / EQUIPAMENTOS -->
+  <div class="modal-backdrop hidden" id="runGearModal" role="dialog" aria-modal="true" aria-labelledby="runGearModalTitle">
+    <div class="modal-card" style="max-width:460px;width:94vw;">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">Equipamentos</span>
+          <h3 id="runGearModalTitle">👟 Meus Tênis</h3>
+        </div>
+        <button type="button" class="icon-btn" id="runGearModalCloseBtn" aria-label="Fechar">✕</button>
+      </div>
+      <div class="modal-body">
+        <form id="runGearForm" class="mb-16">
+          <div class="field mb-8">
+            <label for="runGearNameInput">Modelo do tênis</label>
+            <input type="text" id="runGearNameInput" class="input" placeholder="Ex: Olympikus Corre 4, Pegasus 41..." required />
+          </div>
+          <div class="grid-2 mb-10" style="gap:8px;">
+            <div class="field">
+              <label for="runGearInitialKm">Km já rodados</label>
+              <input type="number" id="runGearInitialKm" class="input" min="0" step="1" value="0" />
+            </div>
+            <div class="field">
+              <label for="runGearMaxKm">Vida útil (km)</label>
+              <input type="number" id="runGearMaxKm" class="input" min="100" step="50" value="600" />
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm btn-full">➕ Adicionar tênis</button>
+        </form>
+        <div id="runGearList" class="run-gear-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- OVERLAY DE CELEBRAÇÃO "BOM TRABALHO!" -->
+  <div class="run-celebrate-overlay hidden" id="runCelebrateOverlay" aria-live="polite">
+    <div class="run-celebrate-ribbon"></div>
+    <div class="run-celebrate-content">
+      <span class="material-symbols-outlined run-celebrate-icon" aria-hidden="true">directions_run</span>
+      <h2>Bom trabalho!</h2>
+      <p id="runCelebrateSub" class="small">Atividade salva no NutriTrack Pro</p>
+    </div>
+  </div>
+
+  <!-- ESTÚDIO DE STICKERS TRANSPARENTES (PNG) PARA COMPARTILHAR -->
+  <div class="modal-backdrop hidden" id="runStickerStudioModal" role="dialog" aria-modal="true" aria-labelledby="runStickerStudioTitle">
+    <div class="modal-card run-sticker-studio-card">
+      <div class="modal-header">
+        <div>
+          <span class="eyebrow">Stickers Transparentes (PNG)</span>
+          <h3 id="runStickerStudioTitle">Compartilhar atividade</h3>
+        </div>
+        <button type="button" class="icon-btn" id="runStickerStudioCloseBtn" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="run-sticker-grid-scroll">
+        <p class="small muted mb-10">Toque em um modelo com fundo transparente para colar no Instagram Stories, Reels ou WhatsApp:</p>
+        <div id="runStickerGrid" class="run-sticker-grid"></div>
+      </div>
+
+      <div class="run-sticker-actions-bar">
+        <button type="button" class="run-sticker-act" id="stickerCopyTextBtn">
+          <span class="run-sticker-act-circle"><span class="material-symbols-outlined" aria-hidden="true">link</span></span>
+          <span>Copiar resumo</span>
+        </button>
+        <button type="button" class="run-sticker-act" id="stickerSavePngBtn">
+          <span class="run-sticker-act-circle"><span class="material-symbols-outlined" aria-hidden="true">download</span></span>
+          <span>Salvar</span>
+        </button>
+        <button type="button" class="run-sticker-act" id="stickerCopyPngBtn">
+          <span class="run-sticker-act-circle"><span class="material-symbols-outlined" aria-hidden="true">content_copy</span></span>
+          <span>Copiar</span>
+        </button>
+        <button type="button" class="run-sticker-act" id="stickerShareMoreBtn">
+          <span class="run-sticker-act-circle primary"><span class="material-symbols-outlined" aria-hidden="true">share</span></span>
+          <span>Mais</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -3634,18 +3990,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=75"></script>
-  <script src="exercises-db.js?v=75"></script>
-  <script src="data.js?v=75"></script>
-  <script src="api.js?v=75"></script>
-  <script src="parser.js?v=75"></script>
-  <script src="assessment.js?v=75"></script>
-  <script src="exercises.js?v=75"></script>
-  <script src="gps-tracker.js?v=75"></script>
-  <script src="calisthenics.js?v=75"></script>
-  <script src="cloud.js?v=75"></script>
-  <script src="assistant.js?v=75"></script>
-  <script src="social.js?v=75"></script>
-  <script src="app.js?v=75"></script>
+  <script src="taco-db.js?v=76"></script>
+  <script src="exercises-db.js?v=76"></script>
+  <script src="data.js?v=76"></script>
+  <script src="api.js?v=76"></script>
+  <script src="parser.js?v=76"></script>
+  <script src="assessment.js?v=76"></script>
+  <script src="exercises.js?v=76"></script>
+  <script src="gps-tracker.js?v=76"></script>
+  <script src="run-stickers.js?v=76"></script>
+  <script src="calisthenics.js?v=76"></script>
+  <script src="cloud.js?v=76"></script>
+  <script src="assistant.js?v=76"></script>
+  <script src="social.js?v=76"></script>
+  <script src="app.js?v=76"></script>
 </body>
 </html>

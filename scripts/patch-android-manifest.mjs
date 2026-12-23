@@ -856,6 +856,131 @@ public class NutriNotifyPlugin extends Plugin {
 fs.writeFileSync(path.join(javaPkgDir, 'NutriNotifyPlugin.java'), notifyPluginJava, 'utf8');
 console.log('NutriNotifyPlugin.java criado.');
 
+// 3E) Criar NutriSharePlugin.java (compartilha PNG transparente no Instagram/WhatsApp e salva na Galeria Android)
+const sharePluginJava = `package com.nutritrack.pro;
+
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
+import androidx.core.content.FileProvider;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
+@CapacitorPlugin(name = "NutriShare")
+public class NutriSharePlugin extends Plugin {
+
+    @PluginMethod
+    public void shareImage(PluginCall call) {
+        String base64 = call.getString("base64", "");
+        String filename = call.getString("filename", "nutritrack-sticker.png");
+        String text = call.getString("text", "NutriTrack Pro");
+        if (base64 == null || base64.isEmpty()) {
+            call.reject("Imagem vazia.");
+            return;
+        }
+        try {
+            Context ctx = getContext();
+            byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+            File dir = new File(ctx.getCacheDir(), "shared_stickers");
+            if (!dir.exists()) dir.mkdirs();
+            File outFile = new File(dir, filename.replaceAll("[^a-zA-Z0-9._-]", "_"));
+            try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                fos.write(bytes);
+                fos.flush();
+            }
+            Uri contentUri = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", outFile);
+            Intent sendIntent = new Intent(Intent.ACTION_SEND);
+            sendIntent.setType("image/png");
+            sendIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
+            sendIntent.putExtra(Intent.EXTRA_TEXT, text);
+            sendIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+            Intent chooser = Intent.createChooser(sendIntent, "Compartilhar Sticker NutriTrack Pro");
+            chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(chooser);
+
+            JSObject res = new JSObject();
+            res.put("shared", true);
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject("Falha ao compartilhar imagem: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void saveImageToGallery(PluginCall call) {
+        String base64 = call.getString("base64", "");
+        String filename = call.getString("filename", "nutritrack-sticker.png");
+        if (base64 == null || base64.isEmpty()) {
+            call.reject("Imagem vazia.");
+            return;
+        }
+        try {
+            Context ctx = getContext();
+            byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+            String safeName = filename.replaceAll("[^a-zA-Z0-9._-]", "_");
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentResolver resolver = ctx.getContentResolver();
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, safeName);
+                values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/NutriTrack");
+                Uri uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) throw new Exception("Não foi possível criar arquivo na galeria.");
+                try (OutputStream os = resolver.openOutputStream(uri)) {
+                    if (os != null) {
+                        os.write(bytes);
+                        os.flush();
+                    }
+                }
+            } else {
+                File dir = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "NutriTrack");
+                if (!dir.exists()) dir.mkdirs();
+                File outFile = new File(dir, safeName);
+                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+            }
+
+            JSObject res = new JSObject();
+            res.put("saved", true);
+            call.resolve(res);
+        } catch (Exception e) {
+            call.reject("Falha ao salvar na galeria: " + e.getMessage());
+        }
+    }
+}
+`;
+
+fs.writeFileSync(path.join(javaPkgDir, 'NutriSharePlugin.java'), sharePluginJava, 'utf8');
+console.log('NutriSharePlugin.java criado.');
+
+// Garante que file_paths.xml do FileProvider inclua cache-path para shared_stickers
+const xmlDir = path.join(androidMain, 'res', 'xml');
+const filePathsXml = path.join(xmlDir, 'file_paths.xml');
+if (fs.existsSync(filePathsXml)) {
+  let fp = fs.readFileSync(filePathsXml, 'utf8');
+  if (!fp.includes('shared_stickers')) {
+    fp = fp.replace('</paths>', '    <cache-path name="shared_stickers" path="shared_stickers/" />\n</paths>');
+    fs.writeFileSync(filePathsXml, fp, 'utf8');
+    console.log('file_paths.xml atualizado com cache-path shared_stickers.');
+  }
+}
+
 // 4) Atualizar MainActivity.java registrando NutriBgGpsPlugin + NutriNotifyPlugin + WindowInsets
 const mainActivityPath = path.join(javaPkgDir, 'MainActivity.java');
 const patchedMainActivity = `package com.nutritrack.pro;
@@ -882,6 +1007,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(NutriBgGpsPlugin.class);
         registerPlugin(NutriNotifyPlugin.class);
+        registerPlugin(NutriSharePlugin.class);
         super.onCreate(savedInstanceState);
 
         NutriAlarmReceiver.ensureChannels(this);

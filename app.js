@@ -5426,9 +5426,9 @@
               <span class="run-feed-avatar">${escapeHtml(initials)}</span>
               <div style="min-width:0;">
                 <strong class="run-feed-username">${escapeHtml(userName)}</strong>
-                <div class="small muted">${dateLabel}${timeLabel} · NutriTrack App</div>
+                <div class="small muted">${dateLabel}${timeLabel}${c.locationName ? ` · ${escapeHtml(c.locationName)}` : ' · NutriTrack App'}</div>
                 <div class="small run-feed-mod">
-                  <span class="material-symbols-outlined" style="font-size:14px;" aria-hidden="true">${c.modality === 'bicicleta' ? 'directions_bike' : 'directions_run'}</span>
+                  <span class="material-symbols-outlined" style="font-size:14px;" aria-hidden="true">${c.modality === 'bicicleta' ? 'directions_bike' : (c.modality === 'caminhada_ar_livre' ? 'directions_walk' : 'directions_run')}</span>
                   <span>${escapeHtml(modMeta)} · ${formatInt(c.caloriesKcal)} kcal</span>
                 </div>
               </div>
@@ -5436,7 +5436,9 @@
             <span class="badge badge-accent">${formatInt(c.caloriesKcal)} kcal</span>
           </div>
 
-          <h3 class="run-feed-title">${escapeHtml(c.title || 'Corrida')}</h3>
+          <h3 class="run-feed-title" data-view-route="${c.id}" style="cursor:pointer;">${escapeHtml(c.title || 'Corrida')}</h3>
+
+          ${c.photoDataUrl ? `<img src="${c.photoDataUrl}" alt="Foto da corrida" class="run-detail-photo mb-10" data-view-route="${c.id}" style="cursor:pointer;max-height:180px;" />` : ''}
 
           <div class="run-feed-metrics">
             <div class="run-feed-metric-box">
@@ -5508,26 +5510,50 @@
     const hint = $('gpsLiveHint');
     const idleCard = $('gpsIdleCard');
     const wrap = $('gpsLiveTelemetryWrap');
+    const minBanner = $('gpsMinimizedBanner');
     const pauseBtn = $('gpsPauseBtn');
+    const pausedRow = $('gpsPausedActionsRow');
+    const headBar = $('gpsTelemetryHead');
+    const modLabelEl = $('gpsLiveModLabel');
     const modSel = $('gpsModalitySelect');
 
-    if (idleCard) idleCard.classList.toggle('hidden', snap.active);
-    if (wrap) wrap.classList.toggle('hidden', !snap.active);
+    if (idleCard) idleCard.classList.toggle('hidden', snap.active && !UI.gpsCockpitMinimized);
+    if (wrap) wrap.classList.toggle('hidden', !snap.active || Boolean(UI.gpsCockpitMinimized));
+    if (minBanner) minBanner.classList.toggle('hidden', !snap.active || !UI.gpsCockpitMinimized);
+
     if (UI.activeView === 'running' && $('pageSubtitle')) {
       $('pageSubtitle').textContent = '';
       $('pageSubtitle').classList.add('hidden');
     }
-    if (pauseBtn) {
-      pauseBtn.textContent = snap.paused ? '▶ Retomar' : '⏸ Pausar';
-    }
+
+    const isPaused = Boolean(snap.paused || snap.autoPaused);
+    if (pauseBtn) pauseBtn.classList.toggle('hidden', isPaused);
+    if (pausedRow) pausedRow.classList.toggle('hidden', !isPaused);
     if (modSel) modSel.disabled = snap.active;
+
+    const modNames = {
+      corrida_ar_livre: 'Corrida',
+      caminhada_ar_livre: 'Caminhada',
+      bicicleta: 'Pedalada'
+    };
+    if (headBar) headBar.classList.toggle('is-paused', isPaused);
+    if (modLabelEl) {
+      modLabelEl.textContent = isPaused
+        ? (snap.autoPaused ? 'Pausa automática' : 'Parado')
+        : (modNames[snap.modality] || 'Corrida');
+    }
+    if ($('gpsPaceLabel')) {
+      $('gpsPaceLabel').textContent = isPaused ? 'Ritmo médio (/km)' : 'Média parcial (/km)';
+    }
+    if ($('gpsCompassDir')) $('gpsCompassDir').textContent = snap.cardinal || 'N';
+    if ($('gps3dToggleBtn')) $('gps3dToggleBtn').classList.toggle('active', Boolean(snap.is3d));
 
     if (badge) {
       if (!snap.active) {
         badge.textContent = 'Pronto';
         badge.className = 'badge badge-neutral';
-      } else if (snap.paused) {
-        badge.textContent = 'PAUSADO';
+      } else if (isPaused) {
+        badge.textContent = 'PARADO';
         badge.className = 'badge badge-warn';
       } else {
         badge.textContent = 'AO VIVO';
@@ -5537,17 +5563,19 @@
     if (hint && snap.active) {
       const acc = snap.accuracyMeters ? `GPS ±${snap.accuracyMeters} m` : 'Buscando sinal GPS...';
       const modeTag = snap.nativeBgGpsActive
-        ? ' · 📡 2º plano ativo'
-        : (snap.wakeLockActive ? ' · 🔒 Tela ativa' : '');
+        ? ' · 2º plano ativo'
+        : (snap.wakeLockActive ? ' · Tela ativa' : '');
       hint.textContent = `${acc}${modeTag}`;
     }
 
     if (!snap.active) return;
-    if ($('gpsLiveDist')) $('gpsLiveDist').textContent = `${formatNumber(snap.distanceKm, 2)} km`;
+    const distFmt = formatNumber(snap.distanceKm, 2);
+    if ($('gpsLiveDist')) $('gpsLiveDist').textContent = distFmt;
     if ($('gpsLiveClock')) $('gpsLiveClock').textContent = snap.elapsedText;
-    if ($('gpsLiveAvgPace')) $('gpsLiveAvgPace').textContent = snap.avgPace !== '—' ? `${snap.avgPace} /km` : '—';
-    if ($('gpsLiveExtra')) $('gpsLiveExtra').textContent = `${snap.instantPace !== '—' ? `${snap.instantPace}/km` : '—'} · +${snap.elevationGainM} m · ${formatInt(snap.estKcal)} kcal`;
-    if ($('gpsPocketDist')) $('gpsPocketDist').textContent = `${formatNumber(snap.distanceKm, 2)} km`;
+    if ($('gpsLiveAvgPace')) $('gpsLiveAvgPace').textContent = snap.avgPace !== '—' ? snap.avgPace : '—';
+    if ($('gpsLiveExtra')) $('gpsLiveExtra').textContent = `Pace atual ${snap.instantPace !== '—' ? `${snap.instantPace}/km` : '—'} · +${snap.elevationGainM} m · ${formatInt(snap.estKcal)} kcal`;
+    if ($('gpsMinimizedText')) $('gpsMinimizedText').textContent = `${distFmt} km · ${snap.elapsedText} · ${isPaused ? 'Parado' : 'Gravando'}`;
+    if ($('gpsPocketDist')) $('gpsPocketDist').textContent = `${distFmt} km`;
     if ($('gpsPocketSub')) $('gpsPocketSub').textContent = `${snap.elapsedText} · Pace ${snap.avgPace !== '—' ? `${snap.avgPace}/km` : '—'}`;
 
     const splitsWrap = $('gpsLiveSplitsWrap');
@@ -5564,28 +5592,211 @@
     }
   }
 
+  function buildLocalRunIntelligence(item) {
+    const all = Store.getCardioSessionsSorted().filter((c) => c.id !== item.id && Number(c.distanceKm) > 0);
+    const recent = all.slice(0, 10);
+    const dist = Number(item.distanceKm) || 0;
+    const durMin = Math.round((Number(item.durationSec) || 0) / 60);
+    const avgDist = recent.length > 0 ? recent.reduce((s, c) => s + Number(c.distanceKm || 0), 0) / recent.length : 0;
+
+    const parts = [];
+    if (dist < 1) {
+      parts.push(`Sessão curta (${formatNumber(dist, 2)} km em ${item.durationText || `${durMin} min`}) — ótima para ativação ou teste de ritmo.`);
+    } else if (avgDist > 0 && dist >= avgDist * 1.15) {
+      parts.push(`Volume acima da sua média recente (${formatNumber(avgDist, 2)} km), mostrando evolução na resistência aeróbica.`);
+    } else if (avgDist > 0 && dist <= avgDist * 0.75) {
+      parts.push(`Treino mais curto em zona de recuperação em relação à sua média recente de ${formatNumber(avgDist, 2)} km.`);
+    } else {
+      parts.push(`Ritmo consistente${item.pace ? ` (${item.pace} /km)` : ''} mantendo a regularidade do seu histórico recente.`);
+    }
+    if (item.elevationGainM >= 30) {
+      parts.push(`Desnível positivo relevante (+${item.elevationGainM} m), exigindo mais potência de pernas.`);
+    }
+    if (item.rpe >= 8) {
+      parts.push(`Esforço percebido alto (RPE ${item.rpe}/10): priorize proteína, carboidratos e hidratação hoje.`);
+    } else {
+      parts.push(`Gasto estimado de ${formatInt(item.caloriesKcal)} kcal já contabilizado no seu Dashboard.`);
+    }
+    return parts.join(' ');
+  }
+
   function openCardioRouteModal(sessionId) {
     const item = Store.getCardioSessionsSorted().find((c) => c.id === sessionId);
     if (!item) return;
     const modal = $('cardioRouteModal');
     if (!modal) return;
     UI.viewingRouteSessionId = item.id;
-    $('cardioRouteModalTitle').textContent = `🗺️ ${item.title || 'Corrida GPS'}`;
-    $('cardioRouteModalSub').textContent = `${formatDateBR(item.date)} às ${item.time || '—'}`;
+
+    const userName = Store.state.profile?.name || 'Atleta';
+    const initials = userName.trim().split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase() || 'NT';
+    if ($('cardioDetailAvatar')) $('cardioDetailAvatar').textContent = initials;
+    if ($('cardioDetailAthleteName')) $('cardioDetailAthleteName').textContent = userName;
+
+    const dateLabel = item.date === getTodayISO() ? 'Hoje' : formatDateBR(item.date);
+    const locPart = item.locationName ? ` · ${item.locationName}` : '';
+    const tempPart = Number.isFinite(Number(item.weatherTempC)) ? ` · ${item.weatherTempC} °C` : '';
+    $('cardioRouteModalSub').textContent = `${dateLabel} às ${item.time || '—'}${locPart}${tempPart}`;
+    $('cardioRouteModalTitle').textContent = item.title || 'Corrida';
+
+    const descEl = $('cardioDetailDescription');
+    if (descEl) {
+      if (item.description) {
+        descEl.textContent = item.description;
+        descEl.classList.remove('hidden');
+      } else {
+        descEl.classList.add('hidden');
+      }
+    }
+
+    const gearList = Store.getRunningGear ? Store.getRunningGear() : [];
+    const usedGear = item.gearId ? gearList.find((g) => g.id === item.gearId) : null;
+    const badges = [];
+    if (item.activityTag) badges.push(`<span class="badge badge-accent">🏷️ ${escapeHtml(item.activityTag)}</span>`);
+    if (item.rpe) badges.push(`<span class="badge badge-neutral">💪 Esforço ${item.rpe}/10</span>`);
+    if (usedGear) badges.push(`<span class="badge badge-neutral">👟 ${escapeHtml(usedGear.name)} (${formatNumber(usedGear.totalKm, 1)} km)</span>`);
+    if (item.hideStartEnd) badges.push(`<span class="badge badge-neutral">🔒 Início/fim ocultos</span>`);
+    if ($('cardioDetailBadgesRow')) $('cardioDetailBadgesRow').innerHTML = badges.join('');
+
+    const photoWrap = $('cardioDetailPhotoWrap');
+    const photoImg = $('cardioDetailPhotoImg');
+    if (photoWrap && photoImg) {
+      if (item.photoDataUrl) {
+        photoImg.src = item.photoDataUrl;
+        photoWrap.classList.remove('hidden');
+      } else {
+        photoWrap.classList.add('hidden');
+      }
+    }
+
+    const yearSummary = Store.getCardioYearSummary ? Store.getCardioYearSummary(Number(String(item.date || '').slice(0, 4)) || new Date().getFullYear()) : null;
+    if ($('cardioYearHighlightBanner') && yearSummary) {
+      $('cardioYearHighlightBanner').innerHTML = `
+        <span style="font-size:20px;">🏆</span>
+        <div>
+          <strong>Adicionada ao seu Ano Esportivo ${yearSummary.year}</strong>
+          <div class="small muted">${yearSummary.count} atividade(s) · ${formatNumber(yearSummary.totalKm, 2)} km acumulados</div>
+        </div>
+      `;
+    }
+
+    const durMov = item.durationText || Exercises.formatDurationSec(item.durationSec || 0);
+    const maxElevTxt = Number.isFinite(Number(item.maxElevationM)) ? `${item.maxElevationM} m` : '—';
     $('cardioRouteDetailStats').innerHTML = `
-      <div class="gps-metric-box"><span class="small muted">Distância</span><strong class="gps-metric-sub">${formatNumber(item.distanceKm, 2)} km</strong></div>
-      <div class="gps-metric-box"><span class="small muted">Tempo</span><strong class="gps-metric-sub">${escapeHtml(item.durationText || Exercises.formatDurationSec(item.durationSec || 0))}</strong></div>
-      <div class="gps-metric-box"><span class="small muted">Ritmo Médio</span><strong class="gps-metric-sub">${item.pace ? `${escapeHtml(item.pace)} /km` : '—'}</strong></div>
-      <div class="gps-metric-box"><span class="small muted">Elevação · Calorias</span><strong class="gps-metric-sub">+${item.elevationGainM || 0} m · ${formatInt(item.caloriesKcal)} kcal</strong></div>
+      <div class="run-detail-metric-item"><span>Distância</span><strong>${formatNumber(item.distanceKm, 2)} km</strong></div>
+      <div class="run-detail-metric-item"><span>Ritmo médio</span><strong>${item.pace ? `${escapeHtml(item.pace)} /km` : '—'}</strong></div>
+      <div class="run-detail-metric-item"><span>Tempo de movimentação</span><strong>${escapeHtml(durMov)}</strong></div>
+      <div class="run-detail-metric-item"><span>Ganho de elevação</span><strong>+${item.elevationGainM || 0} m</strong></div>
+      <div class="run-detail-metric-item"><span>Elevação máxima</span><strong>${escapeHtml(maxElevTxt)}</strong></div>
+      <div class="run-detail-metric-item"><span>Calorias</span><strong>${formatInt(item.caloriesKcal)} kcal</strong></div>
     `;
+
+    if ($('cardioAiIntelText')) {
+      $('cardioAiIntelText').textContent = buildLocalRunIntelligence(item);
+    }
+
+    const privWrap = $('cardioDetailPrivateNotesWrap');
+    const privText = $('cardioDetailPrivateNotesText');
+    if (privWrap && privText) {
+      if (item.privateNotes) {
+        privText.textContent = item.privateNotes;
+        privWrap.classList.remove('hidden');
+      } else {
+        privWrap.classList.add('hidden');
+      }
+    }
+
     const splits = Array.isArray(item.splits) ? item.splits : [];
     $('cardioRouteDetailSplits').innerHTML = splits.length > 0
       ? `<span class="eyebrow">Parciais por quilômetro (Splits)</span><div class="gps-splits-row mt-4">${splits.map((sp) => `<span class="gps-split-pill"><strong>Km ${sp.km}</strong> ${escapeHtml(sp.pace)}/km${sp.elevGainM ? ` · +${sp.elevGainM}m` : ''}</span>`).join('')}</div>`
       : '';
+
+    const hasPts = Array.isArray(item.routePoints) && item.routePoints.length >= 2;
+    if ($('cardioReplayRouteBtn')) $('cardioReplayRouteBtn').classList.toggle('hidden', !hasPts);
+
     modal.classList.remove('hidden');
     if (window.NutriGpsTracker) {
-      window.NutriGpsTracker.renderSavedRouteMap('cardioRouteDetailMap', item.routePoints || []);
+      window.NutriGpsTracker.renderSavedRouteMap('cardioRouteDetailMap', item.routePoints || [], {
+        mapStyle: item.mapStyle || 'standard',
+        hideStartEnd: Boolean(item.hideStartEnd)
+      });
     }
+  }
+
+  function renderRunGearModalList() {
+    const gear = Store.getRunningGear ? Store.getRunningGear() : [];
+    const hint = $('runGearSummaryHint');
+    if (hint) {
+      hint.textContent = gear.length > 0 ? `${gear.length} tênis cadastrado(s)` : 'Acompanhe a km dos seus tênis';
+    }
+    const sel = $('gpsFinishGearSelect');
+    if (sel) {
+      const prev = sel.value;
+      sel.innerHTML = `<option value="">👟 Nenhum tênis selecionado</option>` + gear.map((g) => `
+        <option value="${escapeHtml(g.id)}">👟 ${escapeHtml(g.name)} (${formatNumber(g.totalKm, 1)} / ${g.maxKm} km)</option>
+      `).join('');
+      if (prev) sel.value = prev;
+    }
+    const listEl = $('runGearList');
+    if (!listEl) return;
+    if (gear.length === 0) {
+      listEl.innerHTML = '<p class="small muted">Nenhum tênis cadastrado ainda. Adicione o seu acima para acompanhar a quilometragem.</p>';
+      return;
+    }
+    listEl.innerHTML = gear.map((g) => {
+      const pct = Math.min(100, Math.round((g.totalKm / Math.max(1, g.maxKm)) * 100));
+      const cls = pct >= 90 ? 'danger' : (pct >= 70 ? 'warn' : '');
+      return `
+        <div class="run-gear-item">
+          <div class="run-gear-item-top">
+            <div>
+              <strong>👟 ${escapeHtml(g.name)}</strong>
+              <div class="small muted">${formatNumber(g.totalKm, 1)} km de ${g.maxKm} km (${pct}%)</div>
+            </div>
+            <button type="button" class="icon-btn" data-del-gear="${escapeHtml(g.id)}" title="Excluir tênis">🗑️</button>
+          </div>
+          <div class="run-gear-bar"><div class="run-gear-bar-fill ${cls}" style="width:${pct}%"></div></div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function openStickerStudio(sessionId) {
+    const item = Store.getCardioSessionsSorted().find((c) => c.id === sessionId);
+    if (!item || !window.NutriRunStickers) return;
+    UI.stickerSessionId = item.id;
+    UI.selectedStickerId = window.NutriRunStickers.TEMPLATES[0].id;
+    const grid = $('runStickerGrid');
+    const modal = $('runStickerStudioModal');
+    if (!grid || !modal) return;
+
+    grid.innerHTML = window.NutriRunStickers.TEMPLATES.map((tpl, idx) => {
+      const thumbUrl = window.NutriRunStickers.renderStickerDataUrl(tpl.id, item, 360, 640);
+      return `
+        <button type="button" class="run-sticker-tile ${idx === 0 ? 'selected' : ''}" data-pick-sticker="${escapeHtml(tpl.id)}">
+          ${tpl.badge ? `<span class="run-sticker-tile-badge">${escapeHtml(tpl.badge)}</span>` : ''}
+          <span class="run-sticker-tile-check">✓</span>
+          <img src="${thumbUrl}" alt="${escapeHtml(tpl.name)}" loading="lazy" />
+          <span class="run-sticker-tile-name">${escapeHtml(tpl.name)}</span>
+        </button>
+      `;
+    }).join('');
+    modal.classList.remove('hidden');
+  }
+
+  function showRunCelebration(session, onDone) {
+    const overlay = $('runCelebrateOverlay');
+    if (!overlay) {
+      if (onDone) onDone();
+      return;
+    }
+    if ($('runCelebrateSub')) {
+      $('runCelebrateSub').textContent = `${session.title || 'Corrida'} · ${formatNumber(session.distanceKm, 2)} km`;
+    }
+    overlay.classList.remove('hidden');
+    setTimeout(() => {
+      overlay.classList.add('hidden');
+      if (onDone) onDone();
+    }, 1450);
   }
 
   // --- SUB-ABA 2: MEUS TREINOS (PERSONALIZAR + PLAYER ATIVO) ---
@@ -7651,14 +7862,15 @@
       if (routeBtn) { openCardioRouteModal(routeBtn.dataset.viewRoute); return; }
       const shareBtn = e.target.closest('[data-share-cardio]');
       if (shareBtn) {
-        const item = Store.getCardioSessionsSorted().find((c) => c.id === shareBtn.dataset.shareCardio);
-        if (!item) return;
-        const dur = item.durationText || (item.durationSec ? Exercises.formatDurationSec(item.durationSec) : '—');
-        const txt = `🏃 ${item.title || 'Corrida'} — NutriTrack Pro\n📏 Distância: ${formatNumber(item.distanceKm, 2)} km\n⏱️ Tempo: ${dur}${item.pace ? `\n⚡ Ritmo: ${item.pace} /km` : ''}\n🔥 Calorias: ${formatInt(item.caloriesKcal)} kcal`;
-        if (navigator.share) {
-          navigator.share({ title: item.title || 'Corrida NutriTrack', text: txt }).catch(() => {});
-        } else if (navigator.clipboard) {
-          navigator.clipboard.writeText(txt).then(() => showToast('Resumo da corrida copiado para compartilhar!'));
+        if (window.NutriRunStickers) {
+          openStickerStudio(shareBtn.dataset.shareCardio);
+        } else {
+          const item = Store.getCardioSessionsSorted().find((c) => c.id === shareBtn.dataset.shareCardio);
+          if (!item) return;
+          const dur = item.durationText || (item.durationSec ? Exercises.formatDurationSec(item.durationSec) : '—');
+          const txt = `🏃 ${item.title || 'Corrida'} — NutriTrack Pro\n📏 Distância: ${formatNumber(item.distanceKm, 2)} km\n⏱️ Tempo: ${dur}${item.pace ? `\n⚡ Ritmo: ${item.pace} /km` : ''}\n🔥 Calorias: ${formatInt(item.caloriesKcal)} kcal`;
+          if (navigator.share) navigator.share({ title: item.title || 'Corrida NutriTrack', text: txt }).catch(() => {});
+          else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast('Resumo copiado!'));
         }
         return;
       }
@@ -7686,79 +7898,271 @@
       }
     });
 
-    // Gravador GPS ao Vivo (Estilo Strava) + GPX Import/Export + Modal de Rota
+    // Gravador GPS ao Vivo (Estilo Strava Pro) + Salvar Atividade + Replay + Stickers PNG
     if (window.NutriGpsTracker) {
-      $('gpsStartBtn')?.addEventListener('click', () => {
-        const mod = $('gpsModalitySelect')?.value || 'corrida_ar_livre';
+      renderRunGearModalList();
+      const gpsCfg = window.NutriGpsTracker.loadSettings ? window.NutriGpsTracker.loadSettings() : {};
+      if ($('gpsAutoPauseToggle')) $('gpsAutoPauseToggle').checked = Boolean(gpsCfg.autoPause);
+      if ($('gpsVoiceSplitsToggle')) $('gpsVoiceSplitsToggle').checked = gpsCfg.voiceSplits !== false;
+
+      const startGpsRunWithModality = (mod) => {
+        UI.gpsCockpitMinimized = false;
+        if ($('gpsModalitySelect')) $('gpsModalitySelect').value = mod;
+        $('gpsTelemetrySheet')?.classList.remove('expanded');
+        $('gpsSettingsPopover')?.classList.add('hidden');
         window.NutriGpsTracker.start({
           modality: mod,
           mapContainerId: 'gpsLiveMap',
           onUpdate: updateGpsLiveUI,
           onError: (msg) => showToast(msg, 'error')
         });
-        showToast('📡 Gravador GPS iniciado! Mantenha a tela ligada para máxima precisão.');
+      };
+
+      document.addEventListener('click', (e) => {
+        const qBtn = e.target.closest('[data-quick-start-sport]');
+        if (qBtn) {
+          startGpsRunWithModality(qBtn.dataset.quickStartSport || 'corrida_ar_livre');
+        }
       });
-      $('gpsPauseBtn')?.addEventListener('click', () => {
-        window.NutriGpsTracker.togglePause();
+
+      $('runMoreSportsBtn')?.addEventListener('click', () => {
+        const panel = $('runMoreSportsPanel');
+        const chev = $('runMoreSportsChevron');
+        if (!panel) return;
+        const willOpen = panel.classList.contains('hidden');
+        panel.classList.toggle('hidden', !willOpen);
+        if (chev) chev.textContent = willOpen ? 'expand_less' : 'expand_more';
+        $('runMoreSportsBtn')?.setAttribute('aria-expanded', String(willOpen));
+      });
+
+      $('runGoTreadmillBtn')?.addEventListener('click', () => {
+        navigateTo('exercises');
+        setTimeout(() => document.querySelector('[data-ex-tab="cardio"]')?.click(), 60);
+      });
+
+      $('runStrengthPromoBtn')?.addEventListener('click', () => {
+        navigateTo('calisthenics');
+      });
+
+      $('runManageGearBtn')?.addEventListener('click', () => {
+        renderRunGearModalList();
+        $('runGearModal')?.classList.remove('hidden');
+      });
+      $('gpsAddGearQuickBtn')?.addEventListener('click', () => {
+        renderRunGearModalList();
+        $('runGearModal')?.classList.remove('hidden');
+      });
+      $('runGearModalCloseBtn')?.addEventListener('click', () => $('runGearModal')?.classList.add('hidden'));
+      $('runGearModal')?.addEventListener('click', (e) => {
+        if (e.target === $('runGearModal')) $('runGearModal').classList.add('hidden');
+      });
+      $('runGearForm')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        try {
+          const rec = Store.saveRunningGear({
+            name: $('runGearNameInput')?.value,
+            initialKm: $('runGearInitialKm')?.value,
+            maxKm: $('runGearMaxKm')?.value
+          });
+          $('runGearForm').reset();
+          if ($('runGearMaxKm')) $('runGearMaxKm').value = '600';
+          renderRunGearModalList();
+          if ($('gpsFinishGearSelect')) $('gpsFinishGearSelect').value = rec.id;
+          showToast(`👟 ${rec.name} adicionado!`);
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+      $('runGearList')?.addEventListener('click', (e) => {
+        const del = e.target.closest('[data-del-gear]');
+        if (!del) return;
+        if (!confirm('Remover este tênis da lista?')) return;
+        Store.deleteRunningGear(del.dataset.delGear);
+        renderRunGearModalList();
+        showToast('Tênis removido.');
+      });
+
+      // Controles do Cockpit Full-Screen
+      $('gpsMinimizeBtn')?.addEventListener('click', () => {
+        UI.gpsCockpitMinimized = true;
+        updateGpsLiveUI(window.NutriGpsTracker.getSnapshot());
+      });
+      $('gpsRestoreCockpitBtn')?.addEventListener('click', () => {
+        UI.gpsCockpitMinimized = false;
+        updateGpsLiveUI(window.NutriGpsTracker.getSnapshot());
+        setTimeout(() => window.NutriGpsTracker.ensureLiveMap('gpsLiveMap'), 80);
+      });
+      $('gpsSettingsBtn')?.addEventListener('click', () => {
+        $('gpsSettingsPopover')?.classList.toggle('hidden');
+      });
+      $('gpsAutoPauseToggle')?.addEventListener('change', (e) => {
+        window.NutriGpsTracker.saveSettings({ autoPause: e.target.checked });
+        showToast(e.target.checked ? 'Auto-Pause ativado.' : 'Auto-Pause desativado.');
+      });
+      $('gpsVoiceSplitsToggle')?.addEventListener('change', (e) => {
+        window.NutriGpsTracker.saveSettings({ voiceSplits: e.target.checked });
+        showToast(e.target.checked ? 'Avisos de voz por km ativados.' : 'Avisos de voz desativados.');
+      });
+      $('gpsLayerToggleBtn')?.addEventListener('click', () => {
+        const layer = window.NutriGpsTracker.cycleLiveMapLayer();
+        showToast(`🗺️ Mapa: ${layer.label}`);
+      });
+      $('gps3dToggleBtn')?.addEventListener('click', () => {
+        const on = window.NutriGpsTracker.toggle3dTilt();
+        showToast(on ? 'Visão 3D ativada.' : 'Visão 2D padrão.');
+      });
+      $('gpsCompassBtn')?.addEventListener('click', () => {
+        window.NutriGpsTracker.recenter();
       });
       $('gpsRecenterBtn')?.addEventListener('click', () => {
-        if (window.NutriGpsTracker.recenter) window.NutriGpsTracker.recenter();
+        window.NutriGpsTracker.recenter();
+      });
+      $('gpsExpandMetricsBtn')?.addEventListener('click', () => {
+        const sheet = $('gpsTelemetrySheet');
+        const ico = $('gpsExpandIcon');
+        if (!sheet) return;
+        const expanded = sheet.classList.toggle('expanded');
+        if (ico) ico.textContent = expanded ? 'close_fullscreen' : 'open_in_full';
+      });
+      $('gpsPauseBtn')?.addEventListener('click', () => {
+        window.NutriGpsTracker.setPaused(true);
+      });
+      $('gpsResumeBtn')?.addEventListener('click', () => {
+        window.NutriGpsTracker.setPaused(false);
       });
       $('gpsPocketModeBtn')?.addEventListener('click', () => {
+        $('gpsSettingsPopover')?.classList.add('hidden');
         $('gpsPocketOverlay')?.classList.remove('hidden');
       });
       $('gpsPocketExitBtn')?.addEventListener('click', () => {
         $('gpsPocketOverlay')?.classList.add('hidden');
       });
-      $('gpsDiscardBtn')?.addEventListener('click', () => {
-        if (!confirm('Descartar a corrida GPS em andamento?')) return;
-        window.NutriGpsTracker.discard();
-        showToast('Gravação GPS descartada.');
-      });
+
+      // Tela Completa "Salvar Atividade"
+      UI.pendingRunMapStyle = 'standard';
+      UI.pendingRunPhotoDataUrl = null;
+
       const closeGpsFinishModal = () => {
         $('gpsFinishNameModal')?.classList.add('hidden');
       };
 
+      const selectPendingMapStyle = (styleId) => {
+        UI.pendingRunMapStyle = styleId || 'standard';
+        const labels = { standard: 'Padrão', satellite: 'Terra / Satélite', terrain: 'Terreno', heat: 'Heat' };
+        if ($('gpsSaveMapStyleBadge')) $('gpsSaveMapStyleBadge').textContent = labels[UI.pendingRunMapStyle] || 'Padrão';
+        document.querySelectorAll('[data-pick-map-style]').forEach((b) => {
+          b.classList.toggle('active', b.dataset.pickMapStyle === UI.pendingRunMapStyle);
+        });
+      };
+
       $('gpsFinishNameCloseBtn')?.addEventListener('click', closeGpsFinishModal);
-      $('gpsFinishNameCancelBtn')?.addEventListener('click', closeGpsFinishModal);
-      $('gpsFinishNameModal')?.addEventListener('click', (e) => {
-        if (e.target === $('gpsFinishNameModal')) closeGpsFinishModal();
+      $('gpsChangeMapStyleBtn')?.addEventListener('click', () => {
+        $('gpsMapStylePicker')?.classList.toggle('hidden');
+      });
+      document.querySelectorAll('[data-pick-map-style]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectPendingMapStyle(btn.dataset.pickMapStyle);
+          $('gpsMapStylePicker')?.classList.add('hidden');
+        });
+      });
+
+      $('gpsSavePhotoInput')?.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1080;
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.width * scale);
+            c.height = Math.round(img.height * scale);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            UI.pendingRunPhotoDataUrl = c.toDataURL('image/jpeg', 0.78);
+            if ($('gpsSavePhotoPreview')) {
+              $('gpsSavePhotoPreview').src = UI.pendingRunPhotoDataUrl;
+              $('gpsSavePhotoPreview').classList.remove('hidden');
+            }
+            $('gpsSavePhotoPlaceholder')?.classList.add('hidden');
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      $('gpsFinishDiscardBtn')?.addEventListener('click', () => {
+        if (!confirm('Descartar permanentemente esta atividade?')) return;
+        closeGpsFinishModal();
+        UI.gpsCockpitMinimized = false;
+        window.NutriGpsTracker.discard();
+        showToast('Atividade descartada.');
       });
 
       $('gpsFinishBtn')?.addEventListener('click', () => {
         const snap = window.NutriGpsTracker.getSnapshot();
         if (snap.elapsedSec < 5 && snap.distanceKm < 0.01) {
-          showToast('Aguarde alguns segundos ou metros de movimento antes de finalizar.', 'warn');
+          showToast('Aguarde alguns segundos ou metros de movimento antes de concluir.', 'warn');
           return;
         }
-        const modLabel = snap.modality === 'caminhada' ? 'Caminhada' : (snap.modality === 'ciclismo' ? 'Ciclismo' : 'Corrida');
-        const distTxt = `${formatNumber(snap.distanceKm, 2)} km`;
-        const timeTxt = snap.elapsedText || '00:00';
+        window.NutriGpsTracker.setPaused(true);
+        const draft = window.NutriGpsTracker.collectDraftWithoutStopping();
+        const modLabel = snap.modality === 'caminhada_ar_livre' ? 'Caminhada' : (snap.modality === 'bicicleta' ? 'Pedalada' : 'Corrida');
         if ($('gpsFinishSummaryText')) {
-          $('gpsFinishSummaryText').textContent = `${modLabel} • ${distTxt} • ${timeTxt}`;
+          $('gpsFinishSummaryText').textContent = `${formatNumber(snap.distanceKm, 2)} km · ${snap.elapsedText || '00:00'}`;
         }
-        const titleInput = $('gpsFinishTitleInput');
-        if (titleInput) {
-          titleInput.value = '';
-          titleInput.placeholder = `Ex: ${modLabel} no Parque, Cardio Matinal...`;
+        if ($('gpsFinishTitleInput')) {
+          $('gpsFinishTitleInput').value = '';
+          $('gpsFinishTitleInput').placeholder = `Dê um título para sua ${modLabel.toLowerCase()}...`;
         }
+        if ($('gpsFinishDescInput')) $('gpsFinishDescInput').value = '';
+        if ($('gpsFinishModalitySelect')) $('gpsFinishModalitySelect').value = snap.modality || 'corrida_ar_livre';
+        if ($('gpsFinishTagSelect')) $('gpsFinishTagSelect').value = '';
+        if ($('gpsFinishRpeSelect')) $('gpsFinishRpeSelect').value = '';
+        if ($('gpsFinishPrivateNotes')) $('gpsFinishPrivateNotes').value = '';
+        if ($('gpsFinishVisibilitySelect')) $('gpsFinishVisibilitySelect').value = 'everyone';
+        if ($('gpsFinishHideStartEnd')) $('gpsFinishHideStartEnd').checked = false;
+        if ($('gpsFinishMuteFeed')) $('gpsFinishMuteFeed').checked = false;
+        UI.pendingRunPhotoDataUrl = null;
+        $('gpsSavePhotoPreview')?.classList.add('hidden');
+        $('gpsSavePhotoPlaceholder')?.classList.remove('hidden');
+        if ($('gpsSavePhotoInput')) $('gpsSavePhotoInput').value = '';
+        $('gpsMapStylePicker')?.classList.add('hidden');
+        selectPendingMapStyle(draft.mapStyle || 'standard');
+        if ($('gpsSaveMapThumbSvg')) {
+          $('gpsSaveMapThumbSvg').innerHTML = draft.routePoints?.length >= 2
+            ? buildMiniRouteSvg(draft.routePoints)
+            : '<div style="height:100%;display:flex;align-items:center;justify-content:center;" class="small muted">Prévia do mapa</div>';
+        }
+        renderRunGearModalList();
         $('gpsFinishNameModal')?.classList.remove('hidden');
-        setTimeout(() => { titleInput?.focus(); }, 80);
       });
 
       $('gpsFinishNameForm')?.addEventListener('submit', (e) => {
         e.preventDefault();
         const customTitle = String($('gpsFinishTitleInput')?.value || '').trim();
+        const chosenMod = $('gpsFinishModalitySelect')?.value || 'corrida_ar_livre';
         const payload = window.NutriGpsTracker.stopAndCollect();
-        if (customTitle) {
-          payload.title = customTitle;
-        }
+        payload.modality = chosenMod;
+        if (customTitle) payload.title = customTitle;
+        payload.description = String($('gpsFinishDescInput')?.value || '').trim();
+        payload.activityTag = $('gpsFinishTagSelect')?.value || '';
+        payload.rpe = $('gpsFinishRpeSelect')?.value ? Number($('gpsFinishRpeSelect').value) : null;
+        payload.privateNotes = String($('gpsFinishPrivateNotes')?.value || '').trim();
+        payload.gearId = $('gpsFinishGearSelect')?.value || null;
+        payload.visibility = $('gpsFinishVisibilitySelect')?.value || 'everyone';
+        payload.hideStartEnd = Boolean($('gpsFinishHideStartEnd')?.checked);
+        payload.muteFeed = Boolean($('gpsFinishMuteFeed')?.checked);
+        payload.mapStyle = UI.pendingRunMapStyle || 'standard';
+        payload.photoDataUrl = UI.pendingRunPhotoDataUrl || null;
+        UI.gpsCockpitMinimized = false;
         closeGpsFinishModal();
         try {
           const saved = Store.saveCardioSession(payload);
           renderCardioTab();
           renderDashboard();
-          showToast(`🏁 ${saved.title} salva (${formatNumber(saved.distanceKm, 2)} km · ${formatInt(saved.caloriesKcal)} kcal)!`);
+          renderRunGearModalList();
+          showRunCelebration(saved, () => openCardioRouteModal(saved.id));
         } catch (err) {
           showToast(err.message, 'error');
         }
@@ -7788,9 +8192,88 @@
         }
       });
 
-      $('cardioRouteModalCloseBtn')?.addEventListener('click', () => $('cardioRouteModal')?.classList.add('hidden'));
+      $('cardioRouteModalCloseBtn')?.addEventListener('click', () => {
+        window.NutriGpsTracker.stopDetailReplay();
+        $('cardioRouteModal')?.classList.add('hidden');
+      });
       $('cardioRouteModal')?.addEventListener('click', (e) => {
-        if (e.target === $('cardioRouteModal')) $('cardioRouteModal').classList.add('hidden');
+        if (e.target === $('cardioRouteModal')) {
+          window.NutriGpsTracker.stopDetailReplay();
+          $('cardioRouteModal').classList.add('hidden');
+        }
+      });
+      $('cardioReplayRouteBtn')?.addEventListener('click', () => {
+        window.NutriGpsTracker.replaySavedRoute();
+      });
+      $('cardioDetailShareStickerBtn')?.addEventListener('click', () => {
+        if (UI.viewingRouteSessionId) openStickerStudio(UI.viewingRouteSessionId);
+      });
+      $('cardioAiTellMoreBtn')?.addEventListener('click', () => {
+        const item = Store.getCardioSessionsSorted().find((c) => c.id === UI.viewingRouteSessionId);
+        if (!item) return;
+        $('cardioRouteModal')?.classList.add('hidden');
+        $('aiAssistantBtn')?.click();
+        setTimeout(() => {
+          const inp = $('aiChatInput');
+          if (inp) {
+            inp.value = `Analise minha corrida "${item.title}" de ${formatNumber(item.distanceKm, 2)} km em ${item.durationText || `${Math.round((item.durationSec || 0) / 60)} min`} (ritmo ${item.pace || '—'}/km, elevação +${item.elevationGainM || 0} m, ${formatInt(item.caloriesKcal)} kcal${item.rpe ? `, esforço ${item.rpe}/10` : ''}). Como foi meu desempenho e o que devo comer para recuperar bem?`;
+            $('aiChatForm')?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+          }
+        }, 200);
+      });
+
+      // Eventos do Estúdio de Stickers PNG Transparentes
+      $('runStickerStudioCloseBtn')?.addEventListener('click', () => $('runStickerStudioModal')?.classList.add('hidden'));
+      $('runStickerStudioModal')?.addEventListener('click', (e) => {
+        if (e.target === $('runStickerStudioModal')) $('runStickerStudioModal').classList.add('hidden');
+      });
+      $('runStickerGrid')?.addEventListener('click', (e) => {
+        const tile = e.target.closest('[data-pick-sticker]');
+        if (!tile) return;
+        UI.selectedStickerId = tile.dataset.pickSticker;
+        document.querySelectorAll('#runStickerGrid .run-sticker-tile').forEach((t) => {
+          t.classList.toggle('selected', t === tile);
+        });
+      });
+      $('stickerCopyTextBtn')?.addEventListener('click', () => {
+        const item = Store.getCardioSessionsSorted().find((c) => c.id === UI.stickerSessionId);
+        if (!item) return;
+        const dur = item.durationText || Exercises.formatDurationSec(item.durationSec || 0);
+        const txt = `🏃 ${item.title || 'Corrida'} — NutriTrack Pro\n📏 Distância: ${formatNumber(item.distanceKm, 2)} km\n⏱️ Tempo: ${dur}${item.pace ? `\n⚡ Ritmo: ${item.pace} /km` : ''}\n🔥 Calorias: ${formatInt(item.caloriesKcal)} kcal`;
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(txt).then(() => showToast('📋 Resumo da corrida copiado!')).catch(() => {});
+        }
+      });
+      $('stickerSavePngBtn')?.addEventListener('click', async () => {
+        const item = Store.getCardioSessionsSorted().find((c) => c.id === UI.stickerSessionId);
+        if (!item || !window.NutriRunStickers) return;
+        try {
+          const res = await window.NutriRunStickers.saveStickerPng(UI.selectedStickerId, item);
+          showToast(res.native ? '✅ Sticker PNG transparente salvo na Galeria (Pictures/NutriTrack)!' : '✅ Sticker PNG transparente baixado!');
+        } catch (err) {
+          showToast(err?.message || 'Erro ao salvar sticker.', 'error');
+        }
+      });
+      $('stickerCopyPngBtn')?.addEventListener('click', async () => {
+        const item = Store.getCardioSessionsSorted().find((c) => c.id === UI.stickerSessionId);
+        if (!item || !window.NutriRunStickers) return;
+        try {
+          const res = await window.NutriRunStickers.copyStickerPng(UI.selectedStickerId, item);
+          if (res.copied) showToast('📋 Sticker PNG copiado! Agora cole direto no Story do Instagram.');
+          else if (res.shared) showToast('📤 Escolha Instagram Stories ou WhatsApp para colar seu sticker!');
+        } catch (err) {
+          showToast(err?.message || 'Erro ao copiar sticker.', 'error');
+        }
+      });
+      $('stickerShareMoreBtn')?.addEventListener('click', async () => {
+        const item = Store.getCardioSessionsSorted().find((c) => c.id === UI.stickerSessionId);
+        if (!item || !window.NutriRunStickers) return;
+        try {
+          const res = await window.NutriRunStickers.shareStickerNative(UI.selectedStickerId, item);
+          if (res.downloaded) showToast('✅ Sticker PNG transparente baixado para compartilhar!');
+        } catch (err) {
+          showToast(err?.message || 'Erro ao compartilhar sticker.', 'error');
+        }
       });
       $('cardioExportGpxBtn')?.addEventListener('click', () => {
         const item = Store.getCardioSessionsSorted().find((c) => c.id === UI.viewingRouteSessionId);

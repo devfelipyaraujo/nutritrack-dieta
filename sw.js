@@ -5,7 +5,7 @@
  *  - Bibliotecas CDN (Chart.js, PDF.js, Mammoth.js, Google Fonts): Stale-While-Revalidate.
  *  - APIs nutricionais (Open Food Facts / USDA): sempre rede direta (sem cache obsoleto).
  */
-const CACHE_NAME = 'nutritrack-pro-v75';
+const CACHE_NAME = 'nutritrack-pro-v76';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -19,6 +19,7 @@ const APP_SHELL_ASSETS = [
   './assessment.js',
   './exercises.js',
   './gps-tracker.js',
+  './run-stickers.js',
   './calisthenics.js',
   './cloud.js',
   './assistant.js',

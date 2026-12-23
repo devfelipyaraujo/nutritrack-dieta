@@ -17,6 +17,7 @@ const WEB_FILES = [
   'assessment.js',
   'exercises.js',
   'gps-tracker.js',
+  'run-stickers.js',
   'calisthenics.js',
   'cloud.js',
   'assistant.js',
