@@ -1664,200 +1664,246 @@
     const list = State.challenges || [];
     const todayIso = getLocalISODate();
     const gym = State.myGym;
-    const showGymEditor = !gym || State.showGymForm;
+    const defaultTplIdx = 0;
+
+    const tplGroupMeta = (groupRaw) => {
+      const clean = String(groupRaw || '').replace(/📍/g, '').trim();
+      const lower = clean.toLowerCase();
+      if (lower.includes('academia')) return { label: clean, cls: 'coral', icon: 'location_on' };
+      if (lower.includes('treinamento')) return { label: clean, cls: 'cyan', icon: null };
+      if (lower.includes('nutricion')) return { label: clean, cls: 'volt', icon: null };
+      return { label: clean, cls: 'violet', icon: null };
+    };
 
     root.innerHTML = `
-      <div class="social-challenges-layout">
-        <div>
-          <!-- Card Privado: Minha Academia para Check-in por GPS -->
-          <div class="card mb-16" id="socialMyGymCard">
-            <div class="card-head">
-              <div>
-                <span class="eyebrow">CHECK-IN VERIFICADO (PRIVADO)</span>
-                <h3>📍 Minha Academia</h3>
-              </div>
-              ${gym ? `<button type="button" class="btn btn-ghost btn-xs" id="toggleMyGymFormBtn">${State.showGymForm ? 'Fechar' : '✏️ Alterar'}</button>` : ''}
+      <div class="soc-ch-stack">
+        <!-- Seção 1: Check-in Verificado (Privado) — Minha Academia -->
+        <section class="card soc-ch-panel" id="socialMyGymCard">
+          <header class="soc-ch-head-row">
+            <div class="soc-ch-head-title">
+              <span class="eyebrow">Check-in Verificado (Privado)</span>
+              <h2>
+                <span class="material-symbols-outlined soc-ch-ico-coral" aria-hidden="true">location_on</span>
+                <span>Minha Academia</span>
+              </h2>
             </div>
+            ${gym ? `
+              <button type="button" class="soc-friends-sec-btn" id="toggleMyGymFormBtn">
+                <span class="material-symbols-outlined" aria-hidden="true">${State.showGymForm ? 'close' : 'edit'}</span>
+                <span>${State.showGymForm ? 'Fechar' : 'Alterar'}</span>
+              </button>
+            ` : ''}
+          </header>
 
-            ${gym && !State.showGymForm ? `
-              <div class="social-gym-summary">
-                <div>
-                  <strong>${esc(gym.gym_name)}</strong>
-                  <div class="muted small">Raio de validação: ${gym.radius_meters} m · Coordenadas privadas (só você vê).</div>
-                </div>
-                <span class="badge badge-taco">GPS configurado</span>
+          ${gym && !State.showGymForm ? `
+            <div class="soc-ch-gym-summary">
+              <div class="soc-ch-gym-summary-info">
+                <strong>${esc(gym.gym_name)}</strong>
+                <span>Raio de validação: ${gym.radius_meters} m · Coordenadas privadas (só você vê).</span>
               </div>
-            ` : `
-              <p class="muted small" style="margin-bottom:10px;">
-                Cadastre o local da sua academia para participar de desafios com check-in por GPS. Suas coordenadas ficam <strong>privadas</strong> — o servidor apenas confirma se você está dentro do raio.
-              </p>
-              <form id="socialMyGymForm" class="social-form">
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label for="myGymName">Nome da academia *</label>
-                    <input type="text" id="myGymName" class="input" required minlength="2" maxlength="100" placeholder="Ex.: Smart Fit Centro" value="${esc(gym?.gym_name || '')}" />
-                  </div>
-                  <div class="form-group">
-                    <label for="myGymRadius">Raio de validação</label>
-                    <select id="myGymRadius" class="input">
-                      <option value="150" ${gym?.radius_meters === 150 ? 'selected' : ''}>150 metros</option>
-                      <option value="200" ${!gym || gym?.radius_meters === 200 ? 'selected' : ''}>200 metros (recomendado)</option>
-                      <option value="300" ${gym?.radius_meters === 300 ? 'selected' : ''}>300 metros</option>
-                      <option value="500" ${gym?.radius_meters === 500 ? 'selected' : ''}>500 metros</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label for="myGymCoords">Localização (GPS atual ou link/coordenadas do Google Maps) *</label>
-                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                    <input type="text" id="myGymCoords" class="input" style="flex:1;min-width:200px;" placeholder="Ex.: -23.550520, -46.633308 ou cole link do Maps" value="${gym ? `${gym.latitude}, ${gym.longitude}` : ''}" required />
-                    <button type="button" class="btn btn-secondary btn-sm" id="captureMyGymGpsBtn">📍 Usar GPS atual</button>
-                  </div>
-                  <small class="muted">Dica: se estiver na academia agora, toque em "Usar GPS atual". Se estiver em casa, cole um link ou coordenadas do Google Maps.</small>
-                </div>
-                <div class="form-actions">
-                  <button type="submit" class="btn btn-primary btn-sm" id="saveMyGymBtn">💾 Salvar Minha Academia</button>
-                </div>
-              </form>
-            `}
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <div>
-                <span class="eyebrow">MODELOS RÁPIDOS</span>
-                <h3>Criar desafio</h3>
-              </div>
+              <span class="soc-ch-badge-gps">
+                <span class="material-symbols-outlined" aria-hidden="true">verified</span>
+                <span>GPS configurado</span>
+              </span>
             </div>
-            <div class="social-template-chips">
-              ${CHALLENGE_TEMPLATES.map((t, idx) => `
-                <button type="button" class="social-tpl-chip" data-ch-tpl="${idx}">
-                  <small class="muted">${esc(t.group)}</small>
-                  <strong>${esc(t.title)}</strong>
-                </button>
-              `).join('')}
-            </div>
-
-            <form id="socialCreateChallengeForm" class="social-form" style="margin-top:14px;">
-              <div class="form-grid-2">
-                <div class="form-group">
-                  <label for="chTitle">Nome do desafio *</label>
-                  <input type="text" id="chTitle" class="input" required minlength="3" maxlength="100" value="${esc(CHALLENGE_TEMPLATES[0].title)}" />
+          ` : `
+            <p class="soc-ch-subcopy">
+              Cadastre o local da sua academia para participar de desafios com check-in por GPS. Suas coordenadas ficam <strong>privadas</strong> — o servidor apenas confirma se você está dentro do raio.
+            </p>
+            <form id="socialMyGymForm" class="soc-ch-form">
+              <div class="soc-ch-grid-2">
+                <div class="soc-ch-field">
+                  <label for="myGymName">Nome da academia *</label>
+                  <input type="text" id="myGymName" class="soc-ch-input" required minlength="2" maxlength="100" placeholder="Ex.: Smart Fit Centro" value="${esc(gym?.gym_name || '')}" />
                 </div>
-                <div class="form-group">
-                  <label for="chType">Tipo mensurável *</label>
-                  <select id="chType" class="input">
-                    <option value="gym_checkin_week">Check-ins na academia (GPS)</option>
-                    <option value="weekly_workouts">Treinos na semana</option>
-                    <option value="workouts_count">Treinos concluídos</option>
-                    <option value="cardio_count">Sessões de cardio</option>
-                    <option value="protein_days">Dias batendo meta de proteína</option>
-                    <option value="food_streak">Dias consecutivos registrando dieta</option>
-                    <option value="calorie_days">Dias cumprindo meta calórica</option>
-                    <option value="activity_streak">Dias consecutivos ativos</option>
-                    <option value="weekly_goals">Dias batendo metas completas</option>
-                    <option value="routine_days">Dias com rotina ativa</option>
+                <div class="soc-ch-field">
+                  <label for="myGymRadius">Raio de validação</label>
+                  <select id="myGymRadius" class="soc-ch-input">
+                    <option value="150" ${gym?.radius_meters === 150 ? 'selected' : ''}>150 metros</option>
+                    <option value="200" ${!gym || gym?.radius_meters === 200 ? 'selected' : ''}>200 metros (recomendado)</option>
+                    <option value="300" ${gym?.radius_meters === 300 ? 'selected' : ''}>300 metros</option>
+                    <option value="500" ${gym?.radius_meters === 500 ? 'selected' : ''}>500 metros</option>
                   </select>
                 </div>
               </div>
-              <div class="form-group">
-                <label for="chDesc">Descrição</label>
-                <input type="text" id="chDesc" class="input" maxlength="300" value="${esc(CHALLENGE_TEMPLATES[0].desc)}" />
+              <div class="soc-ch-field">
+                <label for="myGymCoords">Localização (GPS atual ou link/coordenadas do Google Maps) *</label>
+                <div class="soc-ch-gps-row">
+                  <input type="text" id="myGymCoords" class="soc-ch-input mono" placeholder="Ex.: -23.550520, -46.633308 ou cole link do Maps" value="${gym ? `${gym.latitude}, ${gym.longitude}` : ''}" required />
+                  <button type="button" class="soc-ch-gps-btn" id="captureMyGymGpsBtn">
+                    <span class="material-symbols-outlined soc-ch-ico-coral" aria-hidden="true">my_location</span>
+                    <span>Usar GPS atual</span>
+                  </button>
+                </div>
+                <small class="soc-ch-hint">Dica: se estiver na academia agora, toque em "Usar GPS atual". Se estiver em casa, cole um link ou coordenadas do Google Maps.</small>
               </div>
-              <div class="form-grid-3">
-                <div class="form-group">
-                  <label for="chTarget">Meta numérica *</label>
-                  <input type="number" id="chTarget" class="input" min="1" max="365" required value="${CHALLENGE_TEMPLATES[0].target}" />
-                </div>
-                <div class="form-group">
-                  <label for="chStart">Início *</label>
-                  <input type="date" id="chStart" class="input" required value="${todayIso}" min="${todayIso}" />
-                </div>
-                <div class="form-group">
-                  <label for="chDuration">Duração (dias) *</label>
-                  <input type="number" id="chDuration" class="input" min="1" max="180" required value="${CHALLENGE_TEMPLATES[0].days}" />
-                </div>
-              </div>
-
-              <!-- Opção de Check-in por Geolocalização -->
-              <div class="social-geo-box">
-                <label class="checkbox-pill" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
-                  <input type="checkbox" id="chRequireGeo" checked />
-                  <span><strong>📍 Exigir check-in por geolocalização (Academia)</strong></span>
-                </label>
-                <div id="chGeoOptions" style="margin-top:10px;">
-                  <div class="form-grid-2">
-                    <div class="form-group" style="margin-bottom:0;">
-                      <label for="chGeoMode">Validação do local</label>
-                      <select id="chGeoMode" class="input">
-                        <option value="own_gym">Cada amigo na sua academia cadastrada</option>
-                        <option value="shared_gym">Mesma academia para todos</option>
-                      </select>
-                    </div>
-                    <div class="form-group" style="margin-bottom:0;">
-                      <label for="chGeoRadius">Raio permitido</label>
-                      <select id="chGeoRadius" class="input">
-                        <option value="150">150 m</option>
-                        <option value="200" selected>200 m (recomendado)</option>
-                        <option value="300">300 m</option>
-                        <option value="500">500 m</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div id="chSharedGymFields" class="hidden" style="margin-top:10px;">
-                    <div class="form-grid-2">
-                      <div class="form-group" style="margin-bottom:0;">
-                        <label for="chSharedGymName">Nome da academia do desafio</label>
-                        <input type="text" id="chSharedGymName" class="input" maxlength="100" placeholder="Ex.: Academia Ironberg" value="${esc(gym?.gym_name || '')}" />
-                      </div>
-                      <div class="form-group" style="margin-bottom:0;">
-                        <label for="chSharedGymCoords">Coordenadas (lat, lng)</label>
-                        <div style="display:flex;gap:6px;">
-                          <input type="text" id="chSharedGymCoords" class="input" placeholder="-23.5505, -46.6333" value="${gym ? `${gym.latitude}, ${gym.longitude}` : ''}" />
-                          <button type="button" class="btn btn-secondary btn-xs" id="captureChGymGpsBtn" title="Capturar GPS atual">📍</button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              ${State.friends.length > 0 ? `
-                <div class="form-group">
-                  <label>Convidar amigos (opcional)</label>
-                  <div class="social-invite-checks">
-                    ${State.friends.map((f) => `
-                      <label class="checkbox-pill">
-                        <input type="checkbox" name="chInvite" value="${esc(f.id)}" />
-                        <span>${esc(f.display_name)}</span>
-                      </label>
-                    `).join('')}
-                  </div>
-                </div>
-              ` : `<p class="muted small">Você pode criar um desafio individual agora ou adicionar amigos para convidá-los.</p>`}
-
-              <p class="muted small">🛡️ O progresso é validado automaticamente no servidor (check-ins por GPS são limitados a 1 por dia dentro do raio da academia).</p>
-              <div class="form-actions">
-                <button type="submit" class="btn btn-primary" id="chCreateBtn">🏆 Criar desafio</button>
+              <div class="soc-ch-actions">
+                <button type="submit" class="btn btn-primary soc-ch-primary-btn" id="saveMyGymBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">save</span>
+                  <span>Salvar Minha Academia</span>
+                </button>
               </div>
             </form>
-          </div>
-        </div>
+          `}
+        </section>
 
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <span class="eyebrow">SEUS DESAFIOS</span>
-              <h3>Ativos, convites e histórico (${list.length})</h3>
-            </div>
+        <!-- Seção 2: Modelos Rápidos e Formulário Criar Desafio -->
+        <section class="card soc-ch-panel">
+          <header class="soc-ch-head-title">
+            <span class="eyebrow">Modelos Rápidos</span>
+            <h2>Criar Desafio</h2>
+          </header>
+
+          <div class="soc-ch-tpl-grid">
+            ${CHALLENGE_TEMPLATES.map((t, idx) => {
+              const meta = tplGroupMeta(t.group);
+              return `
+                <button type="button" class="soc-ch-tpl-card ${idx === defaultTplIdx ? 'active' : ''}" data-ch-tpl="${idx}">
+                  <span class="soc-ch-tpl-group ${meta.cls}">
+                    ${meta.icon ? `<span class="material-symbols-outlined" aria-hidden="true">${meta.icon}</span>` : ''}
+                    <span>${esc(meta.label)}</span>
+                  </span>
+                  <span class="soc-ch-tpl-title">${esc(t.title)}</span>
+                </button>
+              `;
+            }).join('')}
           </div>
+
+          <form id="socialCreateChallengeForm" class="soc-ch-form">
+            <div class="soc-ch-grid-2">
+              <div class="soc-ch-field">
+                <label for="chTitle">Nome do desafio *</label>
+                <input type="text" id="chTitle" class="soc-ch-input" required minlength="3" maxlength="100" value="${esc(CHALLENGE_TEMPLATES[defaultTplIdx].title)}" />
+              </div>
+              <div class="soc-ch-field">
+                <label for="chType">Tipo mensurável *</label>
+                <select id="chType" class="soc-ch-input">
+                  <option value="gym_checkin_week">Check-ins na academia (GPS)</option>
+                  <option value="weekly_workouts">Treinos na semana</option>
+                  <option value="workouts_count">Treinos concluídos</option>
+                  <option value="cardio_count">Sessões de cardio</option>
+                  <option value="protein_days">Dias batendo meta de proteína</option>
+                  <option value="food_streak">Dias consecutivos registrando dieta</option>
+                  <option value="calorie_days">Dias cumprindo meta calórica</option>
+                  <option value="activity_streak">Dias consecutivos ativos</option>
+                  <option value="weekly_goals">Dias batendo metas completas</option>
+                  <option value="routine_days">Dias com rotina ativa</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="soc-ch-field">
+              <label for="chDesc">Descrição</label>
+              <input type="text" id="chDesc" class="soc-ch-input" maxlength="300" value="${esc(CHALLENGE_TEMPLATES[defaultTplIdx].desc)}" />
+            </div>
+
+            <div class="soc-ch-grid-3">
+              <div class="soc-ch-field">
+                <label for="chTarget">Meta numérica *</label>
+                <input type="number" id="chTarget" class="soc-ch-input mono volt-val" min="1" max="365" required value="${CHALLENGE_TEMPLATES[defaultTplIdx].target}" />
+              </div>
+              <div class="soc-ch-field">
+                <label for="chStart">Início *</label>
+                <input type="date" id="chStart" class="soc-ch-input mono" required value="${todayIso}" min="${todayIso}" />
+              </div>
+              <div class="soc-ch-field">
+                <label for="chDuration">Duração (dias) *</label>
+                <input type="number" id="chDuration" class="soc-ch-input mono" min="1" max="180" required value="${CHALLENGE_TEMPLATES[defaultTplIdx].days}" />
+              </div>
+            </div>
+
+            <!-- Opção de Check-in por Geolocalização -->
+            <div class="soc-ch-geo-box">
+              <label class="soc-ch-geo-toggle">
+                <input type="checkbox" id="chRequireGeo" checked />
+                <span class="material-symbols-outlined soc-ch-ico-coral" aria-hidden="true">location_on</span>
+                <span>Exigir check-in por geolocalização (Academia)</span>
+              </label>
+              <div id="chGeoOptions" class="soc-ch-geo-opts">
+                <div class="soc-ch-grid-2">
+                  <div class="soc-ch-field">
+                    <label for="chGeoMode" class="muted-lbl">Validação do local</label>
+                    <select id="chGeoMode" class="soc-ch-input dark">
+                      <option value="own_gym">Cada amigo na sua academia cadastrada</option>
+                      <option value="shared_gym">Mesma academia para todos</option>
+                    </select>
+                  </div>
+                  <div class="soc-ch-field">
+                    <label for="chGeoRadius" class="muted-lbl">Raio permitido</label>
+                    <select id="chGeoRadius" class="soc-ch-input dark">
+                      <option value="150">150 m</option>
+                      <option value="200" selected>200 m (recomendado)</option>
+                      <option value="300">300 m</option>
+                      <option value="500">500 m</option>
+                    </select>
+                  </div>
+                </div>
+                <div id="chSharedGymFields" class="hidden soc-ch-shared-fields">
+                  <div class="soc-ch-grid-2">
+                    <div class="soc-ch-field">
+                      <label for="chSharedGymName" class="muted-lbl">Nome da academia do desafio</label>
+                      <input type="text" id="chSharedGymName" class="soc-ch-input dark" maxlength="100" placeholder="Ex.: Academia Ironberg" value="${esc(gym?.gym_name || '')}" />
+                    </div>
+                    <div class="soc-ch-field">
+                      <label for="chSharedGymCoords" class="muted-lbl">Coordenadas (lat, lng)</label>
+                      <div class="soc-ch-gps-row">
+                        <input type="text" id="chSharedGymCoords" class="soc-ch-input dark mono" placeholder="-23.5505, -46.6333" value="${gym ? `${gym.latitude}, ${gym.longitude}` : ''}" />
+                        <button type="button" class="soc-ch-gps-btn compact" id="captureChGymGpsBtn" title="Capturar GPS atual">
+                          <span class="material-symbols-outlined soc-ch-ico-coral" aria-hidden="true">my_location</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            ${State.friends.length > 0 ? `
+              <div class="soc-ch-field">
+                <span class="soc-ch-invite-lbl">Convidar amigos (opcional)</span>
+                <div class="soc-ch-invite-list">
+                  ${State.friends.map((f) => `
+                    <label class="soc-ch-invite-chip">
+                      <input type="checkbox" name="chInvite" value="${esc(f.id)}" />
+                      <span>${esc(f.display_name)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+            ` : `<p class="soc-ch-hint">Você pode criar um desafio individual agora ou adicionar amigos para convidá-los.</p>`}
+
+            <p class="soc-ch-server-note">
+              <span class="material-symbols-outlined text-cyan" aria-hidden="true">verified_user</span>
+              <span>O progresso é validado automaticamente no servidor (check-ins por GPS são limitados a 1 por dia dentro do raio da academia).</span>
+            </p>
+
+            <div class="soc-ch-actions">
+              <button type="submit" class="btn btn-primary soc-ch-primary-btn" id="chCreateBtn">
+                <span class="material-symbols-outlined" aria-hidden="true">emoji_events</span>
+                <span>Criar desafio</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Seção 3: Seus Desafios -->
+        <section class="card soc-ch-panel">
+          <header class="soc-ch-head-title">
+            <span class="eyebrow">Seus Desafios</span>
+            <h2>Ativos, Convites e Histórico (${list.length})</h2>
+          </header>
           ${list.length === 0
-            ? `<p class="muted small">Você ainda não participa de nenhum desafio. Escolha um modelo acima para começar!</p>`
-            : `<div class="social-challenges-list">
+            ? `<div class="soc-req-empty">
+                <span class="soc-req-empty-ico">
+                  <span class="material-symbols-outlined" aria-hidden="true">emoji_events</span>
+                </span>
+                <p>Você ainda não participa de nenhum desafio. Escolha um modelo acima para começar!</p>
+              </div>`
+            : `<div class="soc-ch-list">
                 ${list.map((c) => renderChallengeCardHtml(c)).join('')}
               </div>`
           }
-        </div>
+        </section>
       </div>
     `;
 
@@ -1869,9 +1915,9 @@
 
     $('captureMyGymGpsBtn')?.addEventListener('click', async () => {
       const btn = $('captureMyGymGpsBtn');
-      const prev = btn.textContent;
+      const prev = btn.innerHTML;
       btn.disabled = true;
-      btn.textContent = '📡 Buscando GPS...';
+      btn.innerHTML = `<span class="material-symbols-outlined text-cyan" aria-hidden="true">satellite_alt</span><span>Buscando GPS...</span>`;
       try {
         const pos = await requestCurrentGpsPosition();
         $('myGymCoords').value = `${pos.latitude}, ${pos.longitude}`;
@@ -1880,7 +1926,7 @@
         toast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.textContent = prev;
+        btn.innerHTML = prev;
       }
     });
 
@@ -1944,6 +1990,8 @@
       btn.addEventListener('click', () => {
         const tpl = CHALLENGE_TEMPLATES[Number(btn.dataset.chTpl)];
         if (!tpl) return;
+        root.querySelectorAll('[data-ch-tpl]').forEach((el) => el.classList.remove('active'));
+        btn.classList.add('active');
         $('chTitle').value = tpl.title;
         $('chType').value = tpl.type;
         $('chDesc').value = tpl.desc;
@@ -2008,9 +2056,9 @@
     root.querySelectorAll('[data-ch-geo-checkin]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const chId = btn.dataset.chGeoCheckin;
-        const prev = btn.textContent;
+        const prev = btn.innerHTML;
         btn.disabled = true;
-        btn.textContent = '📡 Validando GPS...';
+        btn.innerHTML = `<span class="material-symbols-outlined" aria-hidden="true">satellite_alt</span><span>Validando GPS...</span>`;
         try {
           const pos = await requestCurrentGpsPosition();
           const res = await rpc('social_challenge_geo_checkin', {
@@ -2026,7 +2074,7 @@
         } catch (err) {
           toast(err.message, 'error');
           btn.disabled = false;
-          btn.textContent = prev;
+          btn.innerHTML = prev;
         }
       });
     });
@@ -2068,89 +2116,130 @@
     const uid = getUser()?.id;
     const isCreator = c.creator_id === uid;
     const statusMap = { active: 'Ativo', completed: 'Concluído', cancelled: 'Cancelado' };
+    const statusCls = c.status === 'active' ? 'active' : (c.status === 'cancelled' ? 'cancelled' : 'completed');
     const myPct = Math.min(100, Math.round(((Number(c.my_progress) || 0) / Math.max(1, Number(c.target_value))) * 100));
     const isGeo = Boolean(c.require_geo_checkin);
     const geoLabel = c.geo_mode === 'shared_gym'
       ? `${c.geo_gym_name || 'Academia do desafio'} · raio ${c.geo_radius_meters || 200} m`
       : `Academia própria · raio ${c.geo_radius_meters || 200} m`;
     const recentCheckins = Array.isArray(c.recent_checkins) ? c.recent_checkins : [];
+    const participants = Array.isArray(c.participants) ? c.participants : [];
 
     return `
-      <div class="social-challenge-card" data-challenge-id="${esc(c.id)}">
-        <div class="social-ch-head">
+      <article class="soc-ch-card" data-challenge-id="${esc(c.id)}">
+        <div class="soc-ch-card-head">
           <div>
-            <strong>🏆 ${esc(c.title)}</strong>
-            <div class="muted small">${fmtDateShort(c.start_date)} até ${fmtDateShort(c.end_date)} · ${c.status === 'active' ? `${c.days_remaining}d restantes` : statusMap[c.status]}</div>
+            <h3>
+              <span class="material-symbols-outlined soc-ch-ico-volt" aria-hidden="true">emoji_events</span>
+              <span>${esc(c.title)}</span>
+            </h3>
+            <p class="soc-ch-card-dates">${fmtDateShort(c.start_date)} até ${fmtDateShort(c.end_date)} · ${c.status === 'active' ? `${c.days_remaining}d restantes` : (statusMap[c.status] || c.status)}</p>
           </div>
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            ${isGeo ? `<span class="badge badge-accent" title="${esc(geoLabel)}">📍 GPS</span>` : ''}
-            <span class="badge ${c.status === 'active' ? 'badge-taco' : 'badge-source'}">${statusMap[c.status] || c.status}</span>
+          <div class="soc-ch-card-pills">
+            ${isGeo ? `
+              <span class="soc-ch-badge-gps" title="${esc(geoLabel)}">
+                <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+                <span>GPS</span>
+              </span>
+            ` : ''}
+            <span class="soc-ch-badge-status ${statusCls}">${statusMap[c.status] || c.status}</span>
           </div>
         </div>
-        ${c.description ? `<p class="muted small" style="margin:6px 0;">${esc(c.description)}</p>` : ''}
-        ${isGeo ? `<div class="muted small" style="margin-bottom:6px;">📍 Check-in por geolocalização: ${esc(geoLabel)}</div>` : ''}
+
+        ${(c.description || isGeo) ? `
+          <div class="soc-ch-card-desc">
+            ${c.description ? `<p>${esc(c.description)}</p>` : ''}
+            ${isGeo ? `
+              <p class="soc-ch-card-geo">
+                <span class="material-symbols-outlined soc-ch-ico-coral" aria-hidden="true">location_on</span>
+                <span>Check-in por geolocalização: ${esc(geoLabel)}</span>
+              </p>
+            ` : ''}
+          </div>
+        ` : ''}
 
         ${c.my_status === 'invited' && c.status === 'active' ? `
-          <div class="social-ch-invite-bar">
-            <span class="small">Você foi convidado para este desafio!</span>
-            <div>
-              <button type="button" class="btn btn-primary btn-xs" data-ch-accept="${esc(c.id)}">✓ Aceitar</button>
-              <button type="button" class="btn btn-ghost btn-xs" data-ch-reject="${esc(c.id)}">Recusar</button>
+          <div class="soc-ch-invite-bar">
+            <span>Você foi convidado para este desafio!</span>
+            <div class="soc-req-actions">
+              <button type="button" class="btn btn-primary soc-req-accept-btn" data-ch-accept="${esc(c.id)}">
+                <span class="material-symbols-outlined" aria-hidden="true">check</span>
+                <span>Aceitar</span>
+              </button>
+              <button type="button" class="soc-req-reject-btn" data-ch-reject="${esc(c.id)}">
+                <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                <span>Recusar</span>
+              </button>
             </div>
           </div>
         ` : `
-          <div class="social-ch-my-progress">
-            <div class="social-ch-prog-label">
-              <span class="small">Seu progresso</span>
-              <strong>${fmtNum(c.my_progress, 0)} / ${c.target_value} (${myPct}%)</strong>
+          <div class="soc-ch-progress">
+            <div class="soc-ch-progress-head">
+              <span>Seu progresso</span>
+              <span class="soc-ch-progress-val ${myPct >= 100 ? 'done' : ''}">${fmtNum(c.my_progress, 0)} / ${c.target_value} (${myPct}%)</span>
             </div>
-            <div class="progress-track"><div class="progress-fill" style="width:${myPct}%;"></div></div>
+            <div class="soc-ch-bar-track"><div class="soc-ch-bar-fill volt" style="width:${myPct}%;"></div></div>
           </div>
           ${isGeo && c.status === 'active' ? `
-            <div class="social-geo-checkin-bar">
+            <div class="soc-ch-checkin-bar">
               ${c.checked_in_today
-                ? `<span class="social-geo-verified-pill">✅ Check-in na academia verificado hoje!</span>`
-                : `<button type="button" class="btn btn-primary btn-sm" data-ch-geo-checkin="${esc(c.id)}">📍 Fazer Check-in na Academia (GPS)</button>`
+                ? `<span class="soc-status-pill volt">
+                    <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                    <span>Check-in na academia verificado hoje!</span>
+                  </span>`
+                : `<button type="button" class="btn btn-primary soc-ch-primary-btn" data-ch-geo-checkin="${esc(c.id)}">
+                    <span class="material-symbols-outlined" aria-hidden="true">location_on</span>
+                    <span>Fazer Check-in na Academia (GPS)</span>
+                  </button>`
               }
             </div>
           ` : ''}
         `}
 
-        <div class="social-ch-participants">
-          <small class="muted">Participantes (${(c.participants || []).length}):</small>
-          ${(c.participants || []).map((pt) => `
-            <div class="social-ch-part-row">
-              <div class="social-ch-part-user">
-                ${renderAvatar(pt.avatar_url, pt.display_name, 'social-avatar-xs')}
-                <span class="small">${esc(pt.display_name)}</span>
-                ${pt.status === 'invited' ? '<span class="badge badge-source">Convidado</span>' : ''}
-              </div>
-              <div class="social-ch-part-bar">
-                <div class="progress-track mini"><div class="progress-fill" style="width:${pt.pct || 0}%;"></div></div>
-                <small>${fmtNum(pt.progress, 0)}/${c.target_value}</small>
-              </div>
-            </div>
-          `).join('')}
-        </div>
+        ${participants.length > 0 ? `
+          <div class="soc-ch-participants">
+            <span class="soc-ch-part-title">Participantes (${participants.length}):</span>
+            ${participants.map((pt, idx) => {
+              const isMe = pt.user_id === uid || (!pt.user_id && idx === 0);
+              const tone = isMe ? 'volt' : 'cyan';
+              return `
+                <div class="soc-ch-part-row">
+                  <div class="soc-ch-part-user">
+                    ${renderAvatar(pt.avatar_url, pt.display_name, `soc-avatar-mini-ring ${tone}`)}
+                    <span class="soc-ch-part-name">${esc(pt.display_name)}</span>
+                    ${pt.status === 'invited' ? '<span class="soc-find-goal-pill">Convidado</span>' : ''}
+                  </div>
+                  <div class="soc-ch-part-meter">
+                    <span class="soc-ch-mini-track"><span class="soc-ch-bar-fill ${tone}" style="width:${pt.pct || 0}%;"></span></span>
+                    <span class="soc-ch-part-val">${fmtNum(pt.progress, 0)}/${c.target_value}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
 
         ${isGeo && recentCheckins.length > 0 ? `
-          <div class="social-geo-log">
-            <small class="muted">Últimos check-ins verificados:</small>
+          <div class="soc-ch-geo-log">
+            <span class="soc-ch-part-title">Últimos check-ins verificados:</span>
             ${recentCheckins.slice(0, 4).map((ck) => `
-              <div class="social-geo-log-row">
-                <span>📍 <strong>${esc(ck.display_name)}</strong> · ${esc(ck.gym_name)}</span>
-                <span class="muted">${fmtDateShort(ck.checkin_date)} · ✓ ${ck.distance_meters} m</span>
+              <div class="soc-ch-geo-log-row">
+                <span class="soc-ch-geo-log-who">
+                  <span class="material-symbols-outlined soc-ch-ico-coral" aria-hidden="true">location_on</span>
+                  <strong>${esc(ck.display_name)}</strong> · ${esc(ck.gym_name)}
+                </span>
+                <span class="soc-ch-geo-log-meta">${fmtDateShort(ck.checkin_date)} · ✓ ${ck.distance_meters} m</span>
               </div>
             `).join('')}
           </div>
         ` : ''}
 
         ${isCreator && c.status === 'active' ? `
-          <div style="margin-top:8px;text-align:right;">
-            <button type="button" class="btn btn-ghost btn-xs danger-text" data-ch-cancel="${esc(c.id)}">Cancelar desafio</button>
+          <div class="soc-ch-card-footer">
+            <button type="button" class="soc-friend-link-block" data-ch-cancel="${esc(c.id)}">Cancelar desafio</button>
           </div>
         ` : ''}
-      </div>
+      </article>
     `;
   }
 

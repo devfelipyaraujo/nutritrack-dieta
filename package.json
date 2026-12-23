@@ -1,6 +1,6 @@
 {
   "name": "nutritrack-pro-android",
-  "version": "1.0.91",
+  "version": "1.0.92",
   "private": true,
   "description": "NutriTrack Pro — App Android nativo com GPS em segundo plano (Capacitor)",
   "scripts": {
