@@ -1331,7 +1331,7 @@
     }
 
     if (searchTerm.length >= 2) {
-      const hasUsda = Boolean(Store.state.settings?.usdaApiKey);
+      const hasUsda = Boolean(Store.getUsdaApiKey ? Store.getUsdaApiKey() : Store.state.settings?.usdaApiKey);
       html += `
         <div class="suggestion-footer-actions">
           ${isBarcodeQuery
@@ -1365,7 +1365,7 @@
         fromCache = res.fromCache;
         items = res.item ? [res.item] : [];
       } else if (provider === 'usda') {
-        const res = await API.searchUSDA(q, Store.state.settings.usdaApiKey);
+        const res = await API.searchUSDA(q, Store.getUsdaApiKey ? Store.getUsdaApiKey() : '');
         fromCache = res.fromCache;
         items = res.items || [];
       } else {
@@ -1864,7 +1864,7 @@
       let items = [];
       let fromCache = false;
       if (provider === 'usda') {
-        const res = await API.searchUSDA(query, Store.state.settings.usdaApiKey);
+        const res = await API.searchUSDA(query, Store.getUsdaApiKey ? Store.getUsdaApiKey() : '');
         items = res.items || [];
         fromCache = res.fromCache;
       } else if (provider === 'openfoodfacts_barcode') {
@@ -3125,7 +3125,7 @@
     $('profFiberGoal').value = p.fiberGoal || 28;
     $('profWaterGoal').value = p.waterGoalLiters || 2.5;
 
-    $('usdaApiKeyInput').value = Store.state.settings.usdaApiKey || '';
+    $('usdaApiKeyInput').value = (Store.getUsdaApiKey ? Store.getUsdaApiKey() : '') || '';
     renderProfileEnergyBreakdown(p);
     renderProfileHeroStrip(p);
     applyTheme(Store.state.settings.theme || 'dark');
@@ -4090,7 +4090,7 @@
       const todayIso = getTodayISO();
       const nowMs = Date.now();
       const alarms = [];
-      for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+      for (let dayOffset = 0; dayOffset < 30; dayOffset++) {
         const dateIso = addDaysToISO(todayIso, dayOffset);
         const doses = Store.getMedicationsForDate(dateIso) || [];
         const [y, m, d] = dateIso.split('-').map(Number);
@@ -4150,7 +4150,7 @@
       const lastMs = Number(global.localStorage.getItem(WATER_REM_LAST_KEY) || nowMs);
       const alarms = [];
 
-      for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
+      for (let dayOffset = 0; dayOffset < 14; dayOffset++) {
         const dateIso = addDaysToISO(todayIso, dayOffset);
         if (dayOffset === 0 && waterMl >= goalMl) continue; // Meta de hoje já batida!
         const [y, m, d] = dateIso.split('-').map(Number);
@@ -7282,21 +7282,43 @@
     $('exportJsonBtn').addEventListener('click', doExportJson);
     $('sidebarExportBtn').addEventListener('click', doExportJson);
 
+    const runSafeJsonImport = (rawText, { skipConfirm = false, afterImport } = {}) => {
+      const info = Store.inspectBackupJSON(rawText);
+      const c = info.counts;
+      if (!skipConfirm) {
+        const lines = [
+          `Backup reconhecido (schema v${info.schemaVersion}${info.ownerName ? ` · ${info.ownerName}` : ''}):`,
+          `• ${c.meals} refeições · ${c.foods} alimentos`,
+          `• ${c.weights} pesagens · ${c.assessments} avaliações físicas`,
+          `• ${c.cardio} corridas/cardio · ${c.strength} treinos de musculação`,
+          `• ${c.medications} medicações · ${c.applications} aplicações`,
+          c.calisthenicsSessions > 0 ? `• ${c.calisthenicsSessions} sessões de calistenia` : null,
+          '',
+          'Uma cópia automática dos seus dados atuais será guardada antes de substituir (você poderá clicar em "Desfazer importação"). Deseja continuar?'
+        ].filter((l) => l !== null);
+        if (!confirm(lines.join('\n'))) return false;
+      }
+      Store.importJSON(rawText);
+      applyTheme(Store.state.settings.theme || 'dark');
+      renderDataSafetyBanner();
+      if (typeof afterImport === 'function') afterImport();
+      return true;
+    };
+
     const handleSidebarOrSettingsImport = (e) => {
       const file = e.target.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          if (!confirm('Importar este backup substituirá os dados atuais no navegador. Deseja continuar?')) {
-            e.target.value = '';
-            return;
-          }
-          Store.importJSON(reader.result);
-          applyTheme(Store.state.settings.theme || 'dark');
-          closeOnboarding();
-          showToast('Todos os dados e configurações foram importados com sucesso!');
-          renderActiveView();
+          const ok = runSafeJsonImport(reader.result, {
+            afterImport: () => {
+              closeOnboarding();
+              showToast('Backup importado! Você pode desfazer no aviso no topo se precisar.');
+              renderActiveView();
+            }
+          });
+          if (!ok) return;
         } catch (err) {
           showToast(err.message, 'error');
         } finally {
@@ -8894,11 +8916,14 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          Store.importJSON(reader.result);
-          applyTheme(Store.state.settings.theme || 'dark');
-          closeOnboarding();
-          showToast('Backup importado com sucesso! Bem-vindo(a) de volta.');
-          navigateTo('dashboard');
+          runSafeJsonImport(reader.result, {
+            skipConfirm: true,
+            afterImport: () => {
+              closeOnboarding();
+              showToast('Backup importado com sucesso! Bem-vindo(a) de volta.');
+              navigateTo('dashboard');
+            }
+          });
         } catch (err) {
           showToast(err.message, 'error');
         } finally {
@@ -8928,8 +8953,8 @@
     });
 
     $('saveApiSettingsBtn').addEventListener('click', () => {
-      Store.updateSettings({ usdaApiKey: $('usdaApiKeyInput').value.trim() });
-      showToast('Configuração de API salva localmente!');
+      if (Store.setUsdaApiKey) Store.setUsdaApiKey($('usdaApiKeyInput').value.trim());
+      showToast('Chave salva somente neste aparelho (fora de backups e da nuvem)!');
     });
 
     $('importJsonInput').addEventListener('change', (e) => {
@@ -8938,14 +8963,12 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          if (!confirm('Importar este backup substituirá os dados atuais no navegador. Deseja continuar?')) {
-            e.target.value = '';
-            return;
-          }
-          Store.importJSON(reader.result);
-          applyTheme(Store.state.settings.theme || 'dark');
-          showToast('Backup importado e restaurado com sucesso!');
-          renderActiveView();
+          runSafeJsonImport(reader.result, {
+            afterImport: () => {
+              showToast('Backup importado! Se precisar, clique em "Desfazer importação" no topo.');
+              renderActiveView();
+            }
+          });
         } catch (err) {
           showToast(err.message, 'error');
         } finally {
@@ -9459,10 +9482,129 @@
       });
     }
 
-    // Primeiro acesso / novo dispositivo: abre tela de boas-vindas + anamnese em branco
-    if (!Store.state.onboardingCompleted) {
+    renderDataSafetyBanner();
+    global.addEventListener('nutritrack:storage-quota-error', (ev) => {
+      UI.storageQuotaErrorMsg = ev?.detail?.message || 'Armazenamento local cheio! Exporte um backup JSON imediatamente.';
+      renderDataSafetyBanner();
+      showToast(UI.storageQuotaErrorMsg, 'error');
+    });
+
+    // Primeiro acesso / novo dispositivo: abre tela de boas-vindas + anamnese em branco (não abre se houve corrupção em quarentena!)
+    if (!Store.state.onboardingCompleted && !Store.lastCorruptionEvent) {
       openOnboarding(false);
     }
+  }
+
+  function renderDataSafetyBanner() {
+    const el = $('dataSafetyBanner');
+    if (!el) return;
+    const blocks = [];
+
+    if (Store.lastCorruptionEvent) {
+      const q = Store.lastCorruptionEvent;
+      blocks.push(`
+        <div class="card" style="border-color:var(--rose);background:rgba(251,113,133,0.10);padding:14px 16px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+            <div>
+              <strong style="color:var(--rose);">⚠️ Dados locais corrompidos detectados — cópia preservada em quarentena!</strong>
+              <div class="small muted mt-4">Não apagamos seu arquivo original (${formatInt(q.rawLength)} bytes salvos em segurança). Você pode baixar a cópia bruta ou restaurar sua conta da nuvem.</div>
+            </div>
+            <div class="btn-inline-wrap">
+              <button type="button" class="btn btn-primary btn-xs" id="safetyExportQuarantineBtn">📥 Baixar cópia corrompida</button>
+              <button type="button" class="btn btn-secondary btn-xs" id="safetyCloudRestoreBtn">☁️ Restaurar da nuvem</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="safetyDismissQuarantineBtn">Dispensar aviso</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    if (UI.storageQuotaErrorMsg) {
+      blocks.push(`
+        <div class="card" style="border-color:#F59E0B;background:rgba(245,158,11,0.12);padding:12px 16px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+            <div>
+              <strong>⚠️ Armazenamento local cheio</strong>
+              <div class="small muted">${escapeHtml(UI.storageQuotaErrorMsg)}</div>
+            </div>
+            <div class="btn-inline-wrap">
+              <button type="button" class="btn btn-primary btn-xs" id="safetyExportBackupNowBtn">💾 Exportar backup agora</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="safetyDismissQuotaBtn">Fechar</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    if (Store.hasPreImportBackup && Store.hasPreImportBackup()) {
+      const preInfo = Store.getPreImportBackupInfo ? Store.getPreImportBackupInfo() : null;
+      blocks.push(`
+        <div class="card" style="border-color:var(--blue);background:rgba(34,211,238,0.10);padding:12px 16px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+            <div>
+              <strong>🛡️ Cópia de segurança pré-importação disponível</strong>
+              <div class="small muted">Seu estado anterior (${preInfo ? `${preInfo.mealsCount} refeições` : 'salvo'}) está guardado caso queira desfazer a importação.</div>
+            </div>
+            <div class="btn-inline-wrap">
+              <button type="button" class="btn btn-primary btn-xs" id="safetyUndoImportBtn">↩️ Desfazer importação</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="safetyDismissUndoBtn">Manter importação</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    if (blocks.length === 0) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+
+    el.classList.remove('hidden');
+    el.innerHTML = blocks.join('');
+
+    $('safetyExportQuarantineBtn')?.addEventListener('click', () => {
+      const q = Store.lastCorruptionEvent;
+      const raw = q ? Store.getQuarantineRaw(q.key) : null;
+      if (!raw) { showToast('Cópia de quarentena indisponível.', 'warn'); return; }
+      downloadFile(`nutritrack-quarentena-${getTodayISO()}.json.txt`, raw, 'text/plain;charset=utf-8');
+      showToast('📥 Cópia bruta de quarentena baixada!');
+    });
+    $('safetyCloudRestoreBtn')?.addEventListener('click', () => {
+      if (Cloud && Cloud.user) {
+        Cloud.syncNow?.();
+        showToast('☁️ Sincronizando dados da nuvem...');
+      } else {
+        $('sidebarLoginBtn')?.click();
+      }
+    });
+    $('safetyDismissQuarantineBtn')?.addEventListener('click', () => {
+      Store.lastCorruptionEvent = null;
+      renderDataSafetyBanner();
+    });
+    $('safetyExportBackupNowBtn')?.addEventListener('click', () => {
+      downloadFile(`nutritrack-backup-${getTodayISO()}.json`, Store.exportJSON(), 'application/json;charset=utf-8');
+      showToast('💾 Backup JSON exportado!');
+    });
+    $('safetyDismissQuotaBtn')?.addEventListener('click', () => {
+      UI.storageQuotaErrorMsg = null;
+      renderDataSafetyBanner();
+    });
+    $('safetyUndoImportBtn')?.addEventListener('click', () => {
+      try {
+        Store.undoLastImport();
+        applyTheme(Store.state.settings.theme || 'dark');
+        renderDataSafetyBanner();
+        renderActiveView();
+        showToast('↩️ Importação desfeita! Seus dados anteriores foram restaurados.');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+    $('safetyDismissUndoBtn')?.addEventListener('click', () => {
+      try { global.localStorage.removeItem('nutritrack_pre_import_backup_v1'); } catch {}
+      renderDataSafetyBanner();
+    });
   }
 
   document.addEventListener('DOMContentLoaded', bootstrap);

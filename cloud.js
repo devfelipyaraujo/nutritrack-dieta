@@ -357,6 +357,20 @@
     },
 
     _buildCloudRowFromState(state) {
+      const cleanSettings = state.settings && typeof state.settings === 'object' ? { ...state.settings } : {};
+      // Segredos pessoais nunca sobem para a nuvem
+      delete cleanSettings.usdaApiKey;
+      // Inclui snapshot de Calistenia na sincronização em nuvem
+      try {
+        const calRaw = global.localStorage.getItem('nutritrack_calisthenics_v1');
+        if (calRaw) {
+          const calParsed = JSON.parse(calRaw);
+          if (calParsed && typeof calParsed === 'object') {
+            cleanSettings._calisthenicsSnapshot = calParsed;
+          }
+        }
+      } catch { /* ignore */ }
+
       return {
         user_id: this.user.id,
         email: this.user.email || state.profile?.email || null,
@@ -376,7 +390,7 @@
         workout_templates: Array.isArray(state.workoutTemplates) ? state.workoutTemplates : [],
         strength_sessions: Array.isArray(state.strengthSessions) ? state.strengthSessions : [],
         daily_weights: state.dailyWeights && typeof state.dailyWeights === 'object' ? state.dailyWeights : {},
-        settings: state.settings && typeof state.settings === 'object' ? state.settings : {},
+        settings: cleanSettings,
         client_updated_at: state.updatedAt || new Date().toISOString()
       };
     },
@@ -475,6 +489,19 @@
     _applyStateSilently(mergedState, remoteTs = 0) {
       this._isApplyingRemote = true;
       try {
+        // Restaura snapshot de Calistenia da nuvem se presente
+        const remoteCal = mergedState?.settings?._calisthenicsSnapshot;
+        if (remoteCal && typeof remoteCal === 'object') {
+          try {
+            const localCalRaw = global.localStorage.getItem('nutritrack_calisthenics_v1');
+            const localCal = localCalRaw ? JSON.parse(localCalRaw) : null;
+            const localLen = Array.isArray(localCal?.history) ? localCal.history.length : 0;
+            const remoteLen = Array.isArray(remoteCal.history) ? remoteCal.history.length : 0;
+            if (!localCal || remoteLen >= localLen) {
+              global.localStorage.setItem('nutritrack_calisthenics_v1', JSON.stringify(remoteCal));
+            }
+          } catch { /* ignore */ }
+        }
         this._store.state = mergedState;
         this._store._write(mergedState, true);
         if (remoteTs > this._lastKnownRemoteTs) this._lastKnownRemoteTs = remoteTs;
@@ -525,6 +552,11 @@
 
     async pushToCloud() {
       if (!this.client || !this.user || !this._store) return false;
+      // Nunca envia estado em memória para a nuvem enquanto houver corrupção local não resolvida
+      if (this._store.lastCorruptionEvent) {
+        console.warn('Push para a nuvem bloqueado enquanto há corrupção local em quarentena.');
+        return false;
+      }
       if (!navigator.onLine) {
         this.pendingPush = true;
         this.setStatus('offline');
@@ -598,7 +630,8 @@
         const localHasData = this._hasMeaningfulLocalData(localState);
 
         // Garante que o e-mail autenticado fique registrado no perfil local SEM alterar updatedAt
-        if (this.user.email && localState.profile && localState.profile.email !== this.user.email) {
+        // (não sobrescreve STORAGE_KEY se o armazenamento local acabou de entrar em quarentena)
+        if (!this._store.lastCorruptionEvent && this.user.email && localState.profile && localState.profile.email !== this.user.email) {
           this._isApplyingRemote = true;
           localState.profile.email = this.user.email;
           this._store._write(localState, true);
