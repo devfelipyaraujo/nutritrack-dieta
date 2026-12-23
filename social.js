@@ -1037,77 +1037,113 @@
 
     const friends = State.friends || [];
     root.innerHTML = `
-      <div class="card">
-        <div class="card-head">
+      <section class="card soc-friends-panel">
+        <div class="soc-friends-head">
           <div>
-            <span class="eyebrow">SUA REDE</span>
-            <h3>Meus amigos (${friends.length})</h3>
+            <span class="eyebrow">Sua rede</span>
+            <h2>Meus amigos (${friends.length})</h2>
           </div>
-          <div class="social-header-btns">
-            <button type="button" class="btn btn-secondary btn-sm" id="socialFriendsPrivacyBtn">🔒 Minha privacidade</button>
-            <button type="button" class="btn btn-primary btn-sm" id="socialFriendsAddBtn">+ Adicionar</button>
+          <div class="soc-friends-head-btns">
+            <button type="button" class="soc-friends-sec-btn" id="socialFriendsPrivacyBtn">
+              <span class="material-symbols-outlined text-cyan" aria-hidden="true">lock</span>
+              <span>Minha privacidade</span>
+            </button>
+            <button type="button" class="btn btn-primary soc-friends-add-btn" id="socialFriendsAddBtn">
+              <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
+              <span>Adicionar</span>
+            </button>
           </div>
         </div>
+
         ${friends.length === 0
-          ? `<div class="social-empty-box">
-              <p class="muted">Você ainda não adicionou amigos.</p>
-              <button type="button" class="btn btn-primary btn-sm" id="socialEmptyFindBtn">🔍 Encontrar amigos</button>
+          ? `<div class="soc-req-empty">
+              <span class="soc-req-empty-ico">
+                <span class="material-symbols-outlined" aria-hidden="true">group</span>
+              </span>
+              <p>Você ainda não adicionou amigos.</p>
+              <button type="button" class="btn btn-primary soc-friends-add-btn" id="socialEmptyFindBtn">
+                <span class="material-symbols-outlined" aria-hidden="true">person_search</span>
+                <span>Encontrar amigos</span>
+              </button>
             </div>`
-          : `<div class="social-friends-grid">
-              ${friends.map((f) => {
-                const actBadge = f.active_days_7d !== null && f.active_days_7d !== undefined
-                  ? `<span class="badge badge-taco">🏋️ ${f.active_days_7d}d ativos (7d)</span>`
-                  : `<span class="badge badge-source">🔒 Atividade privada</span>`;
+          : `<div class="soc-friends-grid">
+              ${friends.map((f, idx) => {
+                const avatarCls = idx % 2 === 0 ? 'soc-avatar-sm-ring' : 'soc-avatar-sm-ring cyan';
+                const hasActivity = f.active_days_7d !== null && f.active_days_7d !== undefined;
+                const actBadge = hasActivity
+                  ? `<span class="soc-friend-act-pill volt">
+                      <span class="material-symbols-outlined" aria-hidden="true">local_fire_department</span>
+                      <span>${f.active_days_7d}d ativos (7d)</span>
+                    </span>`
+                  : `<span class="soc-friend-act-pill muted">
+                      <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+                      <span>Atividade privada</span>
+                    </span>`;
                 return `
-                  <div class="social-friend-card">
-                    <div class="social-friend-head">
-                      ${renderAvatar(f.avatar_url, f.display_name, 'social-avatar-md')}
-                      <div class="social-friend-meta">
-                        <strong>${esc(f.display_name)}</strong>
-                        <span class="muted small">@${esc(f.username)}</span>
-                        <div class="social-pill-row">
-                          <span class="badge badge-source">${esc(GOAL_LABELS[f.fitness_goal] || f.fitness_goal)}</span>
-                          ${actBadge}
+                  <article class="soc-friend-card">
+                    <div class="soc-friend-top">
+                      <div class="soc-friend-user">
+                        ${renderAvatar(f.avatar_url, f.display_name, avatarCls)}
+                        <div class="soc-friend-user-info">
+                          <h3>${esc(f.display_name)}</h3>
+                          <span class="soc-friend-handle">@${esc(f.username)}</span>
                         </div>
                       </div>
+                      <div class="soc-friend-badges">
+                        <span class="soc-find-goal-pill">${esc(GOAL_LABELS[f.fitness_goal] || f.fitness_goal)}</span>
+                        ${actBadge}
+                      </div>
+                      ${f.bio ? `<p class="soc-friend-bio">${esc(f.bio)}</p>` : ''}
                     </div>
-                    ${f.bio ? `<p class="muted small social-friend-bio">${esc(f.bio)}</p>` : ''}
-                    <div class="social-friend-actions">
-                      <button type="button" class="btn btn-primary btn-xs" data-view-friend="${esc(f.id)}">📊 Ver evolução</button>
-                      <button type="button" class="btn btn-secondary btn-xs" data-compare-friend="${esc(f.id)}">⚔️ Comparar</button>
-                      <button type="button" class="btn btn-ghost btn-xs" data-remove-friend="${esc(f.id)}" title="Remover amizade">Remover</button>
-                      <button type="button" class="btn btn-ghost btn-xs danger-text" data-block-friend="${esc(f.id)}" title="Bloquear usuário">Bloquear</button>
+                    <div class="soc-friend-footer">
+                      <div class="soc-friend-cta-row">
+                        <button type="button" class="btn btn-primary soc-friend-cta-primary" data-view-friend="${esc(f.id)}">
+                          <span class="material-symbols-outlined" aria-hidden="true">monitoring</span>
+                          <span>Ver evolução</span>
+                        </button>
+                        <button type="button" class="soc-friend-cta-compare" data-compare-friend="${esc(f.id)}">
+                          <span class="material-symbols-outlined text-cyan" aria-hidden="true">compare_arrows</span>
+                          <span>Comparar</span>
+                        </button>
+                      </div>
+                      <div class="soc-friend-danger-row">
+                        <button type="button" class="soc-friend-link-remove" data-remove-friend="${esc(f.id)}" title="Remover amizade">Remover</button>
+                        <button type="button" class="soc-friend-link-block" data-block-friend="${esc(f.id)}" title="Bloquear usuário">Bloquear</button>
+                      </div>
                     </div>
-                  </div>
+                  </article>
                 `;
               }).join('')}
             </div>`
         }
-      </div>
+      </section>
 
       ${State.blocked.length > 0 ? `
-        <div class="card" style="margin-top:16px;">
-          <div class="card-head">
+        <section class="card soc-friends-panel soc-blocked-panel">
+          <div class="soc-friends-head">
             <div>
-              <span class="eyebrow">SEGURANÇA</span>
-              <h3>Usuários bloqueados (${State.blocked.length})</h3>
+              <span class="eyebrow soc-eyebrow-coral">Segurança</span>
+              <h2>Usuários bloqueados (${State.blocked.length})</h2>
             </div>
           </div>
-          <div class="social-cards-list">
+          <div class="soc-req-list">
             ${State.blocked.map((b) => `
-              <div class="social-user-card">
-                <div class="social-user-left">
-                  ${renderAvatar(b.avatar_url, b.display_name, 'social-avatar-sm')}
-                  <div>
-                    <strong>${esc(b.display_name)}</strong>
-                    <div class="muted small">@${esc(b.username)}</div>
+              <div class="soc-req-card">
+                <div class="soc-req-user">
+                  ${renderAvatar(b.avatar_url, b.display_name, 'soc-avatar-cyan-ring')}
+                  <div class="soc-req-user-info">
+                    <h3>${esc(b.display_name)}</h3>
+                    <span class="soc-req-meta">@${esc(b.username)}</span>
                   </div>
                 </div>
-                <button type="button" class="btn btn-secondary btn-xs" data-unblock-user="${esc(b.user_id)}">Desbloquear</button>
+                <button type="button" class="soc-friends-sec-btn" data-unblock-user="${esc(b.user_id)}">
+                  <span class="material-symbols-outlined" aria-hidden="true">lock_open</span>
+                  <span>Desbloquear</span>
+                </button>
               </div>
             `).join('')}
           </div>
-        </div>
+        </section>
       ` : ''}
     `;
 

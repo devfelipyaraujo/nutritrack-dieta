@@ -8409,3 +8409,196 @@ html, body {
   font-size: 12px;
   color: var(--text-muted);
 }
+
+/* SOCIAL — MEUS AMIGOS PERFORMANCE ATLÉTICA (v90) */
+.soc-avatar-sm-ring.cyan {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.soc-friends-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.soc-blocked-panel {
+  margin-top: 18px;
+}
+.soc-eyebrow-coral {
+  color: var(--rose) !important;
+}
+.soc-friends-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.soc-friends-head h2 {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0;
+}
+.soc-friends-head-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.soc-friends-sec-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.soc-friends-sec-btn .material-symbols-outlined { font-size: 16px; }
+.soc-friends-sec-btn:hover { border-color: var(--blue); }
+.soc-friends-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  font-size: 12px;
+}
+.soc-friends-add-btn .material-symbols-outlined { font-size: 16px; }
+.soc-friends-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+@media (max-width: 860px) {
+  .soc-friends-grid { grid-template-columns: 1fr; }
+}
+.soc-friend-card {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+.soc-friend-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.soc-friend-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.soc-friend-user-info {
+  min-width: 0;
+}
+.soc-friend-user-info h3 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0 0 2px;
+  line-height: 1.1;
+}
+.soc-friend-handle {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.soc-friend-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.soc-friend-act-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.soc-friend-act-pill .material-symbols-outlined { font-size: 13px; }
+.soc-friend-act-pill.volt { color: var(--accent); }
+.soc-friend-act-pill.muted { color: var(--text-muted); }
+.soc-friend-bio {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.soc-friend-footer {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.soc-friend-cta-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.soc-friend-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+  width: 100%;
+}
+.soc-friend-cta-primary .material-symbols-outlined { font-size: 16px; }
+.soc-friend-cta-compare {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  width: 100%;
+  transition: border-color 0.15s ease;
+}
+.soc-friend-cta-compare .material-symbols-outlined { font-size: 16px; }
+.soc-friend-cta-compare:hover { border-color: var(--blue); }
+.soc-friend-danger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 2px;
+}
+.soc-friend-link-remove,
+.soc-friend-link-block {
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease, opacity 0.15s ease;
+}
+.soc-friend-link-remove { color: var(--text-muted); }
+.soc-friend-link-remove:hover { color: var(--text-primary); }
+.soc-friend-link-block { color: var(--rose); font-weight: 600; }
+.soc-friend-link-block:hover { opacity: 0.8; }
