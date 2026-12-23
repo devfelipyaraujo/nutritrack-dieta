@@ -6848,3 +6848,190 @@ html, body {
 .ex-cardio-row-icon.del:hover {
   color: var(--rose);
 }
+
+/* ==========================================================================
+   ABA EXERCÍCIOS -> MEUS TREINOS (PERFORMANCE ATLÉTICA — GRID 3 COLUNAS v78)
+   ========================================================================== */
+.wt-header-add-btn,
+.wt-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.wt-header-add-btn .material-symbols-outlined,
+.wt-save-btn .material-symbols-outlined {
+  font-size: 17px;
+}
+.wt-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+@media (max-width: 1024px) {
+  .wt-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .wt-cards-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.wt-card {
+  height: 100%;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+.wt-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.wt-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wt-card-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  margin: 0;
+  line-height: 1.1;
+}
+.wt-count-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--blue);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.wt-ex-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+}
+.wt-ex-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.wt-ex-name {
+  color: var(--text-secondary);
+  min-width: 0;
+}
+.wt-ex-sets {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.wt-ex-more {
+  color: var(--text-muted);
+  font-style: italic;
+}
+.wt-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.wt-start-btn {
+  flex: 1;
+  min-height: 38px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.wt-start-btn .material-symbols-outlined {
+  font-size: 17px;
+}
+.wt-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.wt-icon-btn .material-symbols-outlined {
+  font-size: 17px;
+}
+.wt-icon-btn.edit:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.wt-icon-btn.del:hover {
+  color: var(--rose);
+  border-color: var(--rose);
+}
+.wt-builder-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 12px;
+}
+.wt-col-5 { grid-column: span 5; }
+.wt-col-4 { grid-column: span 4; }
+.wt-col-3 { grid-column: span 3; }
+@media (max-width: 720px) {
+  .wt-col-5, .wt-col-4, .wt-col-3 {
+    grid-column: span 12;
+  }
+}
+.wt-search-wrap {
+  position: relative;
+}
+.wt-search-ico {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 18px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+.wt-search-input {
+  padding-left: 36px !important;
+}
+.wt-draft-empty {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+  font-size: 12.5px;
+}

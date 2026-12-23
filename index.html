@@ -19,7 +19,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-  <link rel="stylesheet" href="style.css?v=77" />
+  <link rel="stylesheet" href="style.css?v=78" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" defer></script>
@@ -37,7 +37,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v77</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v78</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -2477,11 +2477,14 @@
               <div class="card-header-inline">
                 <div>
                   <span class="eyebrow">Seus Treinos Montados</span>
-                  <h2>📋 Treinos Personalizados</h2>
+                  <h2 class="ex-cardio-section-title">TREINOS PERSONALIZADOS (<span id="workoutTemplatesCount">0</span>)</h2>
                 </div>
-                <button type="button" class="btn btn-primary btn-sm" id="openNewTemplateBtn">+ Novo Treino</button>
+                <button type="button" class="btn btn-primary btn-sm wt-header-add-btn" id="openNewTemplateBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                  <span>Novo Treino</span>
+                </button>
               </div>
-              <div id="workoutTemplatesGrid" class="workout-templates-grid"></div>
+              <div id="workoutTemplatesGrid" class="wt-cards-grid mt-12"></div>
             </div>
 
             <!-- Construtor / Editor de Treino Personalizado -->
@@ -2489,33 +2492,34 @@
               <div class="card-header-inline">
                 <div>
                   <span class="eyebrow">Montar Ficha Antes de Treinar</span>
-                  <h2 id="tplBuilderTitle">🛠️ Criar Treino Personalizado</h2>
+                  <h2 id="tplBuilderTitle" class="ex-cardio-section-title">CRIAR TREINO PERSONALIZADO</h2>
                 </div>
                 <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelTplEditBtn">Cancelar edição</button>
               </div>
 
-              <form id="workoutTemplateForm">
+              <form id="workoutTemplateForm" class="mt-12">
                 <input type="hidden" id="tplEditId" value="" />
-                <div class="form-grid-3">
-                  <div class="form-group">
+                <div class="wt-builder-grid">
+                  <div class="form-group wt-col-5">
                     <label for="tplName">Nome do treino *</label>
                     <input type="text" id="tplName" class="input" required placeholder="Ex.: Treino A — Peito e Tríceps" />
                   </div>
-                  <div class="form-group">
+                  <div class="form-group wt-col-4">
                     <label for="tplDesc">Descrição / Dias (opcional)</label>
                     <input type="text" id="tplDesc" class="input" placeholder="Ex.: Segunda e Quinta" />
                   </div>
-                  <div class="form-group">
+                  <div class="form-group wt-col-3">
                     <label for="tplDefaultRest">Descanso padrão (seg)</label>
-                    <input type="number" id="tplDefaultRest" class="input" min="15" max="300" step="5" value="90" />
+                    <input type="number" id="tplDefaultRest" class="input mono-input" min="15" max="300" step="5" value="90" />
                   </div>
                 </div>
 
                 <!-- Busca para adicionar exercícios do catálogo RepDB -->
                 <div class="form-group">
                   <label for="tplExerciseSearch">Adicionar exercícios do catálogo RepDB (busque em português ou inglês)</label>
-                  <div class="search-input-wrap">
-                    <input type="text" id="tplExerciseSearch" class="input" placeholder="Ex.: supino, agachamento, puxada, rosca, leg press..." autocomplete="off" />
+                  <div class="search-input-wrap wt-search-wrap">
+                    <span class="material-symbols-outlined wt-search-ico" aria-hidden="true">search</span>
+                    <input type="text" id="tplExerciseSearch" class="input wt-search-input" placeholder="Ex.: supino, agachamento, puxada, rosca, leg press..." autocomplete="off" />
                     <div id="tplExerciseSuggestions" class="suggestions-dropdown hidden"></div>
                   </div>
                 </div>
@@ -2524,7 +2528,10 @@
                 <div id="tplDraftExercisesList" class="stack-col mb-16"></div>
 
                 <div class="form-actions">
-                  <button type="submit" class="btn btn-primary" id="saveTplBtn">💾 Salvar Treino Personalizado</button>
+                  <button type="submit" class="btn btn-primary wt-save-btn" id="saveTplBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">save</span>
+                    <span>Salvar Treino Personalizado</span>
+                  </button>
                 </div>
               </form>
             </div>
@@ -3969,19 +3976,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=77"></script>
-  <script src="exercises-db.js?v=77"></script>
-  <script src="data.js?v=77"></script>
-  <script src="api.js?v=77"></script>
-  <script src="parser.js?v=77"></script>
-  <script src="assessment.js?v=77"></script>
-  <script src="exercises.js?v=77"></script>
-  <script src="gps-tracker.js?v=77"></script>
-  <script src="run-stickers.js?v=77"></script>
-  <script src="calisthenics.js?v=77"></script>
-  <script src="cloud.js?v=77"></script>
-  <script src="assistant.js?v=77"></script>
-  <script src="social.js?v=77"></script>
-  <script src="app.js?v=77"></script>
+  <script src="taco-db.js?v=78"></script>
+  <script src="exercises-db.js?v=78"></script>
+  <script src="data.js?v=78"></script>
+  <script src="api.js?v=78"></script>
+  <script src="parser.js?v=78"></script>
+  <script src="assessment.js?v=78"></script>
+  <script src="exercises.js?v=78"></script>
+  <script src="gps-tracker.js?v=78"></script>
+  <script src="run-stickers.js?v=78"></script>
+  <script src="calisthenics.js?v=78"></script>
+  <script src="cloud.js?v=78"></script>
+  <script src="assistant.js?v=78"></script>
+  <script src="social.js?v=78"></script>
+  <script src="app.js?v=78"></script>
 </body>
 </html>

@@ -5817,7 +5817,7 @@
     const wrap = $('tplDraftExercisesList');
     if (!wrap) return;
     if (UI.draftTemplateExercises.length === 0) {
-      wrap.innerHTML = '<p class="muted small">Nenhum exercício adicionado ainda. Use a busca acima para montar seu treino.</p>';
+      wrap.innerHTML = '<div class="wt-draft-empty">Nenhum exercício adicionado ainda. Use a busca acima para montar seu treino.</div>';
       return;
     }
     wrap.innerHTML = UI.draftTemplateExercises.map((ex, idx) => `
@@ -5865,8 +5865,8 @@
     if ($('tplName')) $('tplName').value = '';
     if ($('tplDesc')) $('tplDesc').value = '';
     if ($('tplDefaultRest')) $('tplDefaultRest').value = '90';
-    if ($('tplBuilderTitle')) $('tplBuilderTitle').textContent = '🛠️ Criar Treino Personalizado';
-    if ($('saveTplBtn')) $('saveTplBtn').textContent = '💾 Salvar Treino Personalizado';
+    if ($('tplBuilderTitle')) $('tplBuilderTitle').textContent = 'CRIAR TREINO PERSONALIZADO';
+    if ($('saveTplBtn')) $('saveTplBtn').innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">save</span><span>Salvar Treino Personalizado</span>';
     $('cancelTplEditBtn')?.classList.add('hidden');
     renderTemplateDraftList();
   }
@@ -5880,8 +5880,8 @@
     $('tplName').value = tpl.name;
     $('tplDesc').value = tpl.description || '';
     $('tplDefaultRest').value = tpl.defaultRestSec || 90;
-    $('tplBuilderTitle').textContent = `✏️ Editar: ${tpl.name}`;
-    $('saveTplBtn').textContent = '💾 Atualizar Treino';
+    $('tplBuilderTitle').textContent = `EDITAR: ${tpl.name}`;
+    $('saveTplBtn').innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">save</span><span>Atualizar Treino</span>';
     $('cancelTplEditBtn').classList.remove('hidden');
     renderTemplateDraftList();
     $('workoutBuilderCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -5889,30 +5889,45 @@
 
   function renderWorkoutTemplatesTab() {
     const templates = Store.getWorkoutTemplates();
+    if ($('workoutTemplatesCount')) $('workoutTemplatesCount').textContent = String(templates.length);
     const grid = $('workoutTemplatesGrid');
     if (grid) {
       if (templates.length === 0) {
-        grid.innerHTML = `<div class="muted small" style="grid-column:1/-1;">Você ainda não criou nenhum treino personalizado. Monte sua ficha abaixo (ex.: <strong>Treino A — Peito e Tríceps</strong>) para chegar na academia e só clicar em <strong>▶ Iniciar Treino</strong>!</div>`;
+        grid.innerHTML = `<div class="wt-draft-empty" style="grid-column:1/-1;">Você ainda não criou nenhum treino personalizado. Monte sua ficha abaixo (ex.: <strong>Treino A — Peito e Tríceps</strong>) para chegar na academia e só clicar em <strong>Iniciar Treino</strong>!</div>`;
       } else {
         grid.innerHTML = templates.map((t) => `
-          <div class="workout-tpl-card">
-            <div class="card-header-inline compact">
-              <div>
-                <strong>${escapeHtml(t.name)}</strong>
-                ${t.description ? `<div class="small muted">${escapeHtml(t.description)}</div>` : ''}
+          <article class="wt-card">
+            <div class="wt-card-body">
+              <div class="wt-card-head">
+                <div style="min-width:0;">
+                  <h3 class="wt-card-title">${escapeHtml(t.name)}</h3>
+                  ${t.description ? `<div class="small muted">${escapeHtml(t.description)}</div>` : ''}
+                </div>
+                <span class="wt-count-pill">${t.exercises.length} exerc.</span>
               </div>
-              <span class="badge badge-neutral">${t.exercises.length} exerc.</span>
+              <ul class="wt-ex-list">
+                ${t.exercises.slice(0, 6).map((e) => `
+                  <li>
+                    <span class="wt-ex-name">${escapeHtml(e.namePt)}</span>
+                    <span class="wt-ex-sets">${e.targetSets}×${escapeHtml(e.targetReps)}</span>
+                  </li>
+                `).join('')}
+                ${t.exercises.length > 6 ? `<li class="wt-ex-more">+ ${t.exercises.length - 6} exercícios...</li>` : ''}
+              </ul>
             </div>
-            <div class="small muted" style="line-height:1.5;">
-              ${t.exercises.slice(0, 5).map((e) => `• ${escapeHtml(e.namePt)} (${e.targetSets}×${escapeHtml(e.targetReps)})`).join('<br/>')}
-              ${t.exercises.length > 5 ? `<br/><em>+ ${t.exercises.length - 5} exercícios...</em>` : ''}
+            <div class="wt-card-actions">
+              <button type="button" class="btn btn-primary wt-start-btn" data-start-tpl="${t.id}">
+                <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                <span>Iniciar Treino</span>
+              </button>
+              <button type="button" class="wt-icon-btn edit" data-edit-tpl="${t.id}" aria-label="Editar ${escapeHtml(t.name)}" title="Editar treino">
+                <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+              </button>
+              <button type="button" class="wt-icon-btn del" data-del-tpl="${t.id}" aria-label="Excluir ${escapeHtml(t.name)}" title="Excluir treino">
+                <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+              </button>
             </div>
-            <div class="btn-inline-wrap mt-8">
-              <button type="button" class="btn btn-primary btn-sm flex-1" data-start-tpl="${t.id}">▶ Iniciar Treino</button>
-              <button type="button" class="icon-btn" data-edit-tpl="${t.id}" title="Editar treino">✏️</button>
-              <button type="button" class="icon-btn" data-del-tpl="${t.id}" title="Excluir treino">🗑️</button>
-            </div>
-          </div>
+          </article>
         `).join('');
       }
     }
