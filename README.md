@@ -3,8 +3,8 @@
 Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7)** para acompanhamento alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso, avaliação física, medicações com alarmes nativos, musculação (catálogo RepDB), calistenia, corridas com GPS em segundo plano e módulo social com desafios.
 
 - **Web / PWA:** https://devfelipyaraujo.github.io/nutritrack-dieta/
-- **Política de Privacidade:** https://devfelipyaraujo.github.io/nutritrack-dieta/privacy.html
-- **APK Android (última versão assinada):** https://github.com/devfelipyaraujo/nutritrack-dieta/releases/tag/android-latest
+- **Política de Privacidade e Exclusão Web:** https://devfelipyaraujo.github.io/nutritrack-dieta/privacy.html
+- **APK Android (último Release assinado):** https://github.com/devfelipyaraujo/nutritrack-dieta/releases/tag/android-latest
 
 ---
 
@@ -12,63 +12,94 @@ Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7)** para
 
 | Camada | Arquivos principais | Responsabilidade |
 |---|---|---|
-| **Interface & App Shell** | `index.html`, `style.css`, `app.js`, `privacy.html` | Views, modais, gráficos Chart.js, CSP + SRI, PWA |
-| **Dados & Blindagem** | `data.js`, `taco-db.js`, `parser.js` | Persistência local (`localStorage`), quarentena anti-corrupção, pré-backup + desfazer, cofre local de segredos, cálculos metabólicos e ACSM |
-| **Nuvem & Segurança** | `cloud.js`, `social.js`, `supabase/` | Auth + sync Supabase (RLS em 100% das tabelas), Edge Functions com JWT + rate limit persistente + CORS restrito |
-| **IA & APIs Nutricionais** | `assistant.js`, `api.js` | Assistente IA autenticado, ditado por voz inteligente com fallback local, Open Food Facts, USDA proxy autenticado |
+| **Interface & App Shell** | `index.html`, `style.css`, `app.js`, `privacy.html`, `media/canetinha-guia.mp4` | 14 views, modais, gráficos Chart.js, CSP + SRI, PWA |
+| **Dados & Proteção Local** | `data.js`, `taco-db.js`, `parser.js` | Persistência `localStorage`, quarentena anti-corrupção, pré-backup obrigatório + desfazer, armazenamento local separado para chave USDA, inventário de chaves, cálculos metabólicos e ACSM |
+| **Nuvem & Segurança** | `cloud.js`, `social.js`, `supabase/` | Auth + sync Supabase (RLS em 100% das tabelas), 18 migrations completas e 3 Edge Functions com JWT + rate limit persistente + CORS restrito |
+| **IA & APIs Nutricionais** | `assistant.js`, `api.js` | Assistente IA autenticado, ditado por voz com fallback offline, Open Food Facts, USDA proxy autenticado |
 | **Fitness & GPS Nativo** | `exercises.js`, `exercises-db.js`, `gps-tracker.js`, `run-stickers.js`, `calisthenics.js` | Musculação, calistenia, gravador GPS em 2º plano (Android Foreground Service) e stickers PNG |
-| **Empacotamento & CI** | `scripts/`, `capacitor.config.json`, `.github/workflows/build-android-apk.yml` | Bundle `www/`, plugins Java nativos, versionamento único, assinatura fixa de release (APK + AAB) |
+| **Empacotamento & CI** | `scripts/`, `capacitor.config.json`, `.github/workflows/build-android-apk.yml` | Bundle `www/` com validação estrita de assets, plugins Java nativos, versionamento único, build Release assinado (APK + AAB) |
 
 ---
 
-## Comandos Úteis
+## Inventário de Chaves Locais
+
+| Chave | Área | Classificação | Backup JSON | Nuvem | Limpa no Logout / Exclusão |
+|---|---|---|---|---|---|
+| `nutritrack_pro_db_v2` | `localStorage` | Dado principal do usuário | Sim | Sim | Sim |
+| `nutritrack_calisthenics_v1` | `localStorage` | Dado do usuário (satélite) | Sim | Sim (merge por item + timestamp) | Sim |
+| `nutritrack_gps_settings_v1` | `localStorage` | Dado do usuário (preferências GPS) | Sim | Sim | Sim |
+| `nutritrack_taco_override_v1` | `localStorage` | Dado do usuário (TACO atualizada) | Sim | Não | Sim |
+| `nutritrack_local_secrets_v1` | `localStorage` | Armazenamento local separado (`usdaApiKey`, texto puro na origem) | Nunca | Nunca | Sim |
+| `nutritrack_pre_import_backup_v1` | `localStorage` | Rede de segurança pré-importação | Não | Não | Sim |
+| `nutritrack_quarantine_index_v1` / `nutritrack_quarantine_*` | `localStorage` | Quarentena de corrupção | Exportável sob demanda | Não | Apenas na exclusão definitiva de conta |
+| `nutritrack_active_workout_v1` | `localStorage` | Estado transitório (treino ativo) | Não | Não | Sim |
+| `nutritrack_active_gps_run_v1` | `localStorage` | Estado transitório (corrida ativa) | Não | Não | Sim |
+| `nutritrack_med_alert_state_v1` | `localStorage` | Estado transitório diário (medicação) | Não | Não | Sim |
+| `nutritrack_water_rem_last_ms_v1` | `localStorage` | Estado transitório (água) | Não | Não | Sim |
+| `nutritrack_dismissed_dash_alerts_v1` | `localStorage` | Estado transitório (alertas dispensados 1h) | Não | Não | Sim |
+| `nutritrack_api_cache_v1` | `localStorage` | Cache descartável (OFF / USDA) | Não | Não | Sim |
+| `nutritrack_ai_chat_v1` | `sessionStorage` | Estado transitório da sessão (chat IA) | Não | Não | Sim |
+
+---
+
+## Comandos Locais
 
 ```bash
-# Rodar toda a suíte de testes automatizados (Node built-in test runner)
+# Rodar a suíte automatizada completa (Node built-in test runner)
 npm test
 
 # Verificar se package.json, sw.js e index.html estão na mesma versão
 npm run version:check
 
-# Avançar versão automaticamente em package.json, sw.js e index.html (ex.: v84 -> v85)
+# Avançar versão de forma única (package.json, sw.js e index.html)
 npm run version:bump -- --next
 
-# Ou definir uma versão específica (ex.: v85)
-npm run version:bump -- 85
-
-# Gerar pasta www/ para deploy estático ou Capacitor
+# Gerar pasta www/ (falha com erro se faltar qualquer arquivo ou asset referenciado no HTML)
 npm run prepare:web
 ```
 
 ---
 
-## Segurança e Proteção de Dados
+## Reconstrução Completa do Backend (Supabase)
 
-1. **Quarentena de JSON corrompido:** se o armazenamento local sofrer corrupção, o conteúdo bruto é preservado em `nutritrack_quarantine_*` sem sobrescrever os dados principais nem subir estado vazio para a nuvem.
-2. **Importação segura com Desfazer:** valida a estrutura, salva cópia pré-importação automática e permite desfazer em 1 clique (incluindo Calistenia e configurações de GPS).
-3. **Cofre local de segredos:** chaves pessoais (como `usdaApiKey` opcional) ficam isoladas em `nutritrack_local_secrets_v1` e nunca entram em exportações JSON ou na nuvem.
-4. **Backend blindado (Supabase):**
-   - RLS ativo em todas as tabelas de `public`.
-   - RPCs sociais restritas a `authenticated` (`anon` revogado).
-   - Edge Functions (`gemini-assistant`, `usda-search`, `delete-account`) validam JWT do usuário, aplicam rate limit persistente por conta (`api_rate_limits`) e restringem CORS às origens oficiais.
-   - Migrations e Edge Functions versionadas em `supabase/`.
-5. **Web & Android:** CSP no `index.html`, SRI SHA-384 em todas as bibliotecas CDN, `allowMixedContent: false`, headers de segurança em `netlify.toml`, e `SCHEDULE_EXACT_ALARM` compatível com a Play Store.
+Todo o histórico do banco e das funções está versionado no repositório em `supabase/`:
+
+1. Crie um novo projeto no Supabase e configure o Supabase CLI (`supabase link --project-ref <SEU_PROJECT_ID>`).
+2. Aplique em ordem cronológica todas as **18 migrations** em `supabase/migrations/` (`supabase db push`) — inclui `user_app_state`, módulo social completo, geolocalização, bucket `avatars` + policies do Storage, `api_rate_limits`, `delete_my_account_data()` e endurecimento de RLS/privilégios.
+3. Configure os Secrets do projeto no Supabase (sem colocá-los no Git):
+   - `GEMINI_API_KEY` (chave da API de IA para `gemini-assistant`)
+   - `USDA_API_KEY` (chave da API USDA FoodData Central para `usda-search`)
+   - *(As variáveis `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` são injetadas automaticamente pelo runtime do Supabase).*
+4. Implante as 3 Edge Functions com `--no-verify-jwt` (a validação de JWT é feita explicitamente dentro de cada função via `admin.auth.getUser(token)` para compatibilidade com chaves publishable/ECC e CORS preflight):
+   - `supabase functions deploy gemini-assistant --no-verify-jwt` (limite: 80 req/h por usuário)
+   - `supabase functions deploy usda-search --no-verify-jwt` (limite: 120 req/h por usuário)
+   - `supabase functions deploy delete-account --no-verify-jwt` (limite: 5 req/h por usuário; apaga Storage `avatars/${userId}/*`, tabelas públicas e usuário no Auth)
+5. Atualize `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` em `cloud.js`, `assistant.js` e `api.js` caso aponte para outro projeto.
 
 ---
 
-## Build Android Assinado & Checklist Google Play Store
+## Segurança e Concessões Conscientes
 
-O workflow `.github/workflows/build-android-apk.yml` executa automaticamente em todo push para `main`:
-1. **Job `test`:** checagem de sintaxe de todos os scripts JS, `npm run version:check`, `npm test` e `npm run prepare:web`.
-2. **Job `build-apk`:** gera o projeto Capacitor Android, aplica `versionCode`/`versionName` dinâmicos e compila:
-   - **`NutriTrack-Pro-Android-vXX.apk`** (Release assinado com chave fixa — permite instalar atualizações por cima sem desinstalar).
-   - **`NutriTrack-Pro-Android-vXX.aab`** (Android App Bundle pronto para upload no Google Play Console, disponível nos Artifacts do GitHub Actions).
+- **CSP + SRI:** `index.html` aplica CSP sem `'unsafe-inline'` em `script-src` e com hashes SRI SHA-384 nas 6 bibliotecas de CDN + `tesseract.js@5.1.1`. `style-src 'unsafe-inline'` permanece como concessão consciente devido aos estilos dinâmicos da UI.
+- **Armazenamento local separado:** a chave opcional `usdaApiKey` foi isolada em `nutritrack_local_secrets_v1` para não vazar em backups JSON nem na nuvem; continua legível no navegador da mesma origem (por isso a CSP sem `script-src 'unsafe-inline'` é parte essencial da proteção).
+- **Dívidas conhecidas planejadas para a Fase 1:** migração para IndexedDB, sincronização incremental com testes de conflito multi-dispositivo, backup automático periódico, Vite + TypeScript incremental, paginação de listas longas, acessibilidade `:focus-visible`/`dvh` e testes E2E automatizados das 14 telas.
 
-### Checklist rápido antes de enviar à Google Play Store
-- [x] Assinatura fixa de release configurada via GitHub Secrets (`ANDROID_KEYSTORE_*`) — **guarde backup seguro da pasta `.keys/` fora do Git**.
-- [x] `versionCode` incrementando automaticamente a cada release (`package.json`).
-- [x] `allowMixedContent: false` e remoção de `USE_EXACT_ALARM`.
-- [x] Página pública de Política de Privacidade (`privacy.html`).
-- [x] Fluxo in-app de exclusão definitiva de conta e dados (`Perfil Corporal → Excluir minha conta e dados` + Edge Function `delete-account`).
-- [ ] No Google Play Console: preencher **Segurança dos Dados (Data Safety)** declarando Localização (somente durante corrida/check-in), E-mail (conta opcional) e Saúde/Fitness (dados registrados pelo usuário), e informar a URL `https://devfelipyaraujo.github.io/nutritrack-dieta/privacy.html`.
-- [ ] Subir o arquivo `.aab` gerado no artifact do GitHub Actions para a faixa de **Teste Interno / Fechado** antes da produção.
+---
+
+## Build Android Assinado (CI/CD) e Recuperação da Keystore
+
+O workflow `.github/workflows/build-android-apk.yml` executa em todo push para `main`:
+1. **Job `test`:** sintaxe de todos os scripts JS, `npm run version:check`, `npm test` e `npm run prepare:web`. Se qualquer passo falhar, o build Android é bloqueado.
+2. **Job `build-apk`:** gera o projeto Capacitor, aplica `scripts/patch-android-manifest.mjs` (`versionCode`/`versionName` dinâmicos + `signingConfigs.release`) e compila:
+   - **`NutriTrack-Pro-Android-vXX.apk`** (Release assinado com chave fixa, publicado na Release `android-latest` e nos Artifacts).
+   - **`NutriTrack-Pro-Android-vXX.aab`** (Android App Bundle para upload no Google Play Console, nos Artifacts).
+
+### Secrets esperados no GitHub Actions (nunca versionados no Git)
+- `ANDROID_KEYSTORE_BASE64`: arquivo `nutritrack-release.jks` codificado em Base64.
+- `ANDROID_KEYSTORE_PASSWORD`: senha da keystore.
+- `ANDROID_KEY_ALIAS`: alias da chave (`nutritrack-release`).
+- `ANDROID_KEY_PASSWORD`: senha da chave.
+
+### Backup e recuperação da chave de assinatura
+- A cópia local fica em `.keys/` (bloqueada no `.gitignore`). **Mantenha sempre uma cópia externa criptografada fora deste computador** (ex.: cofre de senhas ou drive privado com 2FA).
+- Para restaurar em um novo ambiente ou repositório: recrie os 4 GitHub Secrets acima a partir do backup do `.jks` e da senha. Caso perca a chave após publicar na Play Store, será necessário acionar o processo de **redefinição da chave de upload (Play App Signing)** no Google Play Console.

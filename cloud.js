@@ -354,11 +354,18 @@
       this.lastSyncedAt = null;
       this.pendingPush = false;
       this.setStatus('disconnected');
-      try {
-        ['nutritrack_pro_db_v2', 'nutritrack_calisthenics_v1', 'nutritrack_gps_settings_v1',
-          'nutritrack_local_secrets_v1', 'nutritrack_pre_import_backup_v1', 'nutritrack_active_workout_v1']
-          .forEach((k) => global.localStorage.removeItem(k));
-      } catch { /* ignore */ }
+      if (this._store && typeof this._store.clearAllUserLocalData === 'function') {
+        this._store.clearAllUserLocalData({ includeQuarantines: true });
+      } else {
+        try {
+          ['nutritrack_pro_db_v2', 'nutritrack_calisthenics_v1', 'nutritrack_gps_settings_v1',
+            'nutritrack_taco_override_v1', 'nutritrack_local_secrets_v1', 'nutritrack_pre_import_backup_v1',
+            'nutritrack_active_workout_v1', 'nutritrack_active_gps_run_v1', 'nutritrack_med_alert_state_v1',
+            'nutritrack_water_rem_last_ms_v1', 'nutritrack_dismissed_dash_alerts_v1', 'nutritrack_api_cache_v1']
+            .forEach((k) => global.localStorage.removeItem(k));
+          if (global.sessionStorage) global.sessionStorage.removeItem('nutritrack_ai_chat_v1');
+        } catch { /* ignore */ }
+      }
       this._emit('signed_out');
       return data;
     },
@@ -375,6 +382,9 @@
       this.lastSyncedAt = null;
       this.pendingPush = false;
       if (clearLocalForNextUser && this._store) {
+        if (typeof this._store.clearAllUserLocalData === 'function') {
+          this._store.clearAllUserLocalData({ includeQuarantines: false });
+        }
         this._store.resetAllToFreshStart();
       }
       this.setStatus('disconnected');
@@ -407,13 +417,22 @@
       const cleanSettings = state.settings && typeof state.settings === 'object' ? { ...state.settings } : {};
       // Segredos pessoais nunca sobem para a nuvem
       delete cleanSettings.usdaApiKey;
-      // Inclui snapshot de Calistenia na sincronização em nuvem
+      // Inclui snapshots de Calistenia e configurações GPS na sincronização em nuvem
       try {
         const calRaw = global.localStorage.getItem('nutritrack_calisthenics_v1');
         if (calRaw) {
           const calParsed = JSON.parse(calRaw);
-          if (calParsed && typeof calParsed === 'object') {
+          if (calParsed && typeof calParsed === 'object' && !Array.isArray(calParsed)) {
             cleanSettings._calisthenicsSnapshot = calParsed;
+          }
+        }
+      } catch { /* ignore */ }
+      try {
+        const gpsRaw = global.localStorage.getItem('nutritrack_gps_settings_v1');
+        if (gpsRaw) {
+          const gpsParsed = JSON.parse(gpsRaw);
+          if (gpsParsed && typeof gpsParsed === 'object' && !Array.isArray(gpsParsed)) {
+            cleanSettings._gpsSettingsSnapshot = gpsParsed;
           }
         }
       } catch { /* ignore */ }
@@ -536,17 +555,22 @@
     _applyStateSilently(mergedState, remoteTs = 0) {
       this._isApplyingRemote = true;
       try {
-        // Restaura snapshot de Calistenia da nuvem se presente
+        // Faz merge inteligente do snapshot de Calistenia (união por id/data + timestamp)
         const remoteCal = mergedState?.settings?._calisthenicsSnapshot;
-        if (remoteCal && typeof remoteCal === 'object') {
+        if (remoteCal && typeof remoteCal === 'object' && !Array.isArray(remoteCal)) {
           try {
             const localCalRaw = global.localStorage.getItem('nutritrack_calisthenics_v1');
             const localCal = localCalRaw ? JSON.parse(localCalRaw) : null;
-            const localLen = Array.isArray(localCal?.history) ? localCal.history.length : 0;
-            const remoteLen = Array.isArray(remoteCal.history) ? remoteCal.history.length : 0;
-            if (!localCal || remoteLen >= localLen) {
-              global.localStorage.setItem('nutritrack_calisthenics_v1', JSON.stringify(remoteCal));
-            }
+            const mergedCal = this._store && typeof this._store.mergeCalisthenicsSnapshots === 'function'
+              ? this._store.mergeCalisthenicsSnapshots(localCal, remoteCal)
+              : remoteCal;
+            global.localStorage.setItem('nutritrack_calisthenics_v1', JSON.stringify(mergedCal));
+          } catch { /* ignore */ }
+        }
+        const remoteGps = mergedState?.settings?._gpsSettingsSnapshot;
+        if (remoteGps && typeof remoteGps === 'object' && !Array.isArray(remoteGps)) {
+          try {
+            global.localStorage.setItem('nutritrack_gps_settings_v1', JSON.stringify(remoteGps));
           } catch { /* ignore */ }
         }
         this._store.state = mergedState;
@@ -581,6 +605,9 @@
         dailyWeights: row.daily_weights,
         settings: row.settings
       });
+      this._store.lastCorruptionEvent = null;
+      this._store.lastCorruptionRaw = null;
+      this._store.corruptionBannerDismissed = false;
       this._applyStateSilently(merged, remoteTs);
     },
 
@@ -600,7 +627,10 @@
     async pushToCloud() {
       if (!this.client || !this.user || !this._store) return false;
       // Nunca envia estado em memória para a nuvem enquanto houver corrupção local não resolvida
-      if (this._store.lastCorruptionEvent) {
+      const hasCorrupt = typeof this._store.hasUnresolvedCorruption === 'function'
+        ? this._store.hasUnresolvedCorruption()
+        : Boolean(this._store.lastCorruptionEvent);
+      if (hasCorrupt) {
         console.warn('Push para a nuvem bloqueado enquanto há corrupção local em quarentena.');
         return false;
       }
@@ -628,7 +658,10 @@
           const remoteTs = Date.parse(existingRow.client_updated_at || existingRow.updated_at || 0) || 0;
           if (remoteTs > this._lastKnownRemoteTs) {
             const merged = this._mergeLocalAndRemote(this._store.state, existingRow);
-            this._applyStateSilently(merged, remoteTs);
+            this._store.lastCorruptionEvent = null;
+      this._store.lastCorruptionRaw = null;
+      this._store.corruptionBannerDismissed = false;
+      this._applyStateSilently(merged, remoteTs);
           }
         }
 
@@ -678,7 +711,10 @@
 
         // Garante que o e-mail autenticado fique registrado no perfil local SEM alterar updatedAt
         // (não sobrescreve STORAGE_KEY se o armazenamento local acabou de entrar em quarentena)
-        if (!this._store.lastCorruptionEvent && this.user.email && localState.profile && localState.profile.email !== this.user.email) {
+        const hasCorrupt = typeof this._store.hasUnresolvedCorruption === 'function'
+          ? this._store.hasUnresolvedCorruption()
+          : Boolean(this._store.lastCorruptionEvent);
+        if (!hasCorrupt && this.user.email && localState.profile && localState.profile.email !== this.user.email) {
           this._isApplyingRemote = true;
           localState.profile.email = this.user.email;
           this._store._write(localState, true);
@@ -728,7 +764,10 @@
           if (Math.abs(localTs - remoteTs) > 1000 || this.pendingPush) {
             // Faz fusão inteligente sem perda (preserva refeições/registros de ambos os aparelhos)
             const merged = this._mergeLocalAndRemote(localState, row);
-            this._applyStateSilently(merged, remoteTs);
+            this._store.lastCorruptionEvent = null;
+      this._store.lastCorruptionRaw = null;
+      this._store.corruptionBannerDismissed = false;
+      this._applyStateSilently(merged, remoteTs);
             const payload = this._buildCloudRowFromState(merged);
             const { error: upErr } = await this.client
               .from('user_app_state')

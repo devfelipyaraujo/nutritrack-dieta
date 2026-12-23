@@ -6,7 +6,7 @@
   <title>NutriTrack Pro — Controle Alimentar e Nutricional</title>
   <meta name="description" content="Controle alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso e avaliação física." />
   <meta name="theme-color" content="#0B0E14" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://*.tile.opentopomap.org https://*.tile.openstreetmap.org https://raw.githubusercontent.com https://unpkg.com https://rugsekojmcmqcfxborlh.supabase.co; media-src 'self' blob: data: https://rugsekojmcmqcfxborlh.supabase.co; connect-src 'self' https://rugsekojmcmqcfxborlh.supabase.co wss://rugsekojmcmqcfxborlh.supabase.co https://br.openfoodfacts.org https://world.openfoodfacts.org https://api.nal.usda.gov https://brolesi.github.io https://nominatim.openstreetmap.org https://api.open-meteo.com https://raw.githubusercontent.com https://cdn.jsdelivr.net https://unpkg.com; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://unpkg.com https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://tile.opentopomap.org https://*.tile.opentopomap.org https://*.basemaps.cartocdn.com https://server.arcgisonline.com https://raw.githubusercontent.com https://cdn.jsdelivr.net https://unpkg.com https://rugsekojmcmqcfxborlh.supabase.co; media-src 'self' blob: data: https://rugsekojmcmqcfxborlh.supabase.co; connect-src 'self' https://rugsekojmcmqcfxborlh.supabase.co wss://rugsekojmcmqcfxborlh.supabase.co https://br.openfoodfacts.org https://world.openfoodfacts.org https://api.nal.usda.gov https://brolesi.github.io https://nominatim.openstreetmap.org https://api.open-meteo.com https://raw.githubusercontent.com https://cdn.jsdelivr.net https://unpkg.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://tile.opentopomap.org https://*.tile.opentopomap.org https://server.arcgisonline.com https://*.basemaps.cartocdn.com https://tessdata.projectnaptha.com; object-src 'none'; base-uri 'self';" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -20,7 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=84" />
+  <link rel="stylesheet" href="style.css?v=85" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -38,7 +38,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v84</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v85</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -3993,19 +3993,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=84"></script>
-  <script src="exercises-db.js?v=84"></script>
-  <script src="data.js?v=84"></script>
-  <script src="api.js?v=84"></script>
-  <script src="parser.js?v=84"></script>
-  <script src="assessment.js?v=84"></script>
-  <script src="exercises.js?v=84"></script>
-  <script src="gps-tracker.js?v=84"></script>
-  <script src="run-stickers.js?v=84"></script>
-  <script src="calisthenics.js?v=84"></script>
-  <script src="cloud.js?v=84"></script>
-  <script src="assistant.js?v=84"></script>
-  <script src="social.js?v=84"></script>
-  <script src="app.js?v=84"></script>
+  <script src="taco-db.js?v=85"></script>
+  <script src="exercises-db.js?v=85"></script>
+  <script src="data.js?v=85"></script>
+  <script src="api.js?v=85"></script>
+  <script src="parser.js?v=85"></script>
+  <script src="assessment.js?v=85"></script>
+  <script src="exercises.js?v=85"></script>
+  <script src="gps-tracker.js?v=85"></script>
+  <script src="run-stickers.js?v=85"></script>
+  <script src="calisthenics.js?v=85"></script>
+  <script src="cloud.js?v=85"></script>
+  <script src="assistant.js?v=85"></script>
+  <script src="social.js?v=85"></script>
+  <script src="app.js?v=85"></script>
 </body>
 </html>

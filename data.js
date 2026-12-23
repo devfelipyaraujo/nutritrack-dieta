@@ -1495,6 +1495,64 @@
   const LOCAL_SECRETS_KEY = 'nutritrack_local_secrets_v1';
   const CALISTHENICS_STORAGE_KEY = 'nutritrack_calisthenics_v1';
   const GPS_SETTINGS_KEY = 'nutritrack_gps_settings_v1';
+  const TACO_OVERRIDE_KEY = 'nutritrack_taco_override_v1';
+
+  const STORAGE_INVENTORY = Object.freeze([
+    { key: STORAGE_KEY, area: 'localStorage', kind: 'user_data', backup: true, cloud: true, clearOnLogout: true },
+    { key: CALISTHENICS_STORAGE_KEY, area: 'localStorage', kind: 'user_data', backup: true, cloud: true, clearOnLogout: true },
+    { key: GPS_SETTINGS_KEY, area: 'localStorage', kind: 'user_data', backup: true, cloud: true, clearOnLogout: true },
+    { key: TACO_OVERRIDE_KEY, area: 'localStorage', kind: 'user_data', backup: true, cloud: false, clearOnLogout: true },
+    { key: LOCAL_SECRETS_KEY, area: 'localStorage', kind: 'local_secret', backup: false, cloud: false, clearOnLogout: true },
+    { key: PRE_IMPORT_BACKUP_KEY, area: 'localStorage', kind: 'safety', backup: false, cloud: false, clearOnLogout: true },
+    { key: QUARANTINE_INDEX_KEY, area: 'localStorage', kind: 'safety', backup: false, cloud: false, clearOnLogout: false },
+    { key: 'nutritrack_active_workout_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
+    { key: 'nutritrack_active_gps_run_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
+    { key: 'nutritrack_med_alert_state_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
+    { key: 'nutritrack_water_rem_last_ms_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
+    { key: 'nutritrack_dismissed_dash_alerts_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
+    { key: 'nutritrack_api_cache_v1', area: 'localStorage', kind: 'cache', backup: false, cloud: false, clearOnLogout: true },
+    { key: 'nutritrack_ai_chat_v1', area: 'sessionStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true }
+  ]);
+
+  const ROOT_ARRAY_FIELDS = ['foods', 'meals', 'weights', 'assessments', 'applications', 'medications', 'cardioSessions', 'workoutTemplates', 'strengthSessions'];
+  const ROOT_OBJECT_FIELDS = ['profile', 'hydration', 'workouts', 'medicationLogs', 'dailyWeights', 'settings'];
+
+  function validateStateStructure(parsed, strictItems = false) {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Estrutura raiz inválida (esperado objeto JSON).');
+    }
+    for (const field of ROOT_ARRAY_FIELDS) {
+      if (parsed[field] !== undefined) {
+        if (!Array.isArray(parsed[field])) {
+          throw new Error(`A coleção "${field}" está corrompida (esperado lista).`);
+        }
+        if (strictItems) {
+          for (let i = 0; i < parsed[field].length; i++) {
+            const it = parsed[field][i];
+            if (!it || typeof it !== 'object' || Array.isArray(it)) {
+              throw new Error(`Item #${i + 1} da coleção "${field}" está corrompido (esperado objeto).`);
+            }
+          }
+        }
+      }
+    }
+    for (const field of ROOT_OBJECT_FIELDS) {
+      if (parsed[field] !== undefined && (typeof parsed[field] !== 'object' || parsed[field] === null || Array.isArray(parsed[field]))) {
+        throw new Error(`A seção "${field}" está corrompida (esperado objeto).`);
+      }
+    }
+    if (parsed.satelliteData !== undefined) {
+      if (!parsed.satelliteData || typeof parsed.satelliteData !== 'object' || Array.isArray(parsed.satelliteData)) {
+        throw new Error('A seção "satelliteData" está corrompida.');
+      }
+      for (const satKey of ['calisthenics', 'gpsSettings', 'tacoOverride']) {
+        const val = parsed.satelliteData[satKey];
+        if (val !== undefined && val !== null && (typeof val !== 'object' || Array.isArray(val))) {
+          throw new Error(`O dado satélite "${satKey}" está corrompido.`);
+        }
+      }
+    }
+  }
 
   function readLocalSecrets() {
     try {
@@ -1520,35 +1578,37 @@
 
   function readSatelliteData() {
     const sat = {};
-    try {
-      const calRaw = global.localStorage.getItem(CALISTHENICS_STORAGE_KEY);
-      if (calRaw) {
-        const calParsed = JSON.parse(calRaw);
-        if (calParsed && typeof calParsed === 'object') sat.calisthenics = calParsed;
-      }
-    } catch { /* ignore */ }
-    try {
-      const gpsRaw = global.localStorage.getItem(GPS_SETTINGS_KEY);
-      if (gpsRaw) {
-        const gpsParsed = JSON.parse(gpsRaw);
-        if (gpsParsed && typeof gpsParsed === 'object') sat.gpsSettings = gpsParsed;
-      }
-    } catch { /* ignore */ }
+    const pairs = [
+      ['calisthenics', CALISTHENICS_STORAGE_KEY],
+      ['gpsSettings', GPS_SETTINGS_KEY],
+      ['tacoOverride', TACO_OVERRIDE_KEY]
+    ];
+    for (const [prop, storageKey] of pairs) {
+      try {
+        const raw = global.localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) sat[prop] = parsed;
+        }
+      } catch { /* ignore */ }
+    }
     return sat;
   }
 
   function restoreSatelliteData(sat) {
     if (!sat || typeof sat !== 'object') return;
-    try {
-      if (sat.calisthenics && typeof sat.calisthenics === 'object') {
-        global.localStorage.setItem(CALISTHENICS_STORAGE_KEY, JSON.stringify(sat.calisthenics));
-      }
-    } catch { /* ignore */ }
-    try {
-      if (sat.gpsSettings && typeof sat.gpsSettings === 'object') {
-        global.localStorage.setItem(GPS_SETTINGS_KEY, JSON.stringify(sat.gpsSettings));
-      }
-    } catch { /* ignore */ }
+    const pairs = [
+      ['calisthenics', CALISTHENICS_STORAGE_KEY],
+      ['gpsSettings', GPS_SETTINGS_KEY],
+      ['tacoOverride', TACO_OVERRIDE_KEY]
+    ];
+    for (const [prop, storageKey] of pairs) {
+      try {
+        if (sat[prop] && typeof sat[prop] === 'object' && !Array.isArray(sat[prop])) {
+          global.localStorage.setItem(storageKey, JSON.stringify(sat[prop]));
+        }
+      } catch { /* ignore */ }
+    }
   }
 
   function purgeDisposableCaches() {
@@ -1573,6 +1633,83 @@
     state: null,
     listeners: new Set(),
     lastCorruptionEvent: null,
+    lastCorruptionRaw: null,
+    corruptionBannerDismissed: false,
+
+    hasUnresolvedCorruption() {
+      return Boolean(this.lastCorruptionEvent);
+    },
+
+    dismissCorruptionBanner() {
+      this.corruptionBannerDismissed = true;
+    },
+
+    resolveCorruptionAndStartFresh() {
+      this.lastCorruptionEvent = null;
+      this.lastCorruptionRaw = null;
+      this.corruptionBannerDismissed = false;
+      this.state = createInitialState();
+      this.save();
+      return this.state;
+    },
+
+    mergeCalisthenicsSnapshots(localCal, remoteCal) {
+      if (!localCal || typeof localCal !== 'object') return remoteCal || null;
+      if (!remoteCal || typeof remoteCal !== 'object') return localCal;
+
+      const localHist = Array.isArray(localCal.history) ? localCal.history : [];
+      const remoteHist = Array.isArray(remoteCal.history) ? remoteCal.history : [];
+      const byKey = new Map();
+      const getHistKey = (it, idx) => String(it?.id || `${it?.date || ''}|${it?.workout || it?.name || idx}`);
+      const pickNewer = (a, b) => {
+        const ta = Date.parse(a?.updatedAt || a?.completedAt || a?.date || 0) || 0;
+        const tb = Date.parse(b?.updatedAt || b?.completedAt || b?.date || 0) || 0;
+        return tb >= ta ? b : a;
+      };
+
+      localHist.forEach((it, i) => byKey.set(getHistKey(it, i), it));
+      remoteHist.forEach((it, i) => {
+        const k = getHistKey(it, i);
+        byKey.set(k, byKey.has(k) ? pickNewer(byKey.get(k), it) : it);
+      });
+
+      const localTs = Date.parse(localCal.updatedAt || 0) || 0;
+      const remoteTs = Date.parse(remoteCal.updatedAt || 0) || 0;
+      const base = remoteTs >= localTs ? { ...localCal, ...remoteCal } : { ...remoteCal, ...localCal };
+      return {
+        ...base,
+        level: Math.max(Number(localCal.level) || 0, Number(remoteCal.level) || 0) || base.level,
+        xp: Math.max(Number(localCal.xp) || 0, Number(remoteCal.xp) || 0) || base.xp,
+        history: Array.from(byKey.values()),
+        updatedAt: new Date(Math.max(localTs, remoteTs, Date.now())).toISOString()
+      };
+    },
+
+    clearAllUserLocalData(options = {}) {
+      const includeQuarantines = Boolean(options.includeQuarantines);
+      for (const entry of STORAGE_INVENTORY) {
+        if (!entry.clearOnLogout && !includeQuarantines) continue;
+        try {
+          if (entry.area === 'sessionStorage') {
+            if (global.sessionStorage) global.sessionStorage.removeItem(entry.key);
+          } else {
+            global.localStorage.removeItem(entry.key);
+          }
+        } catch { /* ignore */ }
+      }
+      if (includeQuarantines) {
+        try {
+          const toRemove = [];
+          for (let i = 0; i < global.localStorage.length; i++) {
+            const k = global.localStorage.key(i);
+            if (k && (k === QUARANTINE_INDEX_KEY || k.startsWith('nutritrack_quarantine_'))) {
+              toRemove.push(k);
+            }
+          }
+          toRemove.forEach((k) => { try { global.localStorage.removeItem(k); } catch {} });
+        } catch { /* ignore */ }
+      }
+    },
 
     getUsdaApiKey() {
       const sec = readLocalSecrets();
@@ -1595,15 +1732,18 @@
       const ts = new Date().toISOString();
       const safeTs = ts.replace(/[:.]/g, '-');
       const qKey = `nutritrack_quarantine_${safeTs}`;
+      const rawStr = String(rawString || '');
+      let saved = false;
       try {
-        global.localStorage.setItem(qKey, String(rawString || ''));
+        global.localStorage.setItem(qKey, rawStr);
+        saved = true;
         let index = [];
         try {
           const idxRaw = global.localStorage.getItem(QUARANTINE_INDEX_KEY);
           index = idxRaw ? JSON.parse(idxRaw) : [];
           if (!Array.isArray(index)) index = [];
         } catch { index = []; }
-        index.unshift({ key: qKey, timestamp: ts, rawLength: String(rawString || '').length, error: String(errorMessage || 'JSON inválido') });
+        index.unshift({ key: qKey, timestamp: ts, rawLength: rawStr.length, error: String(errorMessage || 'JSON inválido') });
         // Mantém no máximo 3 quarentenas preservadas sem sobrescrever a mais recente
         const removed = index.slice(3);
         index = index.slice(0, 3);
@@ -1612,8 +1752,16 @@
       } catch (qErr) {
         console.error('Não foi possível gravar quarentena no localStorage:', qErr);
       }
-      const ev = { key: qKey, timestamp: ts, rawLength: String(rawString || '').length, error: String(errorMessage || 'JSON inválido') };
+      const ev = {
+        key: qKey,
+        timestamp: ts,
+        rawLength: rawStr.length,
+        saved,
+        error: String(errorMessage || 'JSON inválido')
+      };
       this.lastCorruptionEvent = ev;
+      this.lastCorruptionRaw = rawStr;
+      this.corruptionBannerDismissed = false;
       return ev;
     },
 
@@ -1629,10 +1777,13 @@
 
     getQuarantineRaw(qKey) {
       try {
-        return global.localStorage.getItem(qKey);
-      } catch {
-        return null;
+        const fromDisk = global.localStorage.getItem(qKey);
+        if (fromDisk !== null) return fromDisk;
+      } catch { /* ignore */ }
+      if (this.lastCorruptionEvent && this.lastCorruptionEvent.key === qKey && this.lastCorruptionRaw !== null) {
+        return this.lastCorruptionRaw;
       }
+      return null;
     },
 
     init() {
@@ -1642,6 +1793,8 @@
 
     load() {
       this.lastCorruptionEvent = null;
+      this.lastCorruptionRaw = null;
+      this.corruptionBannerDismissed = false;
       let raw = null;
       try {
         raw = global.localStorage.getItem(STORAGE_KEY);
@@ -1651,9 +1804,8 @@
           return initial;
         }
         const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          throw new Error('Estrutura raiz inválida (esperado objeto JSON).');
-        }
+        // Também trata JSON sintaticamente válido com coleções/seções de tipo errado como corrupção (quarentena!)
+        validateStateStructure(parsed, false);
         const migrated = this.migrateIfNeeded(parsed);
         return migrated;
       } catch (err) {
@@ -3579,17 +3731,10 @@
       if (!hasRecognizedRoot) {
         throw new Error('Estrutura de backup não reconhecida como backup do NutriTrack Pro.');
       }
-      const arrayFields = ['foods', 'meals', 'weights', 'assessments', 'applications', 'medications', 'cardioSessions', 'workoutTemplates', 'strengthSessions'];
-      for (const field of arrayFields) {
-        if (parsed[field] !== undefined && !Array.isArray(parsed[field])) {
-          throw new Error(`Backup inválido: a coleção "${field}" está corrompida (esperado lista).`);
-        }
-      }
-      const objFields = ['profile', 'hydration', 'workouts', 'medicationLogs', 'dailyWeights', 'settings'];
-      for (const field of objFields) {
-        if (parsed[field] !== undefined && (typeof parsed[field] !== 'object' || parsed[field] === null || Array.isArray(parsed[field]))) {
-          throw new Error(`Backup inválido: a seção "${field}" está corrompida.`);
-        }
+      try {
+        validateStateStructure(parsed, true);
+      } catch (structErr) {
+        throw new Error(`Backup inválido: ${structErr.message}`);
       }
 
       const calHistory = Array.isArray(parsed.satelliteData?.calisthenics?.history)
@@ -3657,21 +3802,30 @@
       const inspection = this.inspectBackupJSON(rawJson);
       const parsed = inspection.parsed;
 
-      // Salva cópia automática do estado atual ANTES de substituir (permite desfazer em 1 clique!)
+      // Salva cópia automática do estado atual ANTES de substituir — se falhar, ABORTA a importação!
       if (this.state) {
+        const preBackupPayload = JSON.stringify({
+          savedAt: new Date().toISOString(),
+          state: this.state,
+          satelliteData: readSatelliteData()
+        });
         try {
-          global.localStorage.setItem(PRE_IMPORT_BACKUP_KEY, JSON.stringify({
-            savedAt: new Date().toISOString(),
-            state: this.state,
-            satelliteData: readSatelliteData()
-          }));
+          global.localStorage.setItem(PRE_IMPORT_BACKUP_KEY, preBackupPayload);
         } catch (bkErr) {
-          console.warn('Não foi possível salvar pré-backup antes da importação:', bkErr);
+          purgeDisposableCaches();
+          try {
+            global.localStorage.setItem(PRE_IMPORT_BACKUP_KEY, preBackupPayload);
+          } catch {
+            throw new Error('Importação cancelada: não foi possível gravar a cópia de segurança do estado atual (armazenamento cheio). Exporte um backup manual primeiro.');
+          }
         }
       }
 
       this.state = this.migrateIfNeeded(parsed);
       this.state.onboardingCompleted = true;
+      this.lastCorruptionEvent = null;
+      this.lastCorruptionRaw = null;
+      this.corruptionBannerDismissed = false;
       if (parsed.satelliteData) {
         restoreSatelliteData(parsed.satelliteData);
       }
@@ -3782,6 +3936,7 @@
 
   global.NutriData = {
     STORAGE_KEY,
+    STORAGE_INVENTORY,
     SCHEMA_VERSION,
     MEAL_CATEGORIES,
     FOOD_CATEGORIES,

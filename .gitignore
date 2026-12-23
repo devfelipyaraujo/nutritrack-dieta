@@ -8,6 +8,8 @@ android/
 .keys/
 *.mp4
 BRIEFING-*.md
+CONTRA-AVALIACAO-*.md
+RELATORIO-FECHAMENTO-*.md
 flyer-*.png
 sherex/
 .DS_Store

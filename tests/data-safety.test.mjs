@@ -358,3 +358,154 @@ test('2.5 QuotaExceededError: limpa apenas caches descartáveis e consegue salva
   assert.equal(envB.dispatchedEvents[0].type, 'nutritrack:storage-quota-error');
   assert.match(envB.dispatchedEvents[0].detail.message, /Armazenamento local cheio/);
 });
+
+test('3.1 Importação aborta sem tocar no estado se gravar o pré-backup falhar, e recusa itens internos inválidos', () => {
+  const map = new Map();
+  let failPreBackup = true;
+  const storage = {
+    get length() { return map.size; },
+    key: (i) => Array.from(map.keys())[i] ?? null,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    removeItem: (k) => map.delete(k),
+    setItem(k, v) {
+      if (k === 'nutritrack_pre_import_backup_v1' && failPreBackup) {
+        const err = new Error('QuotaExceededError');
+        err.name = 'QuotaExceededError';
+        throw err;
+      }
+      map.set(String(k), String(v));
+    }
+  };
+  const { Store } = loadAppModules({}, { localStorage: storage });
+  Store.init();
+  Store.state.profile.name = 'Intacto';
+  Store.save();
+
+  const validBackup = JSON.stringify({ profile: { name: 'Novo' }, meals: [{ id: 'm1' }] });
+  assert.throws(() => Store.importJSON(validBackup), /Importação cancelada/);
+  assert.equal(Store.state.profile.name, 'Intacto', 'Estado atual não pode ser substituído sem pré-backup confirmado');
+
+  failPreBackup = false;
+  // Itens internos inválidos em coleção e satelliteData inválido devem ser rejeitados
+  assert.throws(
+    () => Store.importJSON(JSON.stringify({ profile: { name: 'Bad' }, meals: ['nao-e-objeto'] })),
+    /Item #1 da coleção "meals"/
+  );
+  assert.throws(
+    () => Store.importJSON(JSON.stringify({ profile: { name: 'Bad' }, satelliteData: { calisthenics: 'corrompido' } })),
+    /dado satélite "calisthenics"/
+  );
+  assert.equal(Store.state.profile.name, 'Intacto');
+});
+
+test('3.2 Dispensar aviso de quarentena NÃO libera pushToCloud; apenas resolver a corrupção libera', async () => {
+  const { Store, Cloud } = loadAppModules({
+    [DB_KEY]: '{"broken": true'
+  });
+  Store.init();
+  assert.equal(Store.hasUnresolvedCorruption(), true);
+
+  Cloud._store = Store;
+  Cloud.user = { id: 'u1', email: 'u1@example.com' };
+  let cloudCalls = 0;
+  Cloud.client = {
+    from() {
+      cloudCalls++;
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() { return { data: null, error: null }; },
+        async upsert() { return { error: null }; }
+      };
+    }
+  };
+
+  // Minimizar / dispensar aviso mantém bloqueio de envio
+  Store.dismissCorruptionBanner();
+  assert.equal(Store.corruptionBannerDismissed, true);
+  assert.equal(Store.hasUnresolvedCorruption(), true);
+  const pushedWhileDismissed = await Cloud.pushToCloud();
+  assert.equal(pushedWhileDismissed, false);
+  assert.equal(cloudCalls, 0);
+
+  // Somente ao resolver explicitamente (ou restaurar/importar) o bloqueio cai
+  Store.resolveCorruptionAndStartFresh();
+  assert.equal(Store.hasUnresolvedCorruption(), false);
+  const pushedAfterResolve = await Cloud.pushToCloud();
+  assert.equal(pushedAfterResolve, true);
+  assert.ok(cloudCalls >= 1);
+});
+
+test('3.3 Quarentena honesta quando gravação falha + JSON sintaticamente válido com coleção de tipo errado entra em quarentena', () => {
+  // Parte A: JSON válido mas meals é string em vez de lista -> deve entrar em quarentena no load()
+  const wrongTypesRaw = JSON.stringify({ profile: { name: 'Felipe' }, meals: 'corrompido' });
+  const envA = loadAppModules({ [DB_KEY]: wrongTypesRaw });
+  envA.Store.init();
+  assert.equal(envA.Store.hasUnresolvedCorruption(), true);
+  assert.equal(envA.Store.lastCorruptionEvent.saved, true);
+  assert.equal(envA.Store.getQuarantineRaw(envA.Store.lastCorruptionEvent.key), wrongTypesRaw);
+
+  // Parte B: quarentena falha ao gravar (storage cheio) -> saved === false, mas bruto segue recuperável em memória
+  const fullBacking = new Map([[DB_KEY, '{json-quebrado-cheio']]);
+  const fullStorage = {
+    get length() { return fullBacking.size; },
+    key: (i) => Array.from(fullBacking.keys())[i] ?? null,
+    getItem: (k) => (fullBacking.has(k) ? fullBacking.get(k) : null),
+    removeItem: (k) => fullBacking.delete(k),
+    setItem() {
+      const err = new Error('QuotaExceededError');
+      err.name = 'QuotaExceededError';
+      throw err;
+    }
+  };
+  const envB = loadAppModules({}, { localStorage: fullStorage });
+  envB.Store.init();
+  assert.equal(envB.Store.hasUnresolvedCorruption(), true);
+  assert.equal(envB.Store.lastCorruptionEvent.saved, false, 'Não pode afirmar que salvou em disco quando setItem falhou');
+  assert.equal(envB.Store.getQuarantineRaw(envB.Store.lastCorruptionEvent.key), '{json-quebrado-cheio');
+});
+
+test('3.4 & 3.5 Merge inteligente de Calistenia e limpeza unificada de todas as chaves no logout/exclusão', () => {
+  const sessionMap = new Map([['nutritrack_ai_chat_v1', '[{"role":"user","text":"oi"}]']]);
+  const storage = createMockStorage({
+    nutritrack_calisthenics_v1: JSON.stringify({ level: 3, history: [{ id: 'c1', date: '2026-12-20' }], updatedAt: '2026-12-20T10:00:00Z' }),
+    nutritrack_gps_settings_v1: JSON.stringify({ autoPause: true }),
+    nutritrack_taco_override_v1: JSON.stringify({ version: '1.12.0' }),
+    nutritrack_local_secrets_v1: JSON.stringify({ usdaApiKey: 'SECRET' }),
+    nutritrack_active_workout_v1: '{"startedAt":123}',
+    nutritrack_active_gps_run_v1: '{"running":true}',
+    nutritrack_med_alert_state_v1: '{"today":true}',
+    nutritrack_water_rem_last_ms_v1: '1700000000',
+    nutritrack_dismissed_dash_alerts_v1: '{"cal":1}',
+    nutritrack_api_cache_v1: '{"k":{}}',
+    nutritrack_quarantine_2026: '{"corrupt":1}'
+  });
+
+  const env = loadAppModules({}, { localStorage: storage });
+  env.window.sessionStorage = {
+    getItem: (k) => sessionMap.get(k) ?? null,
+    removeItem: (k) => sessionMap.delete(k)
+  };
+  env.Store.init();
+
+  // Merge de calistenia faz união de sessões distintas sem perder histórico local mesmo quando remoto tem mesmo tamanho
+  const mergedCal = env.Store.mergeCalisthenicsSnapshots(
+    { level: 3, xp: 120, history: [{ id: 'c1', date: '2026-12-20' }], updatedAt: '2026-12-20T10:00:00Z' },
+    { level: 2, xp: 150, history: [{ id: 'c2', date: '2026-12-22' }], updatedAt: '2026-12-22T10:00:00Z' }
+  );
+  assert.equal(mergedCal.history.length, 2);
+  assert.equal(mergedCal.level, 3);
+  assert.equal(mergedCal.xp, 150);
+
+  // Logout (includeQuarantines: false) limpa dados/segredos/transitórios mas mantém quarentena
+  env.Store.clearAllUserLocalData({ includeQuarantines: false });
+  assert.equal(storage.getItem('nutritrack_calisthenics_v1'), null);
+  assert.equal(storage.getItem('nutritrack_local_secrets_v1'), null);
+  assert.equal(storage.getItem('nutritrack_active_gps_run_v1'), null);
+  assert.equal(sessionMap.has('nutritrack_ai_chat_v1'), false);
+  assert.equal(storage.getItem('nutritrack_quarantine_2026'), '{"corrupt":1}');
+
+  // Exclusão definitiva (includeQuarantines: true) limpa até quarentenas
+  env.Store.clearAllUserLocalData({ includeQuarantines: true });
+  assert.equal(storage.getItem('nutritrack_quarantine_2026'), null);
+});

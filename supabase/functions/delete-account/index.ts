@@ -26,6 +26,9 @@ function buildCorsHeaders(req: Request): Record<string, string> {
   };
 }
 
+const RATE_WINDOW_SEC = 3600;
+const RATE_MAX_PER_HOUR = 5;
+
 Deno.serve(async (req: Request) => {
   const corsHeaders = buildCorsHeaders(req);
   const origin = req.headers.get("origin");
@@ -98,7 +101,53 @@ Deno.serve(async (req: Request) => {
 
   const userId = userData.user.id;
 
-  // 1) Apaga todos os dados públicos do usuário via RPC autenticada no contexto do próprio JWT
+  // Rate limit persistente por usuário (evita abuso do endpoint de exclusão)
+  try {
+    const { data: rlData, error: rlErr } = await admin.rpc("consume_api_rate_limit", {
+      p_user_id: userId,
+      p_endpoint: "delete-account",
+      p_max_requests: RATE_MAX_PER_HOUR,
+      p_window_seconds: RATE_WINDOW_SEC,
+    });
+    if (!rlErr && Array.isArray(rlData) && rlData[0] && !rlData[0].allowed) {
+      return new Response(
+        JSON.stringify({ error: "Muitas tentativas de exclusão em seguida. Aguarde antes de tentar novamente." }),
+        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+  } catch {
+    // continua se o rate limit falhar
+  }
+
+  // 1) Remove arquivos do usuário no Storage (bucket avatars/${userId}/*)
+  let storageFilesRemoved: string[] = [];
+  let storageWarning: string | null = null;
+  try {
+    const pathsToDelete = new Set<string>([`${userId}/avatar.jpg`]);
+    const { data: listed, error: listErr } = await admin.storage
+      .from("avatars")
+      .list(userId, { limit: 100 });
+    if (!listErr && Array.isArray(listed)) {
+      for (const item of listed) {
+        if (item?.name) pathsToDelete.add(`${userId}/${item.name}`);
+      }
+    }
+    const targets = Array.from(pathsToDelete);
+    if (targets.length > 0) {
+      const { data: removed, error: remErr } = await admin.storage
+        .from("avatars")
+        .remove(targets);
+      if (remErr) {
+        storageWarning = remErr.message;
+      } else if (Array.isArray(removed)) {
+        storageFilesRemoved = removed.map((f) => f.name).filter(Boolean);
+      }
+    }
+  } catch (sErr) {
+    storageWarning = String(sErr);
+  }
+
+  // 2) Apaga todos os dados públicos do usuário via RPC autenticada no contexto do próprio JWT
   const userClient = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { persistSession: false, autoRefreshToken: false },
@@ -106,22 +155,39 @@ Deno.serve(async (req: Request) => {
   const { error: rpcErr } = await userClient.rpc("delete_my_account_data");
   if (rpcErr) {
     return new Response(
-      JSON.stringify({ error: "Falha ao remover dados do usuário: " + rpcErr.message }),
+      JSON.stringify({
+        deleted: false,
+        partial: storageFilesRemoved.length > 0,
+        stepFailed: "database_data",
+        error: "Falha ao remover dados do usuário no banco: " + rpcErr.message + ". Tente novamente.",
+      }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 
-  // 2) Apaga o usuário definitivamente no Supabase Auth (cumpre 100% política Google Play Store)
+  // 3) Apaga o usuário definitivamente no Supabase Auth (cumpre política Google Play Store)
   const { error: delAuthErr } = await admin.auth.admin.deleteUser(userId);
   if (delAuthErr) {
     return new Response(
-      JSON.stringify({ error: "Dados apagados, mas houve falha ao encerrar o login: " + delAuthErr.message }),
+      JSON.stringify({
+        deleted: false,
+        partial: true,
+        stepFailed: "auth_user",
+        storageFilesRemoved,
+        error: "Os dados e o avatar foram removidos, mas houve falha ao encerrar o login (" + delAuthErr.message + "). Toque em excluir novamente para concluir.",
+      }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }
 
   return new Response(
-    JSON.stringify({ deleted: true, user_id: userId, deleted_at: new Date().toISOString() }),
+    JSON.stringify({
+      deleted: true,
+      user_id: userId,
+      storageFilesRemoved,
+      storageWarning,
+      deleted_at: new Date().toISOString(),
+    }),
     { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
   );
 });

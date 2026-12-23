@@ -9017,9 +9017,9 @@
           Store.init();
           showToast('Conta e todos os dados na nuvem e no aparelho foram excluídos.', 'success');
         } else {
-          ['nutritrack_calisthenics_v1', 'nutritrack_gps_settings_v1', 'nutritrack_local_secrets_v1',
-            'nutritrack_pre_import_backup_v1', 'nutritrack_active_workout_v1']
-            .forEach((k) => { try { localStorage.removeItem(k); } catch {} });
+          if (typeof Store.clearAllUserLocalData === 'function') {
+            Store.clearAllUserLocalData({ includeQuarantines: true });
+          }
           Store.resetAllToFreshStart();
           showToast('Todos os dados locais foram excluídos permanentemente.', 'success');
         }
@@ -9543,23 +9543,43 @@
     if (!el) return;
     const blocks = [];
 
-    if (Store.lastCorruptionEvent) {
+    if (Store.hasUnresolvedCorruption && Store.hasUnresolvedCorruption()) {
       const q = Store.lastCorruptionEvent;
-      blocks.push(`
-        <div class="card" style="border-color:var(--rose);background:rgba(251,113,133,0.10);padding:14px 16px;">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
-            <div>
-              <strong style="color:var(--rose);">⚠️ Dados locais corrompidos detectados — cópia preservada em quarentena!</strong>
-              <div class="small muted mt-4">Não apagamos seu arquivo original (${formatInt(q.rawLength)} bytes salvos em segurança). Você pode baixar a cópia bruta ou restaurar sua conta da nuvem.</div>
-            </div>
-            <div class="btn-inline-wrap">
-              <button type="button" class="btn btn-primary btn-xs" id="safetyExportQuarantineBtn">📥 Baixar cópia corrompida</button>
-              <button type="button" class="btn btn-secondary btn-xs" id="safetyCloudRestoreBtn">☁️ Restaurar da nuvem</button>
-              <button type="button" class="btn btn-ghost btn-xs" id="safetyDismissQuarantineBtn">Dispensar aviso</button>
+      if (Store.corruptionBannerDismissed) {
+        blocks.push(`
+          <div class="card" style="border-color:var(--rose);background:rgba(251,113,133,0.08);padding:10px 14px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+              <span class="small">🔒 <strong>Sincronização pausada</strong> (corrupção local não resolvida). Restaure da nuvem, importe um backup ou recomece do zero.</span>
+              <div class="btn-inline-wrap">
+                <button type="button" class="btn btn-secondary btn-xs" id="safetyReopenQuarantineBtn">Ver opções</button>
+              </div>
             </div>
           </div>
-        </div>
-      `);
+        `);
+      } else {
+        const titleTxt = q.saved
+          ? '⚠️ Dados locais corrompidos detectados — cópia preservada em quarentena!'
+          : '🚨 Dados locais corrompidos e armazenamento cheio — baixe a cópia agora!';
+        const descTxt = q.saved
+          ? `Não apagamos seu arquivo original (${formatInt(q.rawLength)} bytes salvos em segurança). O envio à nuvem fica bloqueado até você restaurar ou confirmar que deseja começar do zero.`
+          : `Não foi possível gravar a cópia de quarentena no armazenamento local cheio (${formatInt(q.rawLength)} bytes mantidos em memória). Baixe o arquivo bruto antes de fechar o app.`;
+        blocks.push(`
+          <div class="card" style="border-color:var(--rose);background:rgba(251,113,133,0.10);padding:14px 16px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <strong style="color:var(--rose);">${titleTxt}</strong>
+                <div class="small muted mt-4">${descTxt}</div>
+              </div>
+              <div class="btn-inline-wrap">
+                <button type="button" class="btn btn-primary btn-xs" id="safetyExportQuarantineBtn">📥 Baixar cópia corrompida</button>
+                <button type="button" class="btn btn-secondary btn-xs" id="safetyCloudRestoreBtn">☁️ Restaurar da nuvem</button>
+                <button type="button" class="btn btn-danger-outline btn-xs" id="safetyStartFreshBtn">Começar do zero</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="safetyDismissQuarantineBtn">Minimizar</button>
+              </div>
+            </div>
+          </div>
+        `);
+      }
     }
 
     if (UI.storageQuotaErrorMsg) {
@@ -9613,17 +9633,34 @@
       downloadFile(`nutritrack-quarentena-${getTodayISO()}.json.txt`, raw, 'text/plain;charset=utf-8');
       showToast('📥 Cópia bruta de quarentena baixada!');
     });
-    $('safetyCloudRestoreBtn')?.addEventListener('click', () => {
+    $('safetyCloudRestoreBtn')?.addEventListener('click', async () => {
       if (Cloud && Cloud.user) {
-        Cloud.syncNow?.();
-        showToast('☁️ Sincronizando dados da nuvem...');
+        try {
+          await Cloud.syncWithCloud({ silent: false });
+          renderDataSafetyBanner();
+          renderActiveView();
+          showToast('☁️ Dados restaurados da nuvem!');
+        } catch (err) {
+          showToast(err?.message || 'Não foi possível restaurar da nuvem agora.', 'error');
+        }
       } else {
         $('sidebarLoginBtn')?.click();
       }
     });
     $('safetyDismissQuarantineBtn')?.addEventListener('click', () => {
-      Store.lastCorruptionEvent = null;
+      Store.dismissCorruptionBanner();
       renderDataSafetyBanner();
+    });
+    $('safetyReopenQuarantineBtn')?.addEventListener('click', () => {
+      Store.corruptionBannerDismissed = false;
+      renderDataSafetyBanner();
+    });
+    $('safetyStartFreshBtn')?.addEventListener('click', () => {
+      if (!confirm('Tem certeza que deseja descartar a recuperação e começar um estado limpo? (A cópia em quarentena no aparelho só é mantida se foi gravada com sucesso.)')) return;
+      Store.resolveCorruptionAndStartFresh();
+      renderDataSafetyBanner();
+      renderActiveView();
+      showToast('Estado limpo iniciado e bloqueio de sincronização liberado.');
     });
     $('safetyExportBackupNowBtn')?.addEventListener('click', () => {
       downloadFile(`nutritrack-backup-${getTodayISO()}.json`, Store.exportJSON(), 'application/json;charset=utf-8');
