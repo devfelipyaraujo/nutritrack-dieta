@@ -1429,7 +1429,16 @@
   function renderCompareTab(root) {
     const friends = State.friends || [];
     if (friends.length === 0) {
-      root.innerHTML = `<div class="card social-empty-box"><p class="muted">Adicione amigos para comparar consistência e evolução em períodos equivalentes.</p></div>`;
+      root.innerHTML = `
+        <section class="card soc-cmp-panel">
+          <div class="soc-req-empty">
+            <span class="soc-req-empty-ico">
+              <span class="material-symbols-outlined" aria-hidden="true">compare_arrows</span>
+            </span>
+            <p>Adicione amigos para comparar consistência e evolução em períodos equivalentes.</p>
+          </div>
+        </section>
+      `;
       return;
     }
     if (!State.compareFriendId || !friends.some((f) => f.id === State.compareFriendId)) {
@@ -1445,9 +1454,15 @@
     let bodyHtml = `<p class="muted small">Carregando comparação...</p>`;
     if (State.compareError) {
       bodyHtml = `
-        <div class="social-empty-box">
-          <p class="muted small">⚠️ ${esc(State.compareError)}</p>
-          <button type="button" class="btn btn-secondary btn-sm" id="socialRetryCompareBtn">🔄 Tentar novamente</button>
+        <div class="soc-req-empty">
+          <span class="soc-req-empty-ico">
+            <span class="material-symbols-outlined" aria-hidden="true">warning</span>
+          </span>
+          <p>${esc(State.compareError)}</p>
+          <button type="button" class="soc-friends-sec-btn" id="socialRetryCompareBtn">
+            <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+            <span>Tentar novamente</span>
+          </button>
         </div>
       `;
     } else if (State.compareData && !needsFetch) {
@@ -1455,25 +1470,26 @@
     }
 
     root.innerHTML = `
-      <div class="card">
-        <div class="card-head">
+      <section class="card soc-cmp-panel">
+        <header class="soc-cmp-head">
           <div>
-            <span class="eyebrow">DESEMPENHO & CONSISTÊNCIA</span>
-            <h3>Comparação entre amigos</h3>
+            <span class="eyebrow">Desempenho &amp; Consistência</span>
+            <h2>Comparação entre Amigos</h2>
           </div>
-          <div class="social-compare-controls">
-            <select id="socialCompareFriendSelect" class="input input-sm">
+          <div class="soc-cmp-controls">
+            <label for="socialCompareFriendSelect" class="sr-only">Selecionar amigo para comparar</label>
+            <select id="socialCompareFriendSelect" class="soc-cmp-select">
               ${friends.map((f) => `<option value="${esc(f.id)}" ${f.id === State.compareFriendId ? 'selected' : ''}>${esc(f.display_name)} (@${esc(f.username)})</option>`).join('')}
             </select>
-            <div class="social-period-pills">
-              ${[7, 30, 90].map((d) => `<button type="button" class="btn btn-xs ${State.compareDays === d ? 'btn-primary' : 'btn-secondary'}" data-cmp-days="${d}">${d}d</button>`).join('')}
+            <div class="soc-cmp-periods">
+              ${[7, 30, 90].map((d) => `<button type="button" class="soc-cmp-period-btn ${State.compareDays === d ? 'active' : ''}" data-cmp-days="${d}">${d}d</button>`).join('')}
             </div>
           </div>
-        </div>
-        <div id="socialCompareBody" style="margin-top:14px;">
+        </header>
+        <div id="socialCompareBody" class="soc-cmp-body">
           ${bodyHtml}
         </div>
-      </div>
+      </section>
     `;
 
     $('socialCompareFriendSelect')?.addEventListener('change', (e) => {
@@ -1499,14 +1515,17 @@
     }
     if (!State.compareData) return;
 
-    // Gráfico comparativo de consistência (Chart.js)
+    // Gráfico comparativo de consistência (Chart.js — Performance Atlética)
     const c = State.compareData;
     const fp = c.friend.permissions || {};
     if ((fp.training || fp.consistency) && global.Chart) {
       destroySocialChart('compareChart');
       const canvas = $('socialCompareChart');
       if (canvas) {
-        const colors = deps.getThemeChartColors ? deps.getThemeChartColors() : { text: '#94a3b8', grid: 'rgba(148,163,184,0.12)' };
+        const isDark = document.documentElement.dataset.theme !== 'light';
+        const textColor = isDark ? '#94A3B8' : '#475569';
+        const legendColor = isDark ? '#F1F5F9' : '#0F172A';
+        const gridColor = isDark ? '#263042' : 'rgba(148,163,184,0.22)';
         State.charts.compareChart = new global.Chart(canvas, {
           type: 'bar',
           data: {
@@ -1520,8 +1539,10 @@
                   c.me.consistency.daysWithFoodLog || 0,
                   c.me.consistency.activeStreakDays || 0
                 ],
-                backgroundColor: 'rgba(16, 185, 129, 0.78)',
-                borderRadius: 6
+                backgroundColor: '#A3E635',
+                borderRadius: 6,
+                minBarLength: 4,
+                maxBarThickness: 72
               },
               {
                 label: c.friend.profile.display_name,
@@ -1531,18 +1552,38 @@
                   fp.consistency ? (c.friend.consistency?.daysWithFoodLog || 0) : null,
                   fp.consistency ? (c.friend.consistency?.activeStreakDays || 0) : null
                 ],
-                backgroundColor: 'rgba(59, 130, 246, 0.78)',
-                borderRadius: 6
+                backgroundColor: '#22D3EE',
+                borderRadius: 6,
+                minBarLength: 4,
+                maxBarThickness: 72
               }
             ]
           },
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { labels: { color: colors.text } } },
+            plugins: {
+              legend: {
+                position: 'top',
+                labels: {
+                  color: legendColor,
+                  boxWidth: 16,
+                  boxHeight: 10,
+                  padding: 18,
+                  font: { family: "'Inter', sans-serif", size: 12, weight: '500' }
+                }
+              }
+            },
             scales: {
-              x: { ticks: { color: colors.text }, grid: { color: colors.grid } },
-              y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+              x: {
+                ticks: { color: textColor, font: { family: "'Inter', sans-serif", size: 12 } },
+                grid: { color: gridColor, drawTicks: false }
+              },
+              y: {
+                beginAtZero: true,
+                ticks: { color: textColor, precision: 0, font: { family: "'JetBrains Mono', monospace", size: 11 } },
+                grid: { color: gridColor }
+              }
             }
           }
         });
@@ -1555,11 +1596,25 @@
     const fr = c.friend;
     const fp = fr.permissions || {};
 
-    const row = (label, myVal, frVal, allowed) => `
-      <div class="social-cmp-row">
-        <div class="social-cmp-val me">${esc(myVal)}</div>
-        <div class="social-cmp-label">${esc(label)}</div>
-        <div class="social-cmp-val fr">${allowed ? esc(frVal) : '<span class="muted">🔒 Privado</span>'}</div>
+    const isEmptyVal = (v) => v === 'Sem registro' || v === '—' || v === null || v === undefined;
+    const renderVal = (val, side, allowed = true, streak = false) => {
+      if (!allowed) {
+        return `<span class="soc-cmp-val-private"><span class="material-symbols-outlined" aria-hidden="true">lock</span><span>Privado</span></span>`;
+      }
+      if (isEmptyVal(val)) {
+        return `<span class="soc-cmp-val-muted">${esc(val === '—' ? 'Sem registro' : (val || 'Sem registro'))}</span>`;
+      }
+      if (streak) {
+        return `<span class="soc-cmp-val-streak ${side}"><span class="material-symbols-outlined" aria-hidden="true">local_fire_department</span><span>${esc(val)}</span></span>`;
+      }
+      return `<span class="soc-cmp-val-num ${side}">${esc(val)}</span>`;
+    };
+
+    const row = (label, myVal, frVal, allowed, streak = false) => `
+      <div class="soc-cmp-row">
+        <div class="soc-cmp-cell left">${renderVal(myVal, 'me', true, streak)}</div>
+        <div class="soc-cmp-cell center">${esc(label)}</div>
+        <div class="soc-cmp-cell right">${renderVal(frVal, 'fr', allowed, streak)}</div>
       </div>
     `;
 
@@ -1568,31 +1623,38 @@
 
     return `
       ${c.goalsDifferent ? `
-        <div class="social-context-alert">
-          ℹ️ <strong>Objetivos diferentes:</strong> Você está em <strong>${esc(GOAL_LABELS[me.profile.fitness_goal] || me.profile.fitness_goal)}</strong> e ${esc(fr.profile.display_name)} está em <strong>${esc(GOAL_LABELS[fr.profile.fitness_goal] || fr.profile.fitness_goal)}</strong>. Priorize consistência, frequência e cumprimento individual de metas em vez de peso absoluto.
+        <div class="soc-cmp-alert">
+          <span class="material-symbols-outlined text-cyan" aria-hidden="true">info</span>
+          <span><strong>Objetivos diferentes:</strong> Você está em <strong>${esc(GOAL_LABELS[me.profile.fitness_goal] || me.profile.fitness_goal)}</strong> e ${esc(fr.profile.display_name)} está em <strong>${esc(GOAL_LABELS[fr.profile.fitness_goal] || fr.profile.fitness_goal)}</strong>. Priorize consistência, frequência e cumprimento individual de metas em vez de peso absoluto.</span>
         </div>
       ` : ''}
 
-      <div class="social-cmp-headers">
-        <div class="social-cmp-user">${renderAvatar(me.profile.avatar_url, me.profile.display_name, 'social-avatar-sm')} <strong>${esc(me.profile.display_name)}</strong></div>
-        <span class="muted small">Últimos ${c.periodDays} dias</span>
-        <div class="social-cmp-user">${renderAvatar(fr.profile.avatar_url, fr.profile.display_name, 'social-avatar-sm')} <strong>${esc(fr.profile.display_name)}</strong></div>
+      <div class="soc-cmp-h2h">
+        <div class="soc-cmp-h2h-user left">
+          ${renderAvatar(me.profile.avatar_url, me.profile.display_name, 'soc-avatar-xs-ring')}
+          <span class="soc-cmp-h2h-name">${esc(me.profile.display_name)}</span>
+        </div>
+        <span class="soc-cmp-h2h-period">Últimos ${c.periodDays} dias</span>
+        <div class="soc-cmp-h2h-user right">
+          ${renderAvatar(fr.profile.avatar_url, fr.profile.display_name, 'soc-avatar-xs-ring cyan')}
+          <span class="soc-cmp-h2h-name">${esc(fr.profile.display_name)}</span>
+        </div>
       </div>
 
-      <div class="social-cmp-table">
+      <div class="soc-cmp-rows">
         ${row('Treinos realizados', `${me.training.totalWorkouts}`, `${fr.training?.totalWorkouts ?? 0}`, fp.training)}
         ${row('Sessões de cardio', `${me.training.cardioSessions}`, `${fr.training?.cardioSessions ?? 0}`, fp.training)}
         ${row('Frequência semanal', `${fmtNum(me.training.weeklyFrequency, 1)}x/sem`, `${fmtNum(fr.training?.weeklyFrequency, 1)}x/sem`, fp.training)}
         ${row('Dias c/ registro alimentar', `${me.consistency.daysWithFoodLog}d`, `${fr.consistency?.daysWithFoodLog ?? 0}d`, fp.consistency)}
-        ${row('Sequência de dias ativos', `🔥 ${me.consistency.activeStreakDays}d`, `🔥 ${fr.consistency?.activeStreakDays ?? 0}d`, fp.consistency)}
+        ${row('Sequência de dias ativos', `${me.consistency.activeStreakDays}d`, `${fr.consistency?.activeStreakDays ?? 0}d`, fp.consistency, true)}
         ${row('Aderência às metas', me.nutrition.adherencePct !== null ? `${fmtNum(me.nutrition.adherencePct, 0)}%` : 'Sem registro', fr.nutrition?.adherencePct !== null && fr.nutrition?.adherencePct !== undefined ? `${fmtNum(fr.nutrition.adherencePct, 0)}%` : 'Sem registro', fp.nutrition)}
         ${row(`Variação de peso (${c.periodDays}d)`, fmtDelta(myDelta), fmtDelta(frDelta), fp.body)}
         ${row('% Gordura corporal', me.body.bodyFatPct !== null ? `${fmtNum(me.body.bodyFatPct)}%` : 'Sem registro', fr.body?.bodyFatPct !== null && fr.body?.bodyFatPct !== undefined ? `${fmtNum(fr.body.bodyFatPct)}%` : 'Sem registro', fp.body)}
       </div>
 
       ${(fp.training || fp.consistency)
-        ? `<div class="chart-box" style="height:230px;margin-top:16px;"><canvas id="socialCompareChart"></canvas></div>`
-        : `<p class="muted small" style="margin-top:12px;">Gráfico indisponível porque o amigo manteve Treinamento e Consistência privados.</p>`
+        ? `<div class="soc-cmp-chart-card"><div class="soc-cmp-chart-box"><canvas id="socialCompareChart"></canvas></div></div>`
+        : `<div class="soc-req-empty"><span class="soc-req-empty-ico"><span class="material-symbols-outlined" aria-hidden="true">lock</span></span><p>Gráfico indisponível porque o amigo manteve Treinamento e Consistência privados.</p></div>`
       }
     `;
   }
