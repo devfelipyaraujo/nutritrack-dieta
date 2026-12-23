@@ -9568,3 +9568,12 @@ html, body {
 }
 .soc-fdash-load-delta.volt { color: var(--accent); }
 .soc-fdash-load-delta.coral { color: var(--rose); }
+
+/* STATUS DE PAUSA AUTOMÁTICA DE ALERTAS DE ÁGUA (v94) */
+.water-rem-status {
+  margin-top: 6px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--accent);
+  line-height: 1.35;
+}

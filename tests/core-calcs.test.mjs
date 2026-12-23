@@ -135,3 +135,19 @@ test('Parser de voz PT-BR: converte números por extenso e frações corretament
   assert.match(out2, /\b250\s*ml/i);
   assert.match(out2, /\b500\s*g/i);
 });
+
+test('Alertas de água: pausa automaticamente ao atingir/superar meta diária no JS e no Android nativo', () => {
+  const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const patchJs = fs.readFileSync(path.join(ROOT, 'scripts', 'patch-android-manifest.mjs'), 'utf8');
+
+  // JS: checa meta >= goalMl, envia waterGoalMetDate ao plugin nativo e ressincroniza em Cloud/Perfil/Texto
+  assert.match(appJs, /function getTodayWaterGoalStatus\(\)/);
+  assert.match(appJs, /met:\s*goalMl\s*>\s*0\s*&&\s*waterMl\s*>=\s*goalMl/);
+  assert.match(appJs, /waterGoalMetDate:\s*status\.met\s*\?\s*status\.todayIso\s*:\s*''|const waterGoalMetDate = status\.met \? status\.todayIso : ''/);
+  assert.match(appJs, /snap\?\.eventType === 'remote_applied'[\s\S]{0,400}syncAllNativeAlarms\(\)/);
+
+  // Android nativo: trava no BroadcastReceiver e no showNow + limpeza de notificações já entregues
+  assert.match(patchJs, /if \("water"\.equals\(channel\) && NutriNotifyPlugin\.isWaterGoalMetToday\(context\)\)/);
+  assert.match(patchJs, /cancelDeliveredWaterNotifications\(ctx\)/);
+  assert.match(patchJs, /KEY_WATER_GOAL_MET_DATE/);
+});

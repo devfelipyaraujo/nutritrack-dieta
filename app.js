@@ -1218,6 +1218,9 @@
         waterCount++;
         lastDate = w.date;
       }
+      if (waterCount > 0) {
+        resetWaterReminderClock();
+      }
     }
 
     UI.parsedPreview = null;
@@ -4185,32 +4188,59 @@
     }
   }
 
+  function getTodayWaterGoalStatus() {
+    const todayIso = getTodayISO();
+    const waterMl = Store.getHydrationTotalMl(todayIso);
+    const goalMl = Math.round((Number(Store.state?.profile?.waterGoalLiters) || 3.0) * 1000);
+    return {
+      todayIso,
+      waterMl,
+      goalMl,
+      met: goalMl > 0 && waterMl >= goalMl
+    };
+  }
+
+  function clearDeliveredWebWaterNotifications() {
+    try {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistration().then((reg) => {
+          if (reg && typeof reg.getNotifications === 'function') {
+            return reg.getNotifications({ tag: 'nutritrack-water-reminder' }).then((notifs) => {
+              (notifs || []).forEach((n) => { try { n.close(); } catch (e) {} });
+            });
+          }
+        }).catch(() => {});
+      }
+    } catch (e) {}
+  }
+
   function syncNativeWaterAlarms() {
+    const status = getTodayWaterGoalStatus();
+    if (status.met) {
+      clearDeliveredWebWaterNotifications();
+    }
     const plugin = getNativeNotifyPlugin();
     if (!plugin || typeof plugin.syncAlarms !== 'function') return;
     try {
       const cfg = getWaterReminderConfig();
+      const waterGoalMetDate = status.met ? status.todayIso : '';
       if (!cfg.enabled) {
-        if (typeof plugin.cancelByPrefix === 'function') {
-          Promise.resolve(plugin.cancelByPrefix({ prefix: 'water_' })).catch(() => {});
-        } else {
-          Promise.resolve(plugin.syncAlarms({ prefix: 'water_', alarms: [] })).catch(() => {});
-        }
+        Promise.resolve(plugin.syncAlarms({ prefix: 'water_', alarms: [], waterGoalMetDate })).catch(() => {});
         return;
       }
 
-      const todayIso = getTodayISO();
+      const todayIso = status.todayIso;
       const nowMs = Date.now();
       const intervalMs = cfg.intervalMinutes * 60 * 1000;
-      const waterMl = Store.getHydrationTotalMl(todayIso);
-      const goalMl = Math.round((Number(Store.state?.profile?.waterGoalLiters) || 3.0) * 1000);
+      const waterMl = status.waterMl;
+      const goalMl = status.goalMl;
       const goalL = (goalMl / 1000).toFixed(1).replace('.', ',');
       const lastMs = Number(global.localStorage.getItem(WATER_REM_LAST_KEY) || nowMs);
       const alarms = [];
 
       for (let dayOffset = 0; dayOffset < 14; dayOffset++) {
         const dateIso = addDaysToISO(todayIso, dayOffset);
-        if (dayOffset === 0 && waterMl >= goalMl) continue; // Meta de hoje já batida!
+        if (dayOffset === 0 && status.met) continue; // Meta de hoje já batida — pausa alertas até amanhã!
         const [y, m, d] = dateIso.split('-').map(Number);
         const startOfDay = new Date(y, (m || 1) - 1, d || 1, 8, 0, 0, 0).getTime();
         const endOfDay = new Date(y, (m || 1) - 1, d || 1, 22, 0, 0, 0).getTime();
@@ -4249,7 +4279,7 @@
         }
       }
 
-      Promise.resolve(plugin.syncAlarms({ prefix: 'water_', alarms })).catch(() => {});
+      Promise.resolve(plugin.syncAlarms({ prefix: 'water_', alarms, waterGoalMetDate })).catch(() => {});
     } catch (e) {
       console.warn('Falha ao agendar alarmes nativos de água:', e);
     }
@@ -4489,6 +4519,17 @@
     const cfg = getWaterReminderConfig();
     if ($('waterReminderToggle')) $('waterReminderToggle').checked = cfg.enabled;
     if ($('waterReminderInterval')) $('waterReminderInterval').value = String(cfg.intervalMinutes);
+    const statusEl = $('waterReminderStatus');
+    if (statusEl) {
+      const st = getTodayWaterGoalStatus();
+      if (cfg.enabled && st.met) {
+        statusEl.textContent = '✅ Meta de hoje batida — alertas pausados até amanhã';
+        statusEl.classList.remove('hidden');
+      } else {
+        statusEl.textContent = '';
+        statusEl.classList.add('hidden');
+      }
+    }
   }
 
   function resetWaterReminderClock() {
@@ -4496,20 +4537,32 @@
       global.localStorage.setItem(WATER_REM_LAST_KEY, String(Date.now()));
     } catch (e) {}
     syncNativeWaterAlarms();
+    syncWaterReminderUI();
   }
+
+  let _lastWaterGoalMetSyncDate = '';
 
   function checkWaterReminder() {
     const cfg = getWaterReminderConfig();
     if (!cfg.enabled) return;
 
+    const status = getTodayWaterGoalStatus();
+    if (status.met) {
+      clearDeliveredWebWaterNotifications();
+      if (_lastWaterGoalMetSyncDate !== status.todayIso) {
+        _lastWaterGoalMetSyncDate = status.todayIso;
+        syncNativeWaterAlarms();
+      }
+      return; // Meta de água já batida hoje — nenhum alerta é emitido!
+    }
+    _lastWaterGoalMetSyncDate = '';
+
     const now = new Date();
     const hour = now.getHours();
     if (hour < 8 || hour >= 22) return; // Apenas horário ativo (08h–22h)
 
-    const todayIso = getTodayISO();
-    const waterMl = Store.getHydrationTotalMl(todayIso);
-    const goalMl = Math.round((Number(Store.state?.profile?.waterGoalLiters) || 3.0) * 1000);
-    if (waterMl >= goalMl) return; // Meta de água já batida hoje!
+    const waterMl = status.waterMl;
+    const goalMl = status.goalMl;
 
     const lastMs = Number(global.localStorage.getItem(WATER_REM_LAST_KEY) || 0);
     const nowMs = Date.now();
@@ -6662,9 +6715,15 @@
       const waterBtn = e.target.closest('[data-add-water]');
       if (waterBtn) {
         const ml = Number(waterBtn.dataset.addWater);
+        const wasMet = getTodayWaterGoalStatus().met;
         Store.addHydration(UI.activeDate, ml);
         resetWaterReminderClock();
-        showToast(`+${ml} ml de água registrados!`);
+        const isNowMet = getTodayWaterGoalStatus().met;
+        if (!wasMet && isNowMet && getWaterReminderConfig().enabled) {
+          showToast(`💧 +${ml} ml registrados! Meta de hoje batida — alertas de água pausados até amanhã.`);
+        } else {
+          showToast(`+${ml} ml de água registrados!`);
+        }
         renderActiveView();
       }
     });
@@ -7162,10 +7221,16 @@
       e.preventDefault();
       const ml = Number($('customWaterMl').value);
       if (ml > 0) {
+        const wasMet = getTodayWaterGoalStatus().met;
         Store.addHydration(UI.activeDate, ml);
         resetWaterReminderClock();
         $('customWaterMl').value = '';
-        showToast(`+${ml} ml registrados!`);
+        const isNowMet = getTodayWaterGoalStatus().met;
+        if (!wasMet && isNowMet && getWaterReminderConfig().enabled) {
+          showToast(`💧 +${ml} ml registrados! Meta de hoje batida — alertas de água pausados até amanhã.`);
+        } else {
+          showToast(`+${ml} ml registrados!`);
+        }
         renderHydrationSection();
       }
     });
@@ -7187,6 +7252,7 @@
         return;
       }
       Store.updateProfile({ waterGoalLiters: Number(val.toFixed(1)) });
+      syncNativeWaterAlarms();
       showToast(`Meta de água atualizada para ${formatNumber(val, 1)} L!`);
       renderActiveView();
     });
@@ -7998,10 +8064,16 @@
     });
     $('fabWater300Btn')?.addEventListener('click', () => {
       closeQuickFab();
+      const wasMet = getTodayWaterGoalStatus().met;
       Store.addHydration(UI.activeDate, 300);
       resetWaterReminderClock();
       renderActiveView();
-      showToast('💧 +300 ml de água registrados!');
+      const isNowMet = getTodayWaterGoalStatus().met;
+      if (!wasMet && isNowMet && getWaterReminderConfig().enabled) {
+        showToast('💧 +300 ml registrados! Meta de hoje batida — alertas de água pausados até amanhã.');
+      } else {
+        showToast('💧 +300 ml de água registrados!');
+      }
     });
     $('fabWorkoutBtn')?.addEventListener('click', () => {
       closeQuickFab();
@@ -9005,6 +9077,7 @@
         fiberGoal: Number($('profFiberGoal').value),
         waterGoalLiters: Number($('profWaterGoal').value)
       });
+      syncNativeWaterAlarms();
       renderProfileEnergyBreakdown(Store.state.profile);
       showToast('Perfil Corporal e metas salvos com sucesso!');
       renderSidebarGoals();
@@ -9023,6 +9096,7 @@
         try {
           runSafeJsonImport(reader.result, {
             afterImport: () => {
+              syncAllNativeAlarms();
               showToast('Backup importado! Se precisar, clique em "Desfazer importação" no topo.');
               renderActiveView();
             }
@@ -9039,6 +9113,7 @@
     $('clearRecordsBtn').addEventListener('click', () => {
       if (!confirm('Limpar todas as refeições, registros de água e pesagens (mantendo seu Perfil Corporal e o banco de alimentos)?')) return;
       Store.clearLogsOnly();
+      syncAllNativeAlarms();
       showToast('Registros limpos com sucesso.');
       renderActiveView();
     });
@@ -9251,6 +9326,7 @@
       if (Store.state.onboardingCompleted) {
         closeOnboarding();
       }
+      syncAllNativeAlarms();
       renderActiveView();
       showToast('Dados sincronizados da sua conta na nuvem!');
     } else if (snap?.eventType === 'migrated_to_cloud') {

@@ -542,6 +542,13 @@ public class NutriAlarmReceiver extends BroadcastReceiver {
         String channel = intent.getStringExtra("channel");
         String view = intent.getStringExtra("view");
 
+        if ("water".equals(channel) && NutriNotifyPlugin.isWaterGoalMetToday(context)) {
+            if (key != null && !key.isEmpty()) {
+                NutriNotifyPlugin.removeSavedAlarmKey(context, key);
+            }
+            return;
+        }
+
         showNotificationNow(context, id, title, body, channel, view);
 
         if (key != null && !key.isEmpty()) {
@@ -596,15 +603,59 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import android.service.notification.StatusBarNotification;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 @CapacitorPlugin(name = "NutriNotify")
 public class NutriNotifyPlugin extends Plugin {
     private static final String PREFS_NAME = "nutritrack_native_alarms_v1";
     private static final String KEY_ALARMS_JSON = "alarms_json";
+    private static final String KEY_WATER_GOAL_MET_DATE = "water_goal_met_date";
+
+    public static String getTodayIsoLocal() {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+    }
+
+    public static String formatIsoLocal(long ms) {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(ms));
+    }
+
+    public static void setWaterGoalMetDate(Context ctx, String isoDate) {
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putString(KEY_WATER_GOAL_MET_DATE, isoDate != null ? isoDate : "").apply();
+    }
+
+    public static boolean isWaterGoalMetToday(Context ctx) {
+        if (ctx == null) return false;
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String metDate = prefs.getString(KEY_WATER_GOAL_MET_DATE, "");
+        return !metDate.isEmpty() && metDate.equals(getTodayIsoLocal());
+    }
+
+    public static void cancelDeliveredWaterNotifications(Context ctx) {
+        if (ctx == null) return;
+        try {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                StatusBarNotification[] active = nm.getActiveNotifications();
+                if (active != null) {
+                    for (StatusBarNotification sbn : active) {
+                        if (sbn != null && sbn.getNotification() != null &&
+                            NutriAlarmReceiver.CH_WATER.equals(sbn.getNotification().getChannelId())) {
+                            nm.cancel(sbn.getTag(), sbn.getId());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+    }
 
     @Override
     public void load() {
@@ -773,6 +824,14 @@ public class NutriNotifyPlugin extends Plugin {
         String body = call.getString("body", "");
         String channel = call.getString("channel", "medications");
         String view = call.getString("view", "dashboard");
+        if ("water".equals(channel) && isWaterGoalMetToday(ctx)) {
+            cancelDeliveredWaterNotifications(ctx);
+            JSObject res = new JSObject();
+            res.put("shown", false);
+            res.put("skipped", "goal_met");
+            call.resolve(res);
+            return;
+        }
         NutriAlarmReceiver.showNotificationNow(ctx, id, title, body, channel, view);
         JSObject res = new JSObject();
         res.put("shown", true);
@@ -785,6 +844,16 @@ public class NutriNotifyPlugin extends Plugin {
         NutriAlarmReceiver.ensureChannels(ctx);
         String prefix = call.getString("prefix", "");
         JSArray incoming = call.getArray("alarms");
+        boolean isWaterSync = "water_".equals(prefix);
+        String todayIso = getTodayIsoLocal();
+        if (isWaterSync && call.getData().has("waterGoalMetDate")) {
+            String metDate = call.getString("waterGoalMetDate", "");
+            setWaterGoalMetDate(ctx, metDate);
+        }
+        boolean skipTodayWater = isWaterSync && isWaterGoalMetToday(ctx);
+        if (skipTodayWater) {
+            cancelDeliveredWaterNotifications(ctx);
+        }
 
         List<JSONObject> existing = loadSavedAlarms(ctx);
         List<JSONObject> kept = new ArrayList<>();
@@ -815,6 +884,10 @@ public class NutriNotifyPlugin extends Plugin {
                 String channel = item.optString("channel", "medications");
                 String view = item.optString("view", "dashboard");
 
+                if (skipTodayWater && ("water".equals(channel) || key.startsWith("water_" + todayIso + "_") || todayIso.equals(formatIsoLocal(trig)))) {
+                    continue;
+                }
+
                 scheduleSingleAlarm(ctx, id, key, trig, title, body, channel, view);
                 kept.add(item);
                 scheduledCount++;
@@ -832,6 +905,9 @@ public class NutriNotifyPlugin extends Plugin {
     public synchronized void cancelByPrefix(PluginCall call) {
         Context ctx = getContext();
         String prefix = call.getString("prefix", "");
+        if ("water_".equals(prefix)) {
+            cancelDeliveredWaterNotifications(ctx);
+        }
         List<JSONObject> existing = loadSavedAlarms(ctx);
         List<JSONObject> kept = new ArrayList<>();
         int cancelled = 0;
