@@ -590,6 +590,23 @@
   }
 
   // --- SUB-ABA 1: VISÃO GERAL ---
+  function getNotificationVisual(n) {
+    switch (n?.notification_type) {
+      case 'friend_request':
+        return { icon: 'person_add', tone: 'violet' };
+      case 'encouragement':
+      case 'reaction':
+      case 'friend_accepted':
+        return { icon: 'bolt', tone: 'cyan' };
+      case 'challenge_invite':
+      case 'challenge_checkin':
+      case 'challenge_ending':
+        return { icon: 'emoji_events', tone: 'volt' };
+      default:
+        return { icon: 'notifications', tone: 'volt' };
+    }
+  }
+
   function renderOverviewTab(root) {
     const p = State.profile;
     const enabledCount = Object.values(State.privacy || {}).filter(Boolean).length;
@@ -598,73 +615,97 @@
     const recentNotifs = (State.notifications.items || []).slice(0, 5);
 
     root.innerHTML = `
-      <div class="social-overview-grid">
-        <div class="card social-profile-hero">
-          <div class="social-profile-top">
-            ${renderAvatar(p.avatar_url, p.display_name, 'social-avatar-lg')}
-            <div class="social-profile-info">
-              <div class="social-name-row">
-                <h3>${esc(p.display_name)}</h3>
-                <span class="badge badge-taco">${esc(GOAL_LABELS[p.fitness_goal] || p.fitness_goal)}</span>
+      <div class="soc-overview-stack">
+        <section class="card soc-profile-banner">
+          <div class="soc-profile-left">
+            ${renderAvatar(p.avatar_url, p.display_name, 'soc-avatar-ring')}
+            <div class="soc-profile-meta">
+              <div class="soc-name-line">
+                <h2 class="soc-display-name">${esc(p.display_name)}</h2>
+                <span class="soc-goal-pill">${esc(GOAL_LABELS[p.fitness_goal] || p.fitness_goal)}</span>
               </div>
-              <p class="muted small">@${esc(p.username)} · Código: <strong class="social-code-pill">${esc(p.public_code)}</strong>
-                <button type="button" class="btn btn-ghost btn-xs" id="socialCopyCodeBtn" title="Copiar código público">📋 Copiar</button>
-              </p>
+              <div class="soc-handle-line">
+                <span>@${esc(p.username)}</span>
+                <span>·</span>
+                <span>Código: <strong class="soc-code-val">${esc(p.public_code)}</strong></span>
+                <button type="button" class="soc-copy-btn" id="socialCopyCodeBtn" title="Copiar código público">
+                  <span class="material-symbols-outlined text-cyan" aria-hidden="true">content_copy</span>
+                  <span>Copiar</span>
+                </button>
+              </div>
               ${p.bio ? `<p class="small social-bio">${esc(p.bio)}</p>` : ''}
-              <p class="muted small">No app desde ${fmtDateShort(p.created_at)} · ${p.searchable ? 'Visível na busca' : 'Oculto na busca'}</p>
+              <span class="soc-since-line">No app desde ${fmtDateShort(p.created_at)} · ${p.searchable ? 'Visível na busca' : 'Oculto na busca'}</span>
             </div>
           </div>
-          <div class="social-profile-actions">
-            <button type="button" class="btn btn-secondary btn-sm" id="socialEditProfileBtn">✏️ Editar perfil</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="socialOpenPrivacyBtn">🔒 Privacidade (${enabledCount}/4 ativas)</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="socialRefreshBtn">🔄 Atualizar</button>
+          <div class="soc-profile-actions">
+            <button type="button" class="soc-action-btn" id="socialEditProfileBtn">
+              <span class="material-symbols-outlined volt" aria-hidden="true">edit</span>
+              <span>Editar perfil</span>
+            </button>
+            <button type="button" class="soc-action-btn" id="socialOpenPrivacyBtn">
+              <span class="material-symbols-outlined cyan" aria-hidden="true">lock</span>
+              <span>Privacidade (${enabledCount}/4 ativas)</span>
+            </button>
+            <button type="button" class="soc-action-btn cyan-text" id="socialRefreshBtn">
+              <span class="material-symbols-outlined cyan" aria-hidden="true">refresh</span>
+              <span>Atualizar</span>
+            </button>
           </div>
-        </div>
+        </section>
 
-        <div class="kpi-grid-4 social-kpi-strip">
-          <div class="card kpi-card social-kpi-click" data-jump-tab="friends">
-            <span class="muted small">Amigos</span>
-            <strong>${State.friends.length}</strong>
-          </div>
-          <div class="card kpi-card social-kpi-click" data-jump-tab="requests">
-            <span class="muted small">Solicitações recebidas</span>
-            <strong>${pendingReqs}</strong>
-          </div>
-          <div class="card kpi-card social-kpi-click" data-jump-tab="challenges">
-            <span class="muted small">Desafios ativos</span>
-            <strong>${activeChallenges}</strong>
-          </div>
-          <div class="card kpi-card" id="socialOverviewPrivacyKpi" style="cursor:pointer;">
-            <span class="muted small">Categorias compartilhadas</span>
-            <strong>${enabledCount} / 4</strong>
-          </div>
-        </div>
+        <section class="soc-kpi-grid">
+          <article class="soc-kpi-card" data-jump-tab="friends" role="button" tabindex="0">
+            <span class="soc-kpi-label">Amigos</span>
+            <strong class="soc-kpi-val">${State.friends.length}</strong>
+          </article>
+          <article class="soc-kpi-card" data-jump-tab="requests" role="button" tabindex="0">
+            <span class="soc-kpi-label">Solicitações recebidas</span>
+            <strong class="soc-kpi-val">${pendingReqs}</strong>
+          </article>
+          <article class="soc-kpi-card" data-jump-tab="challenges" role="button" tabindex="0">
+            <span class="soc-kpi-label">Desafios ativos</span>
+            <strong class="soc-kpi-val cyan">${activeChallenges}</strong>
+          </article>
+          <article class="soc-kpi-card" id="socialOverviewPrivacyKpi" role="button" tabindex="0">
+            <span class="soc-kpi-label">Categorias compartilhadas</span>
+            <strong class="soc-kpi-val volt">${enabledCount} / 4</strong>
+          </article>
+        </section>
 
-        <div class="card">
-          <div class="card-head">
+        <section class="card soc-notifs-card">
+          <div class="card-header-inline compact">
             <div>
-              <span class="eyebrow">ATIVIDADE RECENTE</span>
-              <h3>Notificações sociais</h3>
+              <span class="eyebrow">Atividade Recente</span>
+              <h2>Notificações Sociais</h2>
             </div>
-            <button type="button" class="btn btn-ghost btn-sm" id="socialOverviewAllNotifsBtn">Ver todas</button>
+            <button type="button" class="soc-ver-todas-btn" id="socialOverviewAllNotifsBtn">Ver todas</button>
           </div>
           ${recentNotifs.length === 0
             ? `<p class="muted small">Nenhuma notificação ainda. Pesquise amigos pelo nome, @username ou código público para começar!</p>`
-            : `<div class="social-notif-list">
-                ${recentNotifs.map((n) => `
-                  <div class="social-notif-item clickable ${n.read_at ? '' : 'unread'}" data-notif-open="${esc(n.id)}" role="button" tabindex="0">
-                    <div class="social-notif-body">
-                      <span>${esc(n.message)}</span>
-                      <div class="social-notif-meta">
-                        <small class="muted">${fmtTimeAgo(n.created_at)}</small>
-                        <small class="social-notif-cta">${esc(getNotificationTargetLabel(n))} →</small>
+            : `<div class="soc-notif-list">
+                ${recentNotifs.map((n) => {
+                  const vis = getNotificationVisual(n);
+                  return `
+                    <article class="soc-notif-row ${n.read_at ? '' : 'unread'}" data-notif-open="${esc(n.id)}" role="button" tabindex="0">
+                      <div class="soc-notif-left">
+                        <span class="soc-notif-ico ${vis.tone}">
+                          <span class="material-symbols-outlined" aria-hidden="true">${vis.icon}</span>
+                        </span>
+                        <div class="soc-notif-text">
+                          <p class="soc-notif-msg">${esc(n.message)}</p>
+                          <span class="soc-notif-time">${fmtTimeAgo(n.created_at)}</span>
+                        </div>
                       </div>
-                    </div>
-                  </div>
-                `).join('')}
+                      <span class="soc-notif-cta ${vis.tone}">
+                        <span>${esc(getNotificationTargetLabel(n))}</span>
+                        <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                      </span>
+                    </article>
+                  `;
+                }).join('')}
               </div>`
           }
-        </div>
+        </section>
       </div>
     `;
 
