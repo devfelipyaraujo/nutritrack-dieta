@@ -11,17 +11,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NutriTrack" />
-  <link rel="manifest" href="manifest.json?v=125" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=125" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=125" />
-  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=125" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=125" />
+  <link rel="manifest" href="manifest.json?v=126" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=126" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=126" />
+  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=126" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=126" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=125" />
+  <link rel="stylesheet" href="style.css?v=126" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -39,7 +39,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v125</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v126</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -107,42 +107,59 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div class="mini-goal-card">
-          <div class="mini-goal-row" id="sidebarUserRow">
-            <span class="muted">Usuário</span>
-            <strong id="sidebarUserName">—</strong>
-          </div>
-          <div class="mini-goal-row">
-            <span class="muted">Meta diária</span>
-            <strong id="sidebarCalGoal">—</strong>
-          </div>
-          <div class="mini-goal-row">
-            <span class="muted">Proteína</span>
-            <strong id="sidebarProtGoal">—</strong>
-          </div>
-          <div class="mini-goal-row">
-            <span class="muted">Água</span>
-            <strong id="sidebarWaterGoal">—</strong>
-          </div>
-          <div class="sidebar-cloud-box" id="sidebarCloudBox">
-            <div class="sidebar-cloud-status">
-              <span class="cloud-dot" id="sidebarCloudDot"></span>
-              <span class="small" id="sidebarCloudText">Nuvem não conectada</span>
+        <div class="sb-foot-card">
+          <!-- Compact User + Inline Sync -->
+          <div class="sb-foot-user" id="sidebarUserRow">
+            <div class="sb-foot-ident">
+              <span class="sb-foot-avatar" id="sidebarUserInitials">NT</span>
+              <div class="sb-foot-names">
+                <span class="sb-foot-name" id="sidebarUserName">—</span>
+                <span class="sb-foot-email-wrap">
+                  <span class="cloud-dot" id="sidebarCloudDot"></span>
+                  <span class="sb-foot-email" id="sidebarCloudText">Nuvem não conectada</span>
+                </span>
+              </div>
             </div>
-            <button type="button" class="btn btn-primary btn-xs btn-full" id="sidebarLoginBtn">🔐 Entrar / Sincronizar</button>
-            <div class="sidebar-cloud-logged hidden" id="sidebarCloudLoggedActions">
-              <button type="button" class="btn btn-secondary btn-xs" id="sidebarSyncNowBtn" title="Sincronizar agora com a nuvem">🔄 Sincronizar</button>
-              <button type="button" class="btn btn-secondary btn-xs" id="sidebarLogoutBtn" title="Sair da conta">🚪 Sair</button>
-            </div>
+            <button type="button" class="sb-foot-sync-btn hidden" id="sidebarSyncNowBtn" title="Sincronizar agora com a nuvem" aria-label="Sincronizar">
+              <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+            </button>
           </div>
-          <div class="sidebar-export-actions">
-            <button type="button" class="btn btn-primary btn-xs btn-full" id="sidebarExportBtn" title="Exportar todos os seus dados, avaliações, refeições e configurações em JSON">⬇️ Exportar dados</button>
-            <label class="btn btn-secondary btn-xs btn-full file-btn-label" for="sidebarImportJsonInput" title="Restaurar um arquivo JSON exportado anteriormente">
-              ⬆️ Importar
+
+          <!-- Single-Line Inline Telemetry Pills -->
+          <div class="sb-foot-telemetry">
+            <span class="sb-tel-cal"><strong id="sidebarCalGoal">—</strong> <small>kcal</small></span>
+            <span class="sb-tel-sep">·</span>
+            <span class="sb-tel-prot"><strong id="sidebarProtGoal">—</strong> <small>P</small></span>
+            <span class="sb-tel-sep">·</span>
+            <span class="sb-tel-water" id="sidebarWaterGoal">—</span>
+          </div>
+
+          <!-- Compact 3-Button Action Row -->
+          <div class="sb-foot-actions" id="sidebarCloudBox">
+            <button type="button" class="sb-foot-act" id="sidebarExportBtn" title="Exportar todos os seus dados em JSON">
+              <span class="material-symbols-outlined" aria-hidden="true">download</span>
+              <span>Exportar</span>
+            </button>
+            <label class="sb-foot-act" for="sidebarImportJsonInput" title="Restaurar um arquivo JSON exportado anteriormente">
+              <span class="material-symbols-outlined" aria-hidden="true">upload</span>
+              <span>Importar</span>
               <input type="file" id="sidebarImportJsonInput" accept=".json,application/json" hidden />
             </label>
-            <button type="button" class="btn btn-secondary btn-xs btn-full hidden" id="pwaInstallBtn" title="Instalar o NutriTrack na tela inicial">📲 Instalar App</button>
+            <button type="button" class="sb-foot-act is-login" id="sidebarLoginBtn" title="Entrar ou criar conta para sincronizar">
+              <span class="material-symbols-outlined" aria-hidden="true">login</span>
+              <span>Entrar</span>
+            </button>
+            <button type="button" class="sb-foot-act is-logout hidden" id="sidebarLogoutBtn" title="Sair da conta">
+              <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+              <span>Sair</span>
+            </button>
           </div>
+          <div class="hidden" id="sidebarCloudLoggedActions"></div>
+
+          <button type="button" class="sb-foot-install-btn hidden" id="pwaInstallBtn" title="Instalar o NutriTrack na tela inicial">
+            <span class="material-symbols-outlined" aria-hidden="true">install_mobile</span>
+            <span>Instalar App</span>
+          </button>
         </div>
       </div>
     </aside>
@@ -4555,19 +4572,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=125"></script>
-  <script src="exercises-db.js?v=125"></script>
-  <script src="data.js?v=125"></script>
-  <script src="api.js?v=125"></script>
-  <script src="parser.js?v=125"></script>
-  <script src="assessment.js?v=125"></script>
-  <script src="exercises.js?v=125"></script>
-  <script src="gps-tracker.js?v=125"></script>
-  <script src="run-stickers.js?v=125"></script>
-  <script src="calisthenics.js?v=125"></script>
-  <script src="cloud.js?v=125"></script>
-  <script src="assistant.js?v=125"></script>
-  <script src="social.js?v=125"></script>
-  <script src="app.js?v=125"></script>
+  <script src="taco-db.js?v=126"></script>
+  <script src="exercises-db.js?v=126"></script>
+  <script src="data.js?v=126"></script>
+  <script src="api.js?v=126"></script>
+  <script src="parser.js?v=126"></script>
+  <script src="assessment.js?v=126"></script>
+  <script src="exercises.js?v=126"></script>
+  <script src="gps-tracker.js?v=126"></script>
+  <script src="run-stickers.js?v=126"></script>
+  <script src="calisthenics.js?v=126"></script>
+  <script src="cloud.js?v=126"></script>
+  <script src="assistant.js?v=126"></script>
+  <script src="social.js?v=126"></script>
+  <script src="app.js?v=126"></script>
 </body>
 </html>

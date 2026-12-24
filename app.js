@@ -291,11 +291,20 @@
 
   function renderSidebarGoals() {
     const p = Store.state.profile;
+    const displayName = p.name ? p.name.trim() : 'Novo perfil';
     const userEl = $('sidebarUserName');
-    if (userEl) userEl.textContent = p.name ? p.name : 'Novo perfil';
-    $('sidebarCalGoal').textContent = `${formatInt(p.caloriesGoal)} kcal`;
-    $('sidebarProtGoal').textContent = `${formatInt(p.proteinGoal)} g`;
-    $('sidebarWaterGoal').textContent = `${formatNumber(p.waterGoalLiters, 1)} L`;
+    if (userEl) userEl.textContent = displayName;
+    const initEl = $('sidebarUserInitials');
+    if (initEl) {
+      const parts = displayName.split(/\s+/).filter(Boolean);
+      const initials = parts.length >= 2
+        ? `${parts[0][0]}${parts[parts.length - 1][0]}`
+        : displayName.slice(0, 2);
+      initEl.textContent = initials.toUpperCase();
+    }
+    $('sidebarCalGoal').textContent = formatInt(p.caloriesGoal);
+    $('sidebarProtGoal').textContent = `${formatInt(p.proteinGoal)}g`;
+    $('sidebarWaterGoal').textContent = `${formatNumber(p.waterGoalLiters, 1)}L`;
     if (UI.activeView === 'dashboard' && p.name) {
       $('pageSubtitle').textContent = `Olá, ${p.name}! Acompanhe suas metas e sua evolução de hoje`;
     }
@@ -9826,23 +9835,27 @@
       disconnected: 'Local (não conectado)'
     };
 
-    // 1. Sidebar footer
+    // 1. Sidebar footer (compacto)
     const dot = $('sidebarCloudDot');
     const txt = $('sidebarCloudText');
     const loginBtn = $('sidebarLoginBtn');
-    const loggedBox = $('sidebarCloudLoggedActions');
-    if (dot && txt && loginBtn && loggedBox) {
+    const syncBtn = $('sidebarSyncNowBtn');
+    const logoutBtn = $('sidebarLogoutBtn');
+    if (dot && txt) {
       dot.className = `cloud-dot ${state.status}`;
       if (loggedIn) {
         txt.textContent = email;
         txt.title = `${email} — ${statusLabels[state.status] || state.status}`;
-        loginBtn.classList.add('hidden');
-        loggedBox.classList.remove('hidden');
+        loginBtn?.classList.add('hidden');
+        syncBtn?.classList.remove('hidden');
+        syncBtn?.classList.toggle('is-syncing', state.status === 'syncing');
+        logoutBtn?.classList.remove('hidden');
       } else {
         txt.textContent = state.status === 'offline' ? 'Modo offline (local)' : 'Nuvem não conectada';
         txt.title = '';
-        loginBtn.classList.remove('hidden');
-        loggedBox.classList.add('hidden');
+        loginBtn?.classList.remove('hidden');
+        syncBtn?.classList.add('hidden');
+        logoutBtn?.classList.add('hidden');
       }
     }
 
