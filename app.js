@@ -10134,7 +10134,7 @@
     }
     if (!code) return;
 
-    switchView('running');
+    try { navigateTo('running'); } catch {}
     showToast('🔄 Importando suas corridas do Strava...', 'info');
     const btn = $('stravaImportBtn');
     const prevHtml = btn ? btn.innerHTML : '';
