@@ -10052,5 +10052,175 @@
     });
   }
 
-  document.addEventListener('DOMContentLoaded', bootstrap);
+  // =========================================================================
+  // INTEGRAÇÃO STRAVA API (OAuth + Importação Completa via Edge Function)
+  // =========================================================================
+  const STRAVA_EDGE_URL = 'https://rugsekojmcmqcfxborlh.supabase.co/functions/v1/strava-import';
+  const STRAVA_SUPABASE_ANON = 'sb_publishable_R3tq-YMGNdqBwmMQr5MDrg_KXpp6CTM';
+
+  async function getValidCloudTokenForStrava() {
+    if (!Cloud || typeof Cloud.getAccessToken !== 'function') return null;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const tok = await Cloud.getAccessToken();
+      if (tok) return tok;
+      await new Promise((r) => setTimeout(r, 350));
+    }
+    return null;
+  }
+
+  async function startStravaOAuthImport() {
+    const btn = $('stravaImportBtn');
+    const prevHtml = btn ? btn.innerHTML : '';
+    try {
+      const token = await getValidCloudTokenForStrava();
+      if (!token) {
+        showToast('Faça login na sua conta na nuvem (barra lateral) antes de importar do Strava.', 'warn');
+        $('sidebarLoginBtn')?.click();
+        return;
+      }
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">sync</span><span>Conectando...</span>';
+      }
+      const redirectUri = `${window.location.origin}${window.location.pathname}`;
+      const resp = await fetch(STRAVA_EDGE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'apikey': STRAVA_SUPABASE_ANON
+        },
+        body: JSON.stringify({ action: 'auth_url', redirectUri })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.url) {
+        throw new Error(data.error || 'Não foi possível iniciar a conexão com o Strava.');
+      }
+      try { sessionStorage.setItem('nt_strava_oauth_pending', '1'); } catch {}
+      window.location.href = data.url;
+    } catch (err) {
+      showToast(err?.message || 'Erro ao conectar com o Strava.', 'error');
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = prevHtml;
+      }
+    }
+  }
+
+  async function checkStravaOAuthReturn() {
+    const params = new URLSearchParams(window.location.search || '');
+    const code = params.get('code');
+    const errParam = params.get('error');
+    const scopeParam = params.get('scope') || '';
+    let pending = false;
+    try { pending = sessionStorage.getItem('nt_strava_oauth_pending') === '1'; } catch {}
+
+    if (!code && !errParam) return;
+    if (!pending && !scopeParam.includes('activity')) return;
+
+    try { sessionStorage.removeItem('nt_strava_oauth_pending'); } catch {}
+    // Limpa query string da URL para evitar reprocessamento no F5
+    try {
+      const cleanUrl = `${window.location.origin}${window.location.pathname}${window.location.hash || ''}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+    } catch {}
+
+    if (errParam) {
+      showToast('Autorização do Strava cancelada.', 'warn');
+      return;
+    }
+
+    switchView('running');
+    showToast('🔄 Importando suas corridas do Strava...', 'info');
+    const btn = $('stravaImportBtn');
+    const prevHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">sync</span><span>Importando...</span>';
+    }
+
+    try {
+      const token = await getValidCloudTokenForStrava();
+      if (!token) {
+        throw new Error('Sessão não encontrada. Faça login na nuvem e clique em Importar do Strava novamente.');
+      }
+      const resp = await fetch(STRAVA_EDGE_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'apikey': STRAVA_SUPABASE_ANON
+        },
+        body: JSON.stringify({ action: 'exchange_and_fetch', code })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.error || 'Falha ao buscar atividades do Strava.');
+      }
+
+      const list = Array.isArray(data.activities) ? data.activities : [];
+      const existing = Array.isArray(Store.state.cardioSessions) ? Store.state.cardioSessions : [];
+      const existingStravaIds = new Set(existing.map((c) => c.stravaId).filter(Boolean));
+      const existingKeys = new Set(existing.map((c) => `${c.date}|${c.time}|${Number(c.distanceKm || 0).toFixed(2)}`));
+
+      let added = 0;
+      let skipped = 0;
+      for (const act of list) {
+        const key = `${act.date}|${act.time}|${Number(act.distanceKm || 0).toFixed(2)}`;
+        if ((act.stravaId && existingStravaIds.has(String(act.stravaId))) || existingKeys.has(key)) {
+          skipped++;
+          continue;
+        }
+        try {
+          Store.saveCardioSession({
+            stravaId: act.stravaId,
+            title: act.title,
+            date: act.date,
+            time: act.time,
+            modality: act.modality,
+            treadmillActivity: act.treadmillActivity,
+            distanceKm: act.distanceKm,
+            durationSec: act.durationSec,
+            durationText: Exercises ? Exercises.formatDurationSec(act.durationSec) : '',
+            pace: act.pace,
+            elevationGainM: act.elevationGainM,
+            caloriesKcal: act.caloriesKcal,
+            routePoints: act.routePoints || [],
+            source: 'strava_api'
+          });
+          if (act.stravaId) existingStravaIds.add(String(act.stravaId));
+          existingKeys.add(key);
+          added++;
+        } catch {
+          skipped++;
+        }
+      }
+
+      renderActiveView();
+      if (Cloud && Cloud.user && typeof Cloud.pushToCloud === 'function') {
+        Cloud.pushToCloud({ silent: true }).catch(() => {});
+      }
+
+      if (added > 0) {
+        showToast(`🏃 ${added} ${added === 1 ? 'corrida importada' : 'corridas importadas'} do Strava com sucesso!${skipped ? ` (${skipped} já existentes)` : ''}`);
+      } else if (skipped > 0) {
+        showToast(`✅ Todas as ${skipped} atividades do Strava já estão sincronizadas no NutriTrack!`);
+      } else {
+        showToast('Nenhuma corrida/cardio encontrada na conta Strava conectada.', 'warn');
+      }
+    } catch (err) {
+      showToast(err?.message || 'Erro ao importar corridas do Strava.', 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = prevHtml || '<span class="material-symbols-outlined" aria-hidden="true">sync</span><span>Importar do Strava</span>';
+      }
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    bootstrap();
+    $('stravaImportBtn')?.addEventListener('click', startStravaOAuthImport);
+    setTimeout(checkStravaOAuthReturn, 600);
+  });
 })(window);

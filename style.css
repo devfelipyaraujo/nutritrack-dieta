@@ -11785,6 +11785,34 @@ html, body {
 }
 .dash-wm-info-v2 .material-symbols-outlined { font-size: 17px; flex-shrink: 0; }
 
+/* Botão Importar do Strava (Aba Corrida) */
+.run-strava-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(252, 76, 2, 0.55);
+  background: rgba(252, 76, 2, 0.14);
+  color: #fb923c;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.run-strava-btn:hover {
+  background: rgba(252, 76, 2, 0.25);
+  border-color: #fc4c02;
+  color: #fff;
+}
+.run-strava-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.run-strava-btn .material-symbols-outlined {
+  font-size: 16px;
+}
+
 @media (max-width: 1180px) {
   .dash-row-1-v2 { grid-template-columns: 1fr 1fr; }
   .dash-row-1-v2 .daily-weight-card { grid-column: 1 / -1; }

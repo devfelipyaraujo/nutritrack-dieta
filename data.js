@@ -3079,7 +3079,8 @@
         caloriesKcal,
         routePoints,
         splits,
-        source: entry.source || 'manual', // strava_ocr | manual | gps_live | gpx_import
+        source: entry.source || 'manual', // strava_ocr | strava_api | manual | gps_live | gpx_import
+        stravaId: entry.stravaId ? String(entry.stravaId) : (existingRec?.stravaId || null),
         notes: String(entry.notes || '').trim(),
         description: String(entry.description ?? existingRec?.description ?? '').trim(),
         privateNotes: String(entry.privateNotes ?? existingRec?.privateNotes ?? '').trim(),
