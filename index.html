@@ -12,16 +12,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NutriTrack" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=117" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=117" />
-  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=117" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=117" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=118" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=118" />
+  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=118" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=118" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=117" />
+  <link rel="stylesheet" href="style.css?v=118" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -39,7 +39,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v117</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v118</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -2579,73 +2579,125 @@
 
           <!-- SUB-ABA 2: MEUS TREINOS (PERSONALIZAR + INICIAR TREINO ATIVO) -->
           <div id="exTabTemplates" class="hidden">
-            <!-- TELA DE TREINO ATIVO (PLAYER DE ACADEMIA COM CARGA, REPS, SÉRIES E DESCANSO) -->
-            <div class="card active-workout-card hidden mb-20" id="activeWorkoutRunnerCard">
-              <div class="active-workout-header">
-                <div>
-                  <span class="eyebrow">Treino em Andamento</span>
-                  <h2 id="activeWorkoutTitle">🏋️ Treino A</h2>
-                  <div class="small muted" id="activeWorkoutProgressText">0 / 0 séries concluídas</div>
+            <!-- TELA DE TREINO ATIVO (PERFORMANCE ATLÉTICA) -->
+            <div class="aw-v2-shell hidden mb-20" id="activeWorkoutRunnerCard">
+              <!-- Active Workout Header -->
+              <div class="card aw-v2-header">
+                <div class="aw-v2-header-left">
+                  <button type="button" class="aw-v2-back-btn" id="awBackToListBtn" aria-label="Ver lista de treinos" title="Ver lista de treinos">
+                    <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+                  </button>
+                  <div style="min-width:0;">
+                    <div class="aw-v2-badge-row">
+                      <span class="aw-v2-live-badge">Treino em Andamento</span>
+                      <span class="aw-v2-header-meta" id="awHeaderMeta">0 exercícios · 0 séries</span>
+                    </div>
+                    <h2 class="aw-v2-title" id="activeWorkoutTitle">Treino A</h2>
+                  </div>
                 </div>
-                <div class="active-workout-timers">
-                  <div class="aw-timer-pill">
-                    <span class="small muted">Tempo total</span>
-                    <strong id="activeWorkoutClock">00:00</strong>
+
+                <div class="aw-v2-header-right">
+                  <div class="aw-v2-pill cyan">
+                    <span class="material-symbols-outlined" aria-hidden="true">timer</span>
+                    <span class="aw-v2-pill-lbl">Descanso</span>
+                    <strong id="awHeaderRestVal">90s</strong>
+                  </div>
+                  <div class="aw-v2-pill volt">
+                    <span class="material-symbols-outlined" aria-hidden="true">schedule</span>
+                    <span class="aw-v2-pill-lbl">Tempo total</span>
+                    <strong class="lg" id="activeWorkoutClock">00:00</strong>
+                  </div>
+                  <button type="button" class="prof-v2-btn-volt" id="finishActiveWorkoutBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                    <span>Finalizar Treino</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Live Session Telemetry Strip -->
+              <div class="card aw-v2-telemetry">
+                <div class="aw-v2-prog-col">
+                  <div class="aw-v2-prog-head">
+                    <span>Progresso da sessão</span>
+                    <strong class="volt" id="activeWorkoutProgressText">0 / 0 séries concluídas (0%)</strong>
+                  </div>
+                  <div class="aw-v2-prog-track">
+                    <div class="aw-v2-prog-fill" id="awProgressBarFill" style="width:0%"></div>
+                  </div>
+                </div>
+
+                <div class="aw-v2-tel-kpis">
+                  <div class="aw-v2-kpi">
+                    <span class="aw-v2-kpi-lbl">Volume Concluído</span>
+                    <strong class="aw-v2-kpi-val" id="awVolumeTotal">0 <span>kg</span></strong>
+                  </div>
+                  <div class="aw-v2-kpi">
+                    <span class="aw-v2-kpi-lbl cyan">Séries Planejadas</span>
+                    <strong class="aw-v2-kpi-val cyan" id="awPlannedSets">0 <span>séries</span></strong>
+                  </div>
+                  <div class="aw-v2-kpi">
+                    <span class="aw-v2-kpi-lbl volt">Alvos de PR</span>
+                    <strong class="aw-v2-kpi-val volt" id="awPrTargets">0 <span>exercícios</span></strong>
                   </div>
                 </div>
               </div>
 
-              <!-- Barra de Cronômetro de Descanso -->
-              <div class="rest-timer-bar hidden" id="restTimerBar">
+              <!-- Barra de Cronômetro de Descanso (visível quando descansando) -->
+              <div class="rest-timer-bar aw-v2-rest-bar hidden" id="restTimerBar">
                 <div class="rest-timer-left">
-                  <span>⏱️</span>
+                  <span class="material-symbols-outlined text-cyan" style="font-size:24px;" aria-hidden="true">timer</span>
                   <div>
                     <strong>Descanso entre séries</strong>
                     <div class="rest-timer-countdown" id="restTimerDisplay">01:30</div>
                   </div>
                 </div>
                 <div class="btn-inline-wrap">
-                  <button type="button" class="btn btn-secondary btn-xs" id="restMinus15Btn">−15s</button>
-                  <button type="button" class="btn btn-secondary btn-xs" id="restPlus15Btn">+15s</button>
-                  <button type="button" class="btn btn-primary btn-xs" id="restSkipBtn">Pular ⏭️</button>
+                  <button type="button" class="prof-v2-btn-dark sm" id="restMinus15Btn">−15s</button>
+                  <button type="button" class="prof-v2-btn-dark sm" id="restPlus15Btn">+15s</button>
+                  <button type="button" class="prof-v2-btn-volt" id="restSkipBtn">Pular</button>
                 </div>
               </div>
 
-              <div id="activeWorkoutExercisesList" class="stack-col mt-16"></div>
+              <!-- 2-Column Exercise Grid -->
+              <div id="activeWorkoutExercisesList" class="aw-v2-ex-grid"></div>
 
-              <!-- Edição em tempo real: adicionar exercício com o treino em andamento -->
-              <div class="aw-live-add-wrap mt-12">
-                <button type="button" class="btn btn-secondary btn-sm" id="awToggleAddExBtn">➕ Adicionar exercício ao treino</button>
-                <div id="awAddExPanel" class="aw-add-ex-panel hidden mt-12">
-                  <div class="form-grid-2">
-                    <div class="form-group" style="margin-bottom:0;">
-                      <label for="awAddExSearch">Buscar exercício (catálogo)</label>
-                      <input type="text" id="awAddExSearch" class="input" placeholder="Ex.: leg press, cadeira extensora, panturrilha..." />
-                    </div>
-                    <div class="form-group" style="margin-bottom:0;">
-                      <label for="awAddExGroup">Grupo muscular</label>
-                      <select id="awAddExGroup" class="input">
-                        <option value="">Todos os grupos</option>
-                      </select>
-                    </div>
+              <!-- Bottom Action Bar & Live Add -->
+              <div class="aw-v2-bottom-bar">
+                <div class="aw-v2-bottom-left">
+                  <button type="button" class="prof-v2-btn-dark" id="awToggleAddExBtn">
+                    <span class="material-symbols-outlined text-volt" aria-hidden="true">add_circle</span>
+                    <span>Adicionar Exercício ao Treino</span>
+                  </button>
+                  <button type="button" class="prof-v2-btn-coral sm" id="cancelActiveWorkoutBtn">Cancelar treino</button>
+                </div>
+                <span class="aw-v2-bottom-hint">Toque no círculo para marcar a série como concluída e iniciar o descanso</span>
+              </div>
+
+              <div id="awAddExPanel" class="card aw-add-ex-panel hidden">
+                <div class="form-grid-2">
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label for="awAddExSearch">Buscar exercício (catálogo)</label>
+                    <input type="text" id="awAddExSearch" class="input prof-v2-inp" placeholder="Ex.: leg press, cadeira extensora, panturrilha..." />
                   </div>
-                  <div id="awAddExResults" class="aw-add-ex-results mt-8"></div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label for="awAddExGroup">Grupo muscular</label>
+                    <select id="awAddExGroup" class="input prof-v2-inp">
+                      <option value="">Todos os grupos</option>
+                    </select>
+                  </div>
                 </div>
+                <div id="awAddExResults" class="aw-add-ex-results mt-8"></div>
               </div>
 
-              <div class="form-group mt-16">
-                <label for="activeWorkoutNotes">Observações do treino (opcional)</label>
-                <input type="text" id="activeWorkoutNotes" class="input" placeholder="Ex.: aumentei carga no supino, energia boa..." />
-              </div>
-
-              <label class="checkbox-pill hidden" id="awSyncTemplateWrap" style="display:inline-flex;align-items:center;gap:8px;margin-top:4px;cursor:pointer;">
-                <input type="checkbox" id="awSyncTemplateCheck" />
-                <span class="small">💾 Salvar exercícios adicionados/removidos também na ficha original</span>
-              </label>
-
-              <div class="form-actions mt-12">
-                <button type="button" class="btn btn-primary btn-lg" id="finishActiveWorkoutBtn">🏁 Finalizar e Salvar Treino</button>
-                <button type="button" class="btn btn-danger-outline" id="cancelActiveWorkoutBtn">Cancelar treino</button>
+              <div class="card aw-v2-notes-card">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label for="activeWorkoutNotes">Observações do treino (opcional)</label>
+                  <input type="text" id="activeWorkoutNotes" class="input prof-v2-inp" placeholder="Ex.: aumentei carga no supino, energia boa..." />
+                </div>
+                <label class="checkbox-pill hidden" id="awSyncTemplateWrap" style="display:inline-flex;align-items:center;gap:8px;margin-top:8px;cursor:pointer;">
+                  <input type="checkbox" id="awSyncTemplateCheck" />
+                  <span class="small">Salvar exercícios adicionados/removidos também na ficha original</span>
+                </label>
               </div>
             </div>
 
@@ -4306,19 +4358,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=117"></script>
-  <script src="exercises-db.js?v=117"></script>
-  <script src="data.js?v=117"></script>
-  <script src="api.js?v=117"></script>
-  <script src="parser.js?v=117"></script>
-  <script src="assessment.js?v=117"></script>
-  <script src="exercises.js?v=117"></script>
-  <script src="gps-tracker.js?v=117"></script>
-  <script src="run-stickers.js?v=117"></script>
-  <script src="calisthenics.js?v=117"></script>
-  <script src="cloud.js?v=117"></script>
-  <script src="assistant.js?v=117"></script>
-  <script src="social.js?v=117"></script>
-  <script src="app.js?v=117"></script>
+  <script src="taco-db.js?v=118"></script>
+  <script src="exercises-db.js?v=118"></script>
+  <script src="data.js?v=118"></script>
+  <script src="api.js?v=118"></script>
+  <script src="parser.js?v=118"></script>
+  <script src="assessment.js?v=118"></script>
+  <script src="exercises.js?v=118"></script>
+  <script src="gps-tracker.js?v=118"></script>
+  <script src="run-stickers.js?v=118"></script>
+  <script src="calisthenics.js?v=118"></script>
+  <script src="cloud.js?v=118"></script>
+  <script src="assistant.js?v=118"></script>
+  <script src="social.js?v=118"></script>
+  <script src="app.js?v=118"></script>
 </body>
 </html>

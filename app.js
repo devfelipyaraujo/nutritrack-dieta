@@ -6492,7 +6492,7 @@
     }
 
     card.classList.remove('hidden');
-    $('activeWorkoutTitle').textContent = `🏋️ ${UI.activeWorkout.templateName}`;
+    $('activeWorkoutTitle').textContent = UI.activeWorkout.templateName || 'Treino Ativo';
     if ($('activeWorkoutNotes') && typeof UI.activeWorkout.notes === 'string' && !$('activeWorkoutNotes').value) {
       $('activeWorkoutNotes').value = UI.activeWorkout.notes;
     }
@@ -6500,51 +6500,121 @@
 
     let totalSets = 0;
     let doneSets = 0;
+    let totalVolumeKg = 0;
+    let prTargetsCount = 0;
+    const defaultRest = UI.activeWorkout.exercises[0]?.restSec || 90;
+
     UI.activeWorkout.exercises.forEach((ex) => {
+      const h = Store.getExerciseLoadHistory(ex.exerciseId);
+      if (h && h.prWeightKg > 0) prTargetsCount++;
       ex.sets.forEach((s) => {
         totalSets++;
-        if (s.done) doneSets++;
+        if (s.done) {
+          doneSets++;
+          const w = Number(s.weightKg) || 0;
+          const r = Number(s.reps) || 0;
+          totalVolumeKg += w * r;
+        }
       });
     });
-    $('activeWorkoutProgressText').textContent = `${doneSets} / ${totalSets} séries concluídas`;
+
+    const pct = totalSets > 0 ? Math.round((doneSets / totalSets) * 100) : 0;
+    const exCount = UI.activeWorkout.exercises.length;
+    if ($('awHeaderMeta')) $('awHeaderMeta').textContent = `${exCount} ${exCount === 1 ? 'exercício' : 'exercícios'} · ${totalSets} ${totalSets === 1 ? 'série' : 'séries'}`;
+    if ($('awHeaderRestVal')) $('awHeaderRestVal').textContent = `${defaultRest}s`;
+    if ($('activeWorkoutProgressText')) $('activeWorkoutProgressText').textContent = `${doneSets} / ${totalSets} séries concluídas (${pct}%)`;
+    if ($('awProgressBarFill')) $('awProgressBarFill').style.width = `${pct}%`;
+    if ($('awVolumeTotal')) $('awVolumeTotal').innerHTML = `${formatInt(Math.round(totalVolumeKg))} <span>kg</span>`;
+    if ($('awPlannedSets')) $('awPlannedSets').innerHTML = `${totalSets} <span>séries</span>`;
+    if ($('awPrTargets')) $('awPrTargets').innerHTML = `${prTargetsCount} <span>exercícios</span>`;
 
     $('activeWorkoutExercisesList').innerHTML = UI.activeWorkout.exercises.map((ex, eIdx) => {
       const catEx = Exercises.getExerciseById(ex.exerciseId);
       const imgs = Exercises.getExerciseImageUrls(catEx);
       const hasPeak = Boolean(imgs.start && imgs.peak);
       const hist = Store.getExerciseLoadHistory(ex.exerciseId);
-      const lastRef = hist.lastEntry
-        ? `Última: ${formatNumber(hist.lastEntry.maxWeightKg, 1)} kg × ${hist.lastEntry.bestSet?.reps || 0} (${formatDateBR(hist.lastEntry.date).slice(0, 5)}) • PR: ${formatNumber(hist.prWeightKg, 1)} kg`
+      const prevSets = hist?.lastEntry?.sets || [];
+      const lastSummary = hist?.lastEntry
+        ? `Última: ${formatNumber(hist.lastEntry.maxWeightKg, 1)} kg × ${hist.lastEntry.bestSet?.reps || 0} (${formatDateBR(hist.lastEntry.date).slice(0, 5)})`
         : '1º registro neste exercício';
 
       return `
-        <div class="aw-exercise-box">
-          <div class="aw-exercise-head">
-            <div class="aw-ex-thumb" data-open-ex-detail="${escapeHtml(ex.exerciseId)}" data-has-peak="${hasPeak ? '1' : '0'}" title="Ver animação e execução">
-              ${imgs.start ? `<img src="${escapeHtml(imgs.start)}" data-pose="0" class="active" loading="lazy" alt="${escapeHtml(ex.namePt)}" />` : ''}
-              ${imgs.peak ? `<img src="${escapeHtml(imgs.peak)}" data-pose="1" loading="lazy" alt="" />` : ''}
+        <section class="card aw-v2-ex-card">
+          <header class="aw-v2-ex-head">
+            <div class="aw-v2-ex-head-left">
+              <div class="aw-ex-thumb aw-v2-thumb" data-open-ex-detail="${escapeHtml(ex.exerciseId)}" data-has-peak="${hasPeak ? '1' : '0'}" title="Ver animação e execução">
+                ${imgs.start
+                  ? `<img src="${escapeHtml(imgs.start)}" data-pose="0" class="active" loading="lazy" alt="${escapeHtml(ex.namePt)}" />${imgs.peak ? `<img src="${escapeHtml(imgs.peak)}" data-pose="1" loading="lazy" alt="" />` : ''}`
+                  : `<span class="material-symbols-outlined text-volt" aria-hidden="true">fitness_center</span>`
+                }
+              </div>
+              <div class="aw-v2-ex-info">
+                <h3 class="aw-v2-ex-title">${eIdx + 1}. ${escapeHtml(ex.namePt)}</h3>
+                <div class="aw-v2-ex-meta">
+                  <span class="aw-v2-meta-last">${escapeHtml(lastSummary)}</span>
+                  ${hist?.prWeightKg > 0 ? `<span class="aw-v2-pill-sm volt">PR: ${formatNumber(hist.prWeightKg, 1)} kg</span>` : ''}
+                  <span class="aw-v2-pill-sm cyan">Descanso ${ex.restSec}s</span>
+                </div>
+              </div>
             </div>
-            <div style="min-width:0;flex:1;">
-              <strong>${eIdx + 1}. ${escapeHtml(ex.namePt)}</strong>
-              <div class="small muted">${escapeHtml(lastRef)} • Descanso ${ex.restSec}s</div>
+            <div class="aw-v2-ex-actions">
+              <button type="button" class="aw-v2-addset-btn" data-aw-add-set="${eIdx}">
+                <span class="material-symbols-outlined text-volt" aria-hidden="true">add</span>
+                <span>Série</span>
+              </button>
+              <button type="button" class="aw-v2-delex-btn" data-aw-remove-ex="${eIdx}" aria-label="Remover exercício" title="Remover exercício deste treino">
+                <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+              </button>
             </div>
-            <div class="aw-ex-actions">
-              <button type="button" class="btn btn-ghost btn-xs" data-aw-add-set="${eIdx}">+ Série</button>
-              <button type="button" class="btn btn-ghost btn-xs danger-text" data-aw-remove-ex="${eIdx}" title="Remover exercício deste treino">🗑️</button>
+          </header>
+
+          <div class="aw-v2-sets-wrap">
+            <div class="aw-v2-sets-cols">
+              <span class="c-set">Série</span>
+              <span class="c-prev">Anterior</span>
+              <span class="c-load">Carga</span>
+              <span class="c-reps">Reps</span>
+              <span class="c-done">Feito</span>
             </div>
+            ${ex.sets.map((s, sIdx) => {
+              const pSet = prevSets[sIdx] || prevSets[prevSets.length - 1] || null;
+              const prevTxt = pSet && (pSet.weightKg || pSet.reps)
+                ? `${formatNumber(pSet.weightKg || 0, 0)} kg × ${pSet.reps || 0}`
+                : '—';
+              return `
+                <div class="aw-v2-set-row ${s.done ? 'done' : ''}">
+                  <span class="aw-v2-set-num">#${sIdx + 1}</span>
+                  <span class="aw-v2-set-prev">${escapeHtml(prevTxt)}</span>
+                  <div class="aw-v2-load-wrap">
+                    <input type="number" class="input aw-v2-set-inp" step="0.5" min="0" placeholder="0" aria-label="Carga série ${sIdx + 1}" value="${s.weightKg !== '' ? s.weightKg : ''}" data-aw-input="weightKg" data-aw-e="${eIdx}" data-aw-s="${sIdx}" />
+                    <span class="aw-v2-load-unit">kg</span>
+                  </div>
+                  <input type="number" class="input aw-v2-set-inp center" step="1" min="0" placeholder="${escapeHtml(ex.targetReps)}" aria-label="Repetições série ${sIdx + 1}" value="${s.reps !== '' ? s.reps : ''}" data-aw-input="reps" data-aw-e="${eIdx}" data-aw-s="${sIdx}" />
+                  <div class="aw-v2-set-acts">
+                    <button type="button" class="aw-v2-check-btn ${s.done ? 'done' : ''}" data-aw-toggle-set="${eIdx}:${sIdx}" title="Concluir série e iniciar descanso">
+                      <span class="material-symbols-outlined" aria-hidden="true">${s.done ? 'check_circle' : 'radio_button_unchecked'}</span>
+                    </button>
+                    ${ex.sets.length > 1 ? `
+                      <button type="button" class="aw-v2-rmset-btn" data-aw-remove-set="${eIdx}:${sIdx}" title="Remover série">
+                        <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                      </button>
+                    ` : ''}
+                  </div>
+                </div>
+              `;
+            }).join('')}
           </div>
-          ${ex.sets.map((s, sIdx) => `
-            <div class="aw-set-row ${s.done ? 'done' : ''}">
-              <span class="small muted"><strong>#${sIdx + 1}</strong></span>
-              <input type="number" class="input input-xs" step="0.5" min="0" placeholder="Carga (kg)" value="${s.weightKg !== '' ? s.weightKg : ''}" data-aw-input="weightKg" data-aw-e="${eIdx}" data-aw-s="${sIdx}" />
-              <input type="number" class="input input-xs" step="1" min="0" placeholder="Reps (${escapeHtml(ex.targetReps)})" value="${s.reps !== '' ? s.reps : ''}" data-aw-input="reps" data-aw-e="${eIdx}" data-aw-s="${sIdx}" />
-              <button type="button" class="aw-set-done-btn ${s.done ? 'done' : ''}" data-aw-toggle-set="${eIdx}:${sIdx}" title="Concluir série e iniciar descanso">${s.done ? '✓' : '○'}</button>
-              ${ex.sets.length > 1 ? `<button type="button" class="btn btn-ghost btn-xs aw-remove-set-btn" data-aw-remove-set="${eIdx}:${sIdx}" title="Remover série">&times;</button>` : ''}
-            </div>
-          `).join('')}
-        </div>
+        </section>
       `;
     }).join('');
+
+    const backBtn = $('awBackToListBtn');
+    if (backBtn && !backBtn.dataset.bound) {
+      backBtn.dataset.bound = '1';
+      backBtn.addEventListener('click', () => {
+        $('workoutTemplatesListCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
 
     // Mostra opção de sincronizar ficha original se o treino foi editado em tempo real
     const syncWrap = $('awSyncTemplateWrap');
