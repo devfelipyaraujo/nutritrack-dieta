@@ -3311,17 +3311,26 @@
       return;
     }
     const est = Calc.suggestGoals(profileDraft);
-    const parts = [
-      `Base rotina: <strong>${formatInt(est.baseDailyKcal)} kcal</strong>`
-    ];
-    if (est.dailyStrengthKcal > 0) {
-      parts.push(`Musculação: <strong>+${formatInt(est.dailyStrengthKcal)} kcal/dia</strong> (${formatInt(est.strengthSessionKcal)} kcal/treino)`);
-    }
-    if (est.dailyCardioKcal > 0) {
-      parts.push(`Cardio: <strong>+${formatInt(est.dailyCardioKcal)} kcal/dia</strong> (${formatInt(est.cardioSessionKcal)} kcal/sessão)`);
-    }
-    parts.push(`Água sugerida: <strong>${formatNumber(est.waterGoalLiters, 1)} L/dia</strong>`);
-    box.innerHTML = parts.join(' · ');
+    const total = Math.max(1, est.tdee || (est.baseDailyKcal + est.dailyStrengthKcal + est.dailyCardioKcal));
+    const basePct = Math.round((est.baseDailyKcal / total) * 100);
+    const strPct = Math.round((est.dailyStrengthKcal / total) * 100);
+    const carPct = Math.max(0, 100 - basePct - strPct);
+
+    if ($('profGetCompTitle')) $('profGetCompTitle').textContent = `Composição do GET (${formatInt(est.tdee)} kcal/dia)`;
+    if ($('profGetBarBase')) $('profGetBarBase').style.width = `${basePct}%`;
+    if ($('profGetBarStr')) $('profGetBarStr').style.width = `${strPct}%`;
+    if ($('profGetBarCar')) $('profGetBarCar').style.width = `${carPct}%`;
+
+    if ($('profStrengthDailyKcal')) $('profStrengthDailyKcal').textContent = `+${formatInt(est.dailyStrengthKcal)} kcal/dia`;
+    if ($('profStrengthSessionAvg')) $('profStrengthSessionAvg').textContent = `Média: ${formatInt(est.strengthSessionKcal)} kcal por treino`;
+    if ($('profCardioDailyKcal')) $('profCardioDailyKcal').textContent = `+${formatInt(est.dailyCardioKcal)} kcal/dia`;
+    if ($('profCardioSessionAvg')) $('profCardioSessionAvg').textContent = `Média: ${formatInt(est.cardioSessionKcal)} kcal por sessão`;
+
+    box.innerHTML = `
+      <span>Base: <strong>${formatInt(est.baseDailyKcal)}</strong></span>
+      <span class="volt">Musc: +${formatInt(est.dailyStrengthKcal)}</span>
+      <span class="cyan">Cardio: +${formatInt(est.dailyCardioKcal)}</span>
+    `;
   }
 
   function renderSettingsView() {
@@ -3387,10 +3396,39 @@
       const aTxt = actLabels[p.activityLevel] || '';
       $('profHeroSub').textContent = aTxt ? `Objetivo: ${gTxt} · ${aTxt}` : `Objetivo: ${gTxt}`;
     }
-    if ($('profHeroTmb')) $('profHeroTmb').textContent = p.bmr ? `${formatInt(p.bmr)} kcal` : '—';
-    if ($('profHeroGet')) $('profHeroGet').textContent = p.tdee ? `${formatInt(p.tdee)} kcal` : '—';
-    if ($('profHeroMeta')) $('profHeroMeta').textContent = p.caloriesGoal ? `${formatInt(p.caloriesGoal)} kcal` : '—';
-    if ($('profWaterSugBadge')) $('profWaterSugBadge').textContent = p.waterGoalLiters ? `Água sugerida: ${formatNumber(p.waterGoalLiters, 1)} L/dia` : 'Água sugerida: —';
+    if ($('profHeroTmb')) $('profHeroTmb').innerHTML = p.bmr ? `${formatInt(p.bmr)} <span>kcal</span>` : '—';
+    if ($('profHeroGet')) $('profHeroGet').innerHTML = p.tdee ? `${formatInt(p.tdee)} <span>kcal</span>` : '—';
+    if ($('profHeroMeta')) $('profHeroMeta').innerHTML = p.caloriesGoal ? `${formatInt(p.caloriesGoal)} <span>kcal</span>` : '—';
+    if ($('profHeroDeficit')) {
+      if (p.tdee && p.caloriesGoal) {
+        const diff = Math.round(p.caloriesGoal - p.tdee);
+        $('profHeroDeficit').textContent = diff < 0
+          ? `${formatInt(diff)} kcal déficit`
+          : (diff > 0 ? `+${formatInt(diff)} kcal superávit` : 'manutenção');
+      } else {
+        $('profHeroDeficit').textContent = '';
+      }
+    }
+    if ($('profWaterSugText')) {
+      $('profWaterSugText').textContent = p.waterGoalLiters ? `Água sugerida: ${formatNumber(p.waterGoalLiters, 1)} L/dia` : 'Água sugerida: —';
+    }
+
+    // Subtítulos dos 5 cards de macros/água
+    const calG = Math.max(1, Number(p.caloriesGoal) || 2000);
+    const wKg = Math.max(1, Number(p.weight) || 70);
+    const pKcal = (Number(p.proteinGoal) || 0) * 4;
+    const cKcal = (Number(p.carbsGoal) || 0) * 4;
+    const fKcal = (Number(p.fatGoal) || 0) * 9;
+    const fib = Number(p.fiberGoal) || 30;
+    const wat = Number(p.waterGoalLiters) || 2.5;
+    if ($('profGoalHeaderHint')) {
+      $('profGoalHeaderHint').textContent = `${formatNumber((Number(p.proteinGoal) || 0) / wKg, 1)} g/kg proteína · ${formatInt(fib)} g fibras`;
+    }
+    if ($('profProtSub')) $('profProtSub').textContent = `${Math.round((pKcal / calG) * 100)}% · ${formatInt(pKcal)} kcal`;
+    if ($('profCarbsSub')) $('profCarbsSub').textContent = `${Math.round((cKcal / calG) * 100)}% · ${formatInt(cKcal)} kcal`;
+    if ($('profFatSub')) $('profFatSub').textContent = `${Math.round((fKcal / calG) * 100)}% · ${formatInt(fKcal)} kcal`;
+    if ($('profFiberSub')) $('profFiberSub').textContent = `${Math.round((fib / calG) * 1000)} g / 1000 kcal`;
+    if ($('profWaterSub')) $('profWaterSub').textContent = `${Math.round((wat * 1000) / wKg)} ml/kg`;
   }
 
   function readProfileFormDraft() {

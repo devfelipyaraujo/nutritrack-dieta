@@ -12,16 +12,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NutriTrack" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=114" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=114" />
-  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=114" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=114" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=115" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=115" />
+  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=115" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=115" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=114" />
+  <link rel="stylesheet" href="style.css?v=115" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -39,7 +39,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v114</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v115</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -2921,341 +2921,433 @@
         <!-- 7. VIEW: PERFIL CORPORAL E ANAMNESE                             -->
         <!-- =============================================================== -->
         <section class="view" id="view-settings">
-          <!-- Hero Athlete Telemetry Strip -->
-          <div class="card prof-hero-strip mb-20">
-            <div class="prof-hero-identity">
-              <div class="prof-hero-avatar" aria-hidden="true">
-                <span class="material-symbols-outlined">accessibility_new</span>
-              </div>
-              <div style="min-width:0;">
-                <div class="prof-hero-name-row">
-                  <strong class="prof-hero-name" id="profHeroName">—</strong>
-                  <span class="prof-hero-specs" id="profHeroSpecs">—</span>
+          <div class="prof-v2-shell">
+            <!-- Athlete Identity & Metabolic Telemetry Strip -->
+            <div class="card prof-v2-hero">
+              <div class="prof-v2-hero-left">
+                <div class="prof-v2-avatar" aria-hidden="true">
+                  <span class="material-symbols-outlined">accessibility_new</span>
                 </div>
-                <p class="small muted mt-4" id="profHeroSub">Configure seus dados corporais e rotina de treinos abaixo</p>
+                <div class="prof-v2-ident">
+                  <div class="prof-v2-name-row">
+                    <h2 class="prof-v2-name" id="profHeroName">—</h2>
+                    <span class="prof-v2-specs-pill" id="profHeroSpecs">—</span>
+                  </div>
+                  <p class="prof-v2-sub" id="profHeroSub">Configure seus dados corporais e rotina de treinos abaixo</p>
+                  <div class="prof-v2-hero-btns">
+                    <button type="button" class="prof-v2-btn-dark" id="reopenAnamnesisBtn">
+                      <span class="material-symbols-outlined" aria-hidden="true">assignment</span>
+                      <span>Refazer Anamnese</span>
+                    </button>
+                    <button type="button" class="prof-v2-btn-volt" id="recalcProfileBtn">
+                      <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+                      <span>Recalcular Tudo</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="prof-v2-telemetry">
+                <div class="prof-v2-tel-card">
+                  <span class="prof-v2-tel-lbl">TMB Basal</span>
+                  <strong class="prof-v2-tel-val" id="profHeroTmb">—</strong>
+                </div>
+                <div class="prof-v2-tel-card">
+                  <span class="prof-v2-tel-lbl cyan">GET Diário</span>
+                  <strong class="prof-v2-tel-val cyan" id="profHeroGet">—</strong>
+                </div>
+                <div class="prof-v2-tel-card volt">
+                  <span class="prof-v2-tel-lbl volt">Meta Diária</span>
+                  <strong class="prof-v2-tel-val volt" id="profHeroMeta">—</strong>
+                  <span class="prof-v2-tel-sub" id="profHeroDeficit">—</span>
+                </div>
               </div>
             </div>
 
-            <div class="prof-hero-metrics">
-              <div class="prof-kpi-pill">
-                <span class="prof-kpi-label">TMB</span>
-                <strong id="profHeroTmb">—</strong>
-              </div>
-              <div class="prof-kpi-pill">
-                <span class="prof-kpi-label">GET</span>
-                <strong class="text-cyan" id="profHeroGet">—</strong>
-              </div>
-              <div class="prof-kpi-pill volt">
-                <span class="prof-kpi-label">META DIÁRIA</span>
-                <strong class="text-volt" id="profHeroMeta">—</strong>
-              </div>
-              <div class="prof-hero-actions">
-                <button type="button" class="btn btn-secondary btn-sm" id="reopenAnamnesisBtn">
-                  <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">description</span>
-                  <span>Refazer Anamnese</span>
-                </button>
-                <button type="button" class="btn btn-primary btn-sm" id="recalcProfileBtn">
-                  <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">refresh</span>
-                  <span>Recalcular Tudo</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Grid Assimétrico 8 / 4 -->
-          <div class="prof-asymmetric-grid">
-            <!-- Esquerda (8 colunas): 3 cards dentro do form #profileForm -->
-            <form id="profileForm" class="stack-col">
-              <!-- Card 1: Dados Pessoais & Anamnese -->
-              <div class="card">
-                <div class="card-header-inline compact">
-                  <div>
-                    <span class="eyebrow">Perfil Corporal &amp; Anamnese</span>
-                    <h2>Seus Dados e Objetivo</h2>
-                  </div>
-                  <span class="small muted" style="font-family:var(--font-mono);">Dados base para cálculo</span>
-                </div>
-
-                <div class="form-grid-3 mt-12">
-                  <div class="form-group span-2">
-                    <label for="profName">Nome</label>
-                    <input type="text" id="profName" class="input" placeholder="Como prefere ser chamado?" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="profSex">Sexo</label>
-                    <select id="profSex" class="input" required>
-                      <option value="">Selecione...</option>
-                      <option value="male">Masculino</option>
-                      <option value="female">Feminino</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="form-grid-3">
-                  <div class="form-group">
-                    <label for="profAge">Idade (anos)</label>
-                    <input type="number" id="profAge" class="input" min="14" max="110" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="profHeight">Altura (cm)</label>
-                    <input type="number" id="profHeight" class="input" min="100" max="240" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="profWeight">Peso atual (kg)</label>
-                    <input type="number" id="profWeight" class="input" step="any" min="30" max="300" required />
-                  </div>
-                </div>
-
-                <div class="form-grid-2">
-                  <div class="form-group" style="margin-bottom:0;">
-                    <label for="profGoal">Objetivo principal</label>
-                    <select id="profGoal" class="input" required>
-                      <option value="">Selecione...</option>
-                      <option value="cut_preserve">Emagrecimento com preservação de massa muscular</option>
-                      <option value="cut">Emagrecimento moderado</option>
-                      <option value="maintenance">Manutenção de peso</option>
-                      <option value="bulk">Ganho de massa muscular</option>
-                    </select>
-                  </div>
-                  <div class="form-group" style="margin-bottom:0;">
-                    <label for="profActivity">Rotina diária / trabalho</label>
-                    <select id="profActivity" class="input" required>
-                      <option value="">Selecione...</option>
-                      <option value="sedentary">Sedentária (trabalho sentado)</option>
-                      <option value="light">Levemente ativa</option>
-                      <option value="moderate">Moderadamente ativa</option>
-                      <option value="active">Muito ativa</option>
-                      <option value="very_active">Trabalho físico intenso</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Card 2: Rotina Semanal (Musculação + Cardio lado a lado) -->
-              <div class="card">
-                <div class="card-header-inline compact">
-                  <div>
-                    <span class="eyebrow" style="color:var(--blue);">Rotina Semanal</span>
-                    <h2>Treinos &amp; Gasto Calculado</h2>
-                  </div>
-                  <span class="badge badge-neutral" id="profWaterSugBadge">Água sugerida: —</span>
-                </div>
-
-                <div class="prof-workout-split mt-12">
-                  <div class="prof-workout-panel">
-                    <div class="prof-workout-panel-head">
-                      <span class="material-symbols-outlined text-volt" aria-hidden="true">fitness_center</span>
-                      <h3>Musculação</h3>
+            <!-- Main 2-Column Cockpit (8 / 4) -->
+            <div class="prof-v2-grid">
+              <!-- Left Column (8 cols) -->
+              <form id="profileForm" class="prof-v2-col">
+                <!-- Card 1: Dados Base & Objetivo -->
+                <div class="card prof-v2-card">
+                  <div class="card-header-inline compact">
+                    <div>
+                      <span class="eyebrow">Perfil Corporal &amp; Anamnese</span>
+                      <h3 class="prof-v2-h3">Seus Dados e Objetivo</h3>
                     </div>
-                    <div class="form-grid-3 mt-8">
-                      <div class="form-group" style="margin-bottom:0;">
-                        <label for="profStrength">Vezes/sem</label>
-                        <input type="number" id="profStrength" class="input" min="0" max="7" />
-                      </div>
-                      <div class="form-group" style="margin-bottom:0;">
-                        <label for="profStrengthDuration">Min/treino</label>
-                        <input type="number" id="profStrengthDuration" class="input" min="0" max="240" placeholder="60" />
-                      </div>
-                      <div class="form-group" style="margin-bottom:0;">
-                        <label for="profStrengthFasted">Jejum?</label>
-                        <select id="profStrengthFasted" class="input">
-                          <option value="false">Não</option>
-                          <option value="true">Sim</option>
-                        </select>
+                    <span class="prof-v2-pill-muted">Dados base para cálculo</span>
+                  </div>
+
+                  <div class="prof-v2-form-12">
+                    <div class="prof-v2-field col-8">
+                      <label for="profName">Nome completo</label>
+                      <input type="text" id="profName" class="input prof-v2-inp" placeholder="Como prefere ser chamado?" required />
+                    </div>
+                    <div class="prof-v2-field col-4">
+                      <label for="profSex">Sexo biológico</label>
+                      <select id="profSex" class="input prof-v2-inp" required>
+                        <option value="">Selecione...</option>
+                        <option value="male">Masculino</option>
+                        <option value="female">Feminino</option>
+                      </select>
+                    </div>
+
+                    <div class="prof-v2-field col-4">
+                      <label for="profAge">Idade</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profAge" class="input prof-v2-inp mono pr-unit-lg" min="14" max="110" required />
+                        <span class="prof-v2-unit">anos</span>
                       </div>
                     </div>
-                  </div>
-
-                  <div class="prof-workout-panel">
-                    <div class="prof-workout-panel-head">
-                      <span class="material-symbols-outlined text-cyan" aria-hidden="true">directions_run</span>
-                      <h3>Cardio / Corrida</h3>
+                    <div class="prof-v2-field col-4">
+                      <label for="profHeight">Altura</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profHeight" class="input prof-v2-inp mono pr-unit-md" min="100" max="240" required />
+                        <span class="prof-v2-unit">cm</span>
+                      </div>
                     </div>
-                    <div class="form-grid-4 mt-8">
-                      <div class="form-group" style="margin-bottom:0;">
-                        <label for="profCardio">Vezes/sem</label>
-                        <input type="number" id="profCardio" class="input" min="0" max="14" />
+                    <div class="prof-v2-field col-4">
+                      <label for="profWeight">Peso atual</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profWeight" class="input prof-v2-inp mono pr-unit-md" step="any" min="30" max="300" required />
+                        <span class="prof-v2-unit">kg</span>
                       </div>
-                      <div class="form-group" style="margin-bottom:0;">
-                        <label for="profCardioKm">Dist. (km)</label>
-                        <input type="number" id="profCardioKm" class="input" step="0.1" min="0" max="60" placeholder="5" />
-                      </div>
-                      <div class="form-group" style="margin-bottom:0;">
-                        <label for="profCardioPace">Pace</label>
-                        <input type="text" id="profCardioPace" class="input" placeholder="6:30" />
-                      </div>
-                      <div class="form-group" style="margin-bottom:0;">
-                        <label for="profCardioFasted">Jejum?</label>
-                        <select id="profCardioFasted" class="input">
-                          <option value="false">Não</option>
-                          <option value="true">Sim</option>
-                        </select>
-                      </div>
+                    </div>
+
+                    <div class="prof-v2-field col-6">
+                      <label for="profGoal">Objetivo principal</label>
+                      <select id="profGoal" class="input prof-v2-inp" required>
+                        <option value="">Selecione...</option>
+                        <option value="cut_preserve">Emagrecimento com preservação de massa muscular</option>
+                        <option value="cut">Emagrecimento moderado</option>
+                        <option value="maintenance">Manutenção de peso</option>
+                        <option value="bulk">Ganho de massa muscular</option>
+                      </select>
+                    </div>
+                    <div class="prof-v2-field col-6">
+                      <label for="profActivity">Rotina diária / trabalho</label>
+                      <select id="profActivity" class="input prof-v2-inp" required>
+                        <option value="">Selecione...</option>
+                        <option value="sedentary">Sedentária (trabalho sentado)</option>
+                        <option value="light">Levemente ativa</option>
+                        <option value="moderate">Moderadamente ativa</option>
+                        <option value="active">Muito ativa</option>
+                        <option value="very_active">Trabalho físico intenso</option>
+                      </select>
                     </div>
                   </div>
                 </div>
 
-                <div class="form-grid-2 mt-12">
-                  <div class="form-group" style="margin-bottom:0;">
-                    <label for="profCurrentWater">Água habitual (L/dia — opcional)</label>
-                    <input type="number" id="profCurrentWater" class="input" step="0.1" min="0" max="10" placeholder="Ex.: 2.5" />
+                <!-- Card 2: Rotina Semanal & Gasto Calculado -->
+                <div class="card prof-v2-card">
+                  <div class="card-header-inline compact">
+                    <div>
+                      <span class="eyebrow">Rotina Semanal</span>
+                      <h3 class="prof-v2-h3">Treinos &amp; Gasto Calculado</h3>
+                    </div>
+                    <span class="prof-v2-water-pill" id="profWaterSugBadge">
+                      <span class="material-symbols-outlined" aria-hidden="true">water_drop</span>
+                      <span id="profWaterSugText">Água sugerida: —</span>
+                    </span>
                   </div>
-                  <div class="form-group" style="margin-bottom:0;">
-                    <label>Resumo do gasto calculado</label>
-                    <div class="calc-summary-inline" id="profEnergyBreakdown">Clique em "Recalcular Tudo" para atualizar pelas novas medidas.</div>
+
+                  <div class="prof-v2-workouts-2">
+                    <!-- Musculação -->
+                    <div class="prof-v2-wbox">
+                      <div class="prof-v2-wbox-head">
+                        <div class="prof-v2-wbox-title">
+                          <span class="prof-v2-wico volt"><span class="material-symbols-outlined" aria-hidden="true">fitness_center</span></span>
+                          <span>Musculação</span>
+                        </div>
+                        <span class="prof-v2-wkcal volt" id="profStrengthDailyKcal">+0 kcal/dia</span>
+                      </div>
+                      <div class="prof-v2-wgrid-3">
+                        <div class="prof-v2-field">
+                          <label for="profStrength">Vezes/sem</label>
+                          <input type="number" id="profStrength" class="input prof-v2-inp mono sm" min="0" max="7" />
+                        </div>
+                        <div class="prof-v2-field">
+                          <label for="profStrengthDuration">Min/treino</label>
+                          <input type="number" id="profStrengthDuration" class="input prof-v2-inp mono sm" min="0" max="240" placeholder="60" />
+                        </div>
+                        <div class="prof-v2-field">
+                          <label for="profStrengthFasted">Jejum?</label>
+                          <select id="profStrengthFasted" class="input prof-v2-inp sm">
+                            <option value="false">Não</option>
+                            <option value="true">Sim</option>
+                          </select>
+                        </div>
+                      </div>
+                      <span class="prof-v2-wavg" id="profStrengthSessionAvg">Média: 0 kcal por treino</span>
+                    </div>
+
+                    <!-- Cardio / Corrida -->
+                    <div class="prof-v2-wbox">
+                      <div class="prof-v2-wbox-head">
+                        <div class="prof-v2-wbox-title">
+                          <span class="prof-v2-wico cyan"><span class="material-symbols-outlined" aria-hidden="true">directions_run</span></span>
+                          <span>Cardio / Corrida</span>
+                        </div>
+                        <span class="prof-v2-wkcal cyan" id="profCardioDailyKcal">+0 kcal/dia</span>
+                      </div>
+                      <div class="prof-v2-wgrid-4">
+                        <div class="prof-v2-field">
+                          <label for="profCardio">Vezes/sem</label>
+                          <input type="number" id="profCardio" class="input prof-v2-inp mono sm" min="0" max="14" />
+                        </div>
+                        <div class="prof-v2-field">
+                          <label for="profCardioKm">Dist. (km)</label>
+                          <input type="number" id="profCardioKm" class="input prof-v2-inp mono sm" step="0.1" min="0" max="60" placeholder="5" />
+                        </div>
+                        <div class="prof-v2-field">
+                          <label for="profCardioPace">Pace</label>
+                          <input type="text" id="profCardioPace" class="input prof-v2-inp mono sm" placeholder="6:30" />
+                        </div>
+                        <div class="prof-v2-field">
+                          <label for="profCardioFasted">Jejum?</label>
+                          <select id="profCardioFasted" class="input prof-v2-inp sm">
+                            <option value="false">Não</option>
+                            <option value="true">Sim</option>
+                          </select>
+                        </div>
+                      </div>
+                      <span class="prof-v2-wavg" id="profCardioSessionAvg">Média: 0 kcal por sessão</span>
+                    </div>
+                  </div>
+
+                  <!-- Água habitual + Composição do GET -->
+                  <div class="prof-v2-get-row">
+                    <div class="prof-v2-subbox col-4">
+                      <label for="profCurrentWater" class="prof-v2-sublbl">Água habitual (opcional)</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profCurrentWater" class="input prof-v2-inp mono sm pr-unit-lg" step="0.1" min="0" max="10" placeholder="2,5" />
+                        <span class="prof-v2-unit">L/dia</span>
+                      </div>
+                    </div>
+                    <div class="prof-v2-subbox col-8">
+                      <div class="prof-v2-get-head">
+                        <span class="prof-v2-sublbl" id="profGetCompTitle">Composição do GET</span>
+                        <div class="prof-v2-get-legend" id="profEnergyBreakdown">Clique em "Recalcular Tudo" para atualizar.</div>
+                      </div>
+                      <div class="prof-v2-get-bar">
+                        <div class="prof-v2-get-seg base" id="profGetBarBase" style="width:82%"></div>
+                        <div class="prof-v2-get-seg volt" id="profGetBarStr" style="width:10%"></div>
+                        <div class="prof-v2-get-seg cyan" id="profGetBarCar" style="width:8%"></div>
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <!-- Card 3: Estimativas Energéticas e Metas Diárias (Editáveis) -->
-              <div class="card">
-                <div class="card-header-inline compact">
+                <!-- Card 3: Parâmetros Editáveis & Metas Diárias -->
+                <div class="card prof-v2-card">
+                  <div class="card-header-inline compact">
+                    <div>
+                      <span class="eyebrow">Parâmetros Editáveis</span>
+                      <h3 class="prof-v2-h3">Estimativas Energéticas &amp; Metas Diárias</h3>
+                    </div>
+                    <span class="prof-v2-ratio-hint" id="profGoalHeaderHint">—</span>
+                  </div>
+
+                  <div class="prof-v2-energy-3">
+                    <div class="prof-v2-etile">
+                      <label for="profBmr">Metabolismo basal (TMB)</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profBmr" class="input prof-v2-inp mono bold pr-unit-lg" min="800" max="5000" required />
+                        <span class="prof-v2-unit">kcal</span>
+                      </div>
+                    </div>
+                    <div class="prof-v2-etile">
+                      <label for="profTdee" class="cyan">Gasto diário estimado (GET)</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profTdee" class="input prof-v2-inp mono bold cyan pr-unit-lg" min="1000" max="7000" required />
+                        <span class="prof-v2-unit">kcal</span>
+                      </div>
+                    </div>
+                    <div class="prof-v2-etile volt">
+                      <label for="profCalGoal" class="volt">Meta calórica diária</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profCalGoal" class="input prof-v2-inp mono bold volt pr-unit-lg" min="1000" max="6000" required />
+                        <span class="prof-v2-unit">kcal</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="prof-v2-macros-5">
+                    <div class="prof-v2-mtile">
+                      <label for="profProtGoal" class="volt">Proteínas</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profProtGoal" class="input prof-v2-inp mono bold sm pr-unit-sm" min="30" max="400" required />
+                        <span class="prof-v2-unit">g</span>
+                      </div>
+                      <span class="prof-v2-msub" id="profProtSub">—</span>
+                    </div>
+                    <div class="prof-v2-mtile">
+                      <label for="profCarbsGoal" class="cyan">Carboidratos</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profCarbsGoal" class="input prof-v2-inp mono bold sm pr-unit-sm" min="20" max="800" required />
+                        <span class="prof-v2-unit">g</span>
+                      </div>
+                      <span class="prof-v2-msub" id="profCarbsSub">—</span>
+                    </div>
+                    <div class="prof-v2-mtile">
+                      <label for="profFatGoal" class="coral">Gorduras</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profFatGoal" class="input prof-v2-inp mono bold sm pr-unit-sm" min="20" max="250" required />
+                        <span class="prof-v2-unit">g</span>
+                      </div>
+                      <span class="prof-v2-msub" id="profFatSub">—</span>
+                    </div>
+                    <div class="prof-v2-mtile">
+                      <label for="profFiberGoal" class="violet">Fibras</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profFiberGoal" class="input prof-v2-inp mono bold sm pr-unit-sm" min="10" max="80" required />
+                        <span class="prof-v2-unit">g</span>
+                      </div>
+                      <span class="prof-v2-msub" id="profFiberSub">—</span>
+                    </div>
+                    <div class="prof-v2-mtile">
+                      <label for="profWaterGoal" class="cyan">Água meta</label>
+                      <div class="prof-v2-unit-wrap">
+                        <input type="number" id="profWaterGoal" class="input prof-v2-inp mono bold sm pr-unit-sm" step="0.1" min="0.5" max="10" required />
+                        <span class="prof-v2-unit">L</span>
+                      </div>
+                      <span class="prof-v2-msub" id="profWaterSub">—</span>
+                    </div>
+                  </div>
+
+                  <div class="prof-v2-save-row">
+                    <span class="small muted">Alterações manuais substituem os valores calculados automaticamente.</span>
+                    <button type="submit" class="prof-v2-btn-volt lg">
+                      <span class="material-symbols-outlined" aria-hidden="true">save</span>
+                      <span>Salvar Perfil Corporal</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              <!-- Right Column (4 cols) -->
+              <div class="prof-v2-col">
+                <!-- Card 4: Conta & Nuvem -->
+                <div class="card prof-v2-card cloud-account-card">
+                  <div class="card-header-inline compact">
+                    <div>
+                      <span class="eyebrow">Sincronização Automática</span>
+                      <h3 class="prof-v2-h3">Conta &amp; Nuvem (E-mail)</h3>
+                    </div>
+                    <span class="prof-v2-wico cyan"><span class="material-symbols-outlined" aria-hidden="true">cloud_done</span></span>
+                  </div>
+                  <p class="small muted" id="settingsCloudDesc">
+                    Vincule seu e-mail para sincronizar perfil, refeições, água, peso e avaliações entre dispositivos.
+                  </p>
+
+                  <div class="prof-v2-cloud-box" id="settingsCloudStatusBox">
+                    <div class="prof-v2-cloud-head">
+                      <div style="min-width:0;">
+                        <strong id="settingsCloudEmail" class="prof-v2-cloud-email">Não conectado</strong>
+                        <div class="prof-v2-cloud-meta" id="settingsCloudMeta">Dados salvos apenas neste dispositivo</div>
+                      </div>
+                      <span class="badge badge-neutral" id="settingsCloudBadge">Local</span>
+                    </div>
+                    <div class="prof-v2-cloud-btns">
+                      <button type="button" class="prof-v2-btn-volt full" id="settingsCloudLoginBtn">
+                        <span class="material-symbols-outlined" aria-hidden="true">login</span>
+                        <span>Entrar / Vincular E-mail</span>
+                      </button>
+                      <button type="button" class="prof-v2-btn-dark hidden" id="settingsCloudSyncBtn">
+                        <span class="material-symbols-outlined text-cyan" aria-hidden="true">sync</span>
+                        <span>Sincronizar</span>
+                      </button>
+                      <button type="button" class="prof-v2-btn-coral hidden" id="settingsCloudLogoutBtn">
+                        <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+                        <span>Sair / Trocar</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Card 5: Preferências & APIs -->
+                <div class="card prof-v2-card">
                   <div>
-                    <span class="eyebrow">Parâmetros Editáveis</span>
-                    <h2>Estimativas Energéticas &amp; Metas Diárias</h2>
+                    <span class="eyebrow">Preferências e Integrações</span>
+                    <h3 class="prof-v2-h3">Tema &amp; APIs Nutricionais</h3>
+                  </div>
+
+                  <div class="prof-v2-theme-box">
+                    <div>
+                      <strong class="prof-v2-mini-title">Tema da interface</strong>
+                      <span class="small muted">Alterna entre escuro e claro</span>
+                    </div>
+                    <button type="button" class="prof-v2-btn-dark sm" id="settingsThemeBtn">Alternar tema</button>
+                  </div>
+
+                  <div class="prof-v2-api-block">
+                    <div class="prof-v2-api-head">
+                      <label for="usdaApiKeyInput">Chave API USDA FoodData Central</label>
+                      <span class="prof-v2-api-active">Ativa</span>
+                    </div>
+                    <input type="password" id="usdaApiKeyInput" class="input prof-v2-inp mono sm" placeholder="Opcional — só preencha se quiser chave própria" />
+                    <p class="small muted">Open Food Facts e USDA FoodData Central já estão ativos globalmente via nuvem segura no Supabase.</p>
+                    <button type="button" class="prof-v2-btn-dark full" id="saveApiSettingsBtn">Salvar chave API</button>
                   </div>
                 </div>
 
-                <div class="form-grid-2 mt-12">
-                  <div class="prof-macro-tile">
-                    <label for="profBmr">Metabolismo basal estimado (kcal)</label>
-                    <input type="number" id="profBmr" class="input" min="800" max="5000" required />
-                  </div>
-                  <div class="prof-macro-tile">
-                    <label for="profTdee" class="text-cyan">Gasto energético diário estimado (kcal)</label>
-                    <input type="number" id="profTdee" class="input text-cyan" min="1000" max="7000" required />
-                  </div>
-                </div>
-
-                <div class="prof-macro-grid-6 mt-12">
-                  <div class="prof-macro-tile">
-                    <label for="profCalGoal" class="text-volt">Meta calórica (kcal)</label>
-                    <input type="number" id="profCalGoal" class="input" min="1000" max="6000" required />
-                  </div>
-                  <div class="prof-macro-tile">
-                    <label for="profProtGoal" class="text-volt">Proteínas (g)</label>
-                    <input type="number" id="profProtGoal" class="input" min="30" max="400" required />
-                  </div>
-                  <div class="prof-macro-tile">
-                    <label for="profFatGoal" class="text-coral">Gorduras (g)</label>
-                    <input type="number" id="profFatGoal" class="input" min="20" max="250" required />
-                  </div>
-                  <div class="prof-macro-tile">
-                    <label for="profCarbsGoal" class="text-cyan">Carboidratos (g)</label>
-                    <input type="number" id="profCarbsGoal" class="input" min="20" max="800" required />
-                  </div>
-                  <div class="prof-macro-tile">
-                    <label for="profFiberGoal" class="text-violet">Fibras (g)</label>
-                    <input type="number" id="profFiberGoal" class="input" min="10" max="80" required />
-                  </div>
-                  <div class="prof-macro-tile">
-                    <label for="profWaterGoal" class="text-cyan">Água recomendada (L)</label>
-                    <input type="number" id="profWaterGoal" class="input" step="0.1" min="0.5" max="10" required />
-                  </div>
-                </div>
-
-                <div class="form-actions mt-16">
-                  <button type="submit" class="btn btn-primary">💾 Salvar Perfil Corporal</button>
-                </div>
-              </div>
-            </form>
-
-            <!-- Direita (4 colunas): Conta em Nuvem, Tema & APIs, Backup e Aviso -->
-            <div class="stack-col">
-              <!-- Conta e Sincronização em Nuvem -->
-              <div class="card cloud-account-card">
-                <div class="card-header-inline compact">
+                <!-- Card 6: Backup, Exportação & Privacidade -->
+                <div class="card prof-v2-card">
                   <div>
-                    <span class="eyebrow">Sincronização Automática</span>
-                    <h2>Conta &amp; Nuvem (E-mail)</h2>
+                    <span class="eyebrow">Segurança e Transferência</span>
+                    <h3 class="prof-v2-h3">Backup, Importação e Exportação</h3>
                   </div>
-                  <span class="material-symbols-outlined text-cyan" aria-hidden="true">cloud_done</span>
-                </div>
-                <p class="muted small mt-8 mb-12" id="settingsCloudDesc">
-                  Vincule seu e-mail para sincronizar automaticamente perfil, refeições, água, peso e avaliações entre dispositivos.
-                </p>
+                  <p class="small muted">
+                    Seus dados ficam salvos localmente. Exporte um backup em JSON para transferir perfil e histórico para outro dispositivo.
+                  </p>
 
-                <div class="cloud-status-box mb-12" id="settingsCloudStatusBox">
-                  <div>
-                    <strong id="settingsCloudEmail">Não conectado</strong>
-                    <div class="small muted" id="settingsCloudMeta">Dados salvos apenas neste dispositivo</div>
+                  <div class="prof-v2-backup-stack">
+                    <button type="button" class="prof-v2-btn-volt full" id="exportJsonBtn">
+                      <span class="material-symbols-outlined" aria-hidden="true">download</span>
+                      <span>Exportar Backup (JSON)</span>
+                    </button>
+                    <div class="prof-v2-2col">
+                      <button type="button" class="prof-v2-btn-dark" id="exportCsvBtn">
+                        <span class="material-symbols-outlined" aria-hidden="true">table_view</span>
+                        <span>Exportar CSV</span>
+                      </button>
+                      <label class="prof-v2-btn-dark file-btn-label" for="importJsonInput">
+                        <span class="material-symbols-outlined" aria-hidden="true">upload</span>
+                        <span>Importar JSON</span>
+                        <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
+                      </label>
+                    </div>
                   </div>
-                  <span class="badge badge-neutral" id="settingsCloudBadge">Local</span>
-                </div>
 
-                <div class="btn-inline-wrap">
-                  <button type="button" class="btn btn-primary btn-sm" id="settingsCloudLoginBtn">🔐 Entrar / Vincular E-mail</button>
-                  <button type="button" class="btn btn-secondary btn-sm hidden" id="settingsCloudSyncBtn">🔄 Sincronizar Agora</button>
-                  <button type="button" class="btn btn-danger-outline btn-sm hidden" id="settingsCloudLogoutBtn">🚪 Sair / Trocar</button>
-                </div>
-              </div>
-
-              <!-- Tema e APIs -->
-              <div class="card">
-                <span class="eyebrow">Preferências e Integrações</span>
-                <h2 class="mb-12">Tema &amp; APIs Nutricionais</h2>
-
-                <div class="setting-row">
-                  <div>
-                    <strong>Tema da interface</strong>
-                    <p class="muted small">Alterna entre escuro e claro</p>
-                  </div>
-                  <button type="button" class="btn btn-secondary btn-sm" id="settingsThemeBtn">Alternar tema</button>
-                </div>
-
-                <div class="divider"></div>
-
-                <div class="form-group">
-                  <label for="usdaApiKeyInput">Chave API USDA FoodData Central <span class="text-volt" style="font-family:var(--font-mono);margin-left:4px;">Ativa</span></label>
-                  <input type="password" id="usdaApiKeyInput" class="input" placeholder="Opcional — só preencha se quiser usar uma chave própria" />
-                  <p class="muted small mt-4">Open Food Facts e USDA FoodData Central já estão ativos globalmente para todos os usuários (via nuvem segura no Supabase).</p>
-                </div>
-                <button type="button" class="btn btn-secondary btn-sm btn-full" id="saveApiSettingsBtn">Salvar chave API</button>
-              </div>
-
-              <!-- Backup e Restauração -->
-              <div class="card">
-                <span class="eyebrow">Segurança e Transferência</span>
-                <h2 class="mb-12">Backup, Importação e Exportação</h2>
-                <p class="muted small mb-12">
-                  Seus dados ficam salvos localmente neste navegador. Exporte um backup em JSON para transferir seu perfil e histórico para outro celular ou computador.
-                </p>
-
-                <div class="backup-actions-grid">
-                  <button type="button" class="btn btn-primary" id="exportJsonBtn">
-                    <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">download</span>
-                    <span>Exportar Backup (JSON)</span>
-                  </button>
-                  <button type="button" class="btn btn-secondary" id="exportCsvBtn">
-                    <span class="material-symbols-outlined" style="font-size:16px;" aria-hidden="true">table_view</span>
-                    <span>Exportar Planilha (CSV)</span>
-                  </button>
-                  <label class="btn btn-secondary file-btn-label" for="importJsonInput">
-                    <span class="material-symbols-outlined text-cyan" style="font-size:16px;" aria-hidden="true">upload</span>
-                    <span>Importar Backup (JSON)</span>
-                    <input type="file" id="importJsonInput" accept=".json,application/json" hidden />
-                  </label>
-                </div>
-
-                <div class="divider"></div>
-                <div class="danger-zone">
-                  <p class="muted small mb-8"><strong>Privacidade, redefinição e exclusão de conta:</strong></p>
-                  <div class="btn-inline-wrap">
-                    <a href="privacy.html" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">📄 Política de Privacidade</a>
-                    <button type="button" class="btn btn-ghost btn-sm" id="clearRecordsBtn">Limpar apenas refeições/peso/água</button>
-                    <button type="button" class="btn btn-danger-outline btn-sm" id="resetFreshAppBtn">Reiniciar tudo (nova anamnese)</button>
-                    <button type="button" class="btn btn-danger-outline btn-sm" id="deleteAccountBtn">🗑️ Excluir minha conta e dados</button>
+                  <div class="prof-v2-danger-zone">
+                    <span class="prof-v2-sublbl">Privacidade, redefinição e exclusão de conta</span>
+                    <div class="prof-v2-priv-row">
+                      <a href="privacy.html" target="_blank" rel="noopener noreferrer" class="prof-v2-btn-dark sm">
+                        <span class="material-symbols-outlined" aria-hidden="true">description</span>
+                        <span>Política de Privacidade</span>
+                      </a>
+                      <button type="button" class="prof-v2-link-muted" id="clearRecordsBtn">Limpar refeições/peso/água</button>
+                    </div>
+                    <div class="prof-v2-2col">
+                      <button type="button" class="prof-v2-btn-coral sm" id="resetFreshAppBtn">Reiniciar tudo</button>
+                      <button type="button" class="prof-v2-btn-coral sm" id="deleteAccountBtn">
+                        <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                        <span>Excluir conta</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <!-- Aviso de Responsabilidade -->
-              <div class="card disclaimer-card">
-                <span class="eyebrow">Aviso Importante</span>
-                <h3>Uso Informativo</h3>
-                <p class="muted small">
-                  As estimativas de metabolismo basal, gasto energético, hidratação, calorias e macronutrientes exibidas neste aplicativo têm caráter estritamente informativo e educacional, não substituindo avaliação, diagnóstico ou prescrição de médico ou nutricionista.
-                </p>
+                <!-- Card 7: Uso Informativo -->
+                <div class="card prof-v2-card compact">
+                  <div class="prof-v2-info-head">
+                    <span class="material-symbols-outlined text-volt" aria-hidden="true">info</span>
+                    <span class="eyebrow" style="margin:0;">Uso Informativo</span>
+                  </div>
+                  <p class="small muted">
+                    As estimativas de metabolismo basal, gasto energético, hidratação, calorias e macronutrientes têm caráter informativo e educacional, não substituindo avaliação ou prescrição de médico ou nutricionista.
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -4214,19 +4306,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=114"></script>
-  <script src="exercises-db.js?v=114"></script>
-  <script src="data.js?v=114"></script>
-  <script src="api.js?v=114"></script>
-  <script src="parser.js?v=114"></script>
-  <script src="assessment.js?v=114"></script>
-  <script src="exercises.js?v=114"></script>
-  <script src="gps-tracker.js?v=114"></script>
-  <script src="run-stickers.js?v=114"></script>
-  <script src="calisthenics.js?v=114"></script>
-  <script src="cloud.js?v=114"></script>
-  <script src="assistant.js?v=114"></script>
-  <script src="social.js?v=114"></script>
-  <script src="app.js?v=114"></script>
+  <script src="taco-db.js?v=115"></script>
+  <script src="exercises-db.js?v=115"></script>
+  <script src="data.js?v=115"></script>
+  <script src="api.js?v=115"></script>
+  <script src="parser.js?v=115"></script>
+  <script src="assessment.js?v=115"></script>
+  <script src="exercises.js?v=115"></script>
+  <script src="gps-tracker.js?v=115"></script>
+  <script src="run-stickers.js?v=115"></script>
+  <script src="calisthenics.js?v=115"></script>
+  <script src="cloud.js?v=115"></script>
+  <script src="assistant.js?v=115"></script>
+  <script src="social.js?v=115"></script>
+  <script src="app.js?v=115"></script>
 </body>
 </html>
