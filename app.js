@@ -1439,9 +1439,9 @@
   }
 
   function renderMealsMacroBar(date, dayTotals) {
-    const targets = Store.getEffectiveTargets();
+    const p = Store.state.profile || {};
     const shortDate = date ? formatDateBR(date).slice(0, 5) : '';
-    const kcalGoal = Math.max(1, Number(targets.calories) || 2000);
+    const kcalGoal = Math.max(1, Number(p.caloriesGoal) || 2200);
     const kcalCur = Number(dayTotals.calories) || 0;
     const kcalPct = Math.round((kcalCur / kcalGoal) * 100);
     const remain = Math.round(kcalGoal - kcalCur);
@@ -1471,10 +1471,10 @@
       if ($(`mealsBar${prefix}Fill`)) $(`mealsBar${prefix}Fill`).style.width = `${barW}%`;
     };
 
-    updateTile('Prot', dayTotals.protein, targets.protein);
-    updateTile('Carbs', dayTotals.carbs, targets.carbs);
-    updateTile('Fat', dayTotals.fat, targets.fat);
-    updateTile('Fiber', dayTotals.fiber, targets.fiber || 30);
+    updateTile('Prot', dayTotals.protein, p.proteinGoal);
+    updateTile('Carbs', dayTotals.carbs, p.carbsGoal);
+    updateTile('Fat', dayTotals.fat, p.fatGoal);
+    updateTile('Fiber', dayTotals.fiber, p.fiberGoal || 30);
   }
 
   function renderMealsView() {
