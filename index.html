@@ -20,7 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=99" />
+  <link rel="stylesheet" href="style.css?v=100" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -38,7 +38,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v99</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v100</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -2174,164 +2174,198 @@
         <!-- 5D. VIEW: MEDICAÇÃO (PROJEÇÃO AUTOMÁTICA E ALERTAS A CADA 30M)  -->
         <!-- =============================================================== -->
         <section class="view" id="view-medications">
-          <!-- Banner de Notificações e Alerta Sonoro -->
-          <div class="card med-notif-banner mb-20">
-            <div class="med-notif-info">
-              <div class="med-notif-icon" aria-hidden="true">🔔</div>
-              <div>
-                <span class="eyebrow">Lembretes Automáticos (Repete a cada 30 min)</span>
-                <h3 id="medNotifStatusTitle">Ative as notificações para não esquecer sua medicação</h3>
-                <p class="muted small" id="medNotifStatusDesc">
-                  No horário programado o app dispara notificação + alerta sonoro e repete a cada <strong>30 minutos</strong> até você clicar em <strong>✅ Já tomei</strong>.
+          <div class="app-view-stack">
+            <!-- Banner de Notificações e Alerta Sonoro -->
+            <div class="card app-video-banner">
+              <div class="app-video-left">
+                <span class="app-video-ico-box" aria-hidden="true">
+                  <span class="material-symbols-outlined">notifications_active</span>
+                </span>
+                <div>
+                  <span class="eyebrow">Lembretes Automáticos (Repete a cada 30 min)</span>
+                  <h2 id="medNotifStatusTitle">Ative as notificações para não esquecer sua medicação</h2>
+                  <p id="medNotifStatusDesc">
+                    No horário programado o app dispara notificação + alerta sonoro e repete a cada <strong>30 minutos</strong> até você clicar em <strong>Já tomei</strong>.
+                  </p>
+                </div>
+              </div>
+              <div class="med-banner-btns">
+                <button type="button" class="btn btn-primary eval-primary-btn" id="enableMedNotifBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">notifications_active</span>
+                  <span>Ativar Notificações</span>
+                </button>
+                <button type="button" class="soc-friends-sec-btn" id="testMedAlertBtn">
+                  <span class="material-symbols-outlined text-cyan" aria-hidden="true">volume_up</span>
+                  <span>Testar Alerta</span>
+                </button>
+                <button type="button" class="soc-friends-sec-btn" id="exportMedIcsBtn" title="Baixar lembretes recorrentes para importar no Calendário do iPhone ou Android">
+                  <span class="material-symbols-outlined cal-ico-violet" aria-hidden="true">calendar_month</span>
+                  <span>Calendário (.ics)</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- KPIs de Medicação -->
+            <div class="eval-kpi-grid">
+              <div class="card eval-kpi-card">
+                <span class="eval-kpi-lbl">Doses no Dia</span>
+                <div>
+                  <strong class="eval-kpi-val" id="medKpiTodayTaken">0 / 0</strong>
+                  <span class="eval-kpi-sub" id="medKpiTodayDate">Hoje</span>
+                </div>
+              </div>
+              <div class="card eval-kpi-card">
+                <span class="eval-kpi-lbl">Atrasadas / Pendentes Agora</span>
+                <div>
+                  <strong class="eval-kpi-val volt" id="medKpiOverdue">0</strong>
+                  <span class="eval-kpi-sub" id="medKpiOverdueHint">Tudo em dia</span>
+                </div>
+              </div>
+              <div class="card eval-kpi-card">
+                <span class="eval-kpi-lbl">Próxima Dose</span>
+                <div>
+                  <strong class="eval-kpi-val cyan" id="medKpiNextTime">—</strong>
+                  <span class="eval-kpi-sub" id="medKpiNextName">Nenhuma pendente hoje</span>
+                </div>
+              </div>
+              <div class="card eval-kpi-card">
+                <span class="eval-kpi-lbl">Medicamentos Ativos</span>
+                <div>
+                  <strong class="eval-kpi-val" id="medKpiActiveCount">0</strong>
+                  <span class="eval-kpi-sub">Com projeção automática</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="app-main-grid">
+              <!-- Esquerda: Cronograma do Dia Selecionado -->
+              <div class="card eval-panel">
+                <div class="eval-head-row">
+                  <div>
+                    <span class="eyebrow">Agenda Projetada</span>
+                    <h2 class="eval-title-ico">
+                      <span class="material-symbols-outlined soc-ch-ico-coral" aria-hidden="true">medication</span>
+                      <span id="medDayScheduleTitle">Cronograma de Hoje</span>
+                    </h2>
+                  </div>
+                  <span class="eval-pill-dark" id="medDayCountBadge">0 doses</span>
+                </div>
+                <div id="medDayScheduleList" class="med-sched-list-v2"></div>
+              </div>
+
+              <!-- Direita: Cadastro / Edição de Medicamento -->
+              <div class="card app-form-card">
+                <div class="app-form-top">
+                  <div class="eval-head-row">
+                    <div>
+                      <span class="eyebrow">Cadastro com Projeção Automática</span>
+                      <h2 class="eval-title-ico">
+                        <span class="material-symbols-outlined cal-ico-violet" aria-hidden="true">add_circle</span>
+                        <span id="medFormTitle">Cadastrar Medicamento</span>
+                      </h2>
+                    </div>
+                    <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelMedEditBtn">Cancelar edição</button>
+                  </div>
+
+                  <form id="medicationForm" class="soc-ch-form">
+                    <input type="hidden" id="medEditId" value="" />
+
+                    <div class="soc-ch-grid-2">
+                      <div class="soc-ch-field">
+                        <label for="medName">Nome do medicamento *</label>
+                        <input type="text" id="medName" class="soc-ch-input" required placeholder="Ex.: Vitamina D3, Ômega 3..." />
+                      </div>
+                      <div class="soc-ch-field">
+                        <label for="medDosage">Dosagem / Quantidade</label>
+                        <input type="text" id="medDosage" class="soc-ch-input" placeholder="Ex.: 1 comprimido, 500 mg..." />
+                      </div>
+                    </div>
+
+                    <div class="soc-ch-field">
+                      <label for="medFrequency">Frequência (projeção automática) *</label>
+                      <select id="medFrequency" class="soc-ch-input" required>
+                        <option value="daily_24h">Diário — 24 em 24 horas (1× ao dia)</option>
+                        <option value="every_12h">De 12 em 12 horas (2× ao dia)</option>
+                        <option value="every_8h">De 8 em 8 horas (3× ao dia)</option>
+                        <option value="every_6h">De 6 em 6 horas (4× ao dia)</option>
+                        <option value="alternate_days">Um dia sim, um dia não (dias alternados)</option>
+                      </select>
+                    </div>
+
+                    <div class="soc-ch-grid-2">
+                      <div class="soc-ch-field">
+                        <label for="medStartDate">Data de início *</label>
+                        <input type="date" id="medStartDate" class="soc-ch-input mono" required />
+                      </div>
+                      <div class="soc-ch-field">
+                        <label for="medStartTime">Horário da 1ª dose *</label>
+                        <input type="time" id="medStartTime" class="soc-ch-input mono" required value="08:00" />
+                      </div>
+                    </div>
+
+                    <div class="med-proj-preview-v2" id="medProjectionPreview">
+                      Projeção automática: todos os dias às 08:00
+                    </div>
+
+                    <div class="soc-ch-field">
+                      <label for="medNotes">Observações (opcional)</label>
+                      <input type="text" id="medNotes" class="soc-ch-input" placeholder="Ex.: tomar em jejum, após o almoço..." />
+                    </div>
+
+                    <button type="submit" class="btn btn-primary app-submit-btn" id="saveMedBtn">
+                      <span class="material-symbols-outlined" aria-hidden="true">medication</span>
+                      <span>Salvar Medicamento</span>
+                    </button>
+                  </form>
+                </div>
+
+                <p class="app-disclaimer">
+                  <span class="material-symbols-outlined text-cyan" aria-hidden="true">info</span>
+                  <span>Controle pessoal de horários e lembretes. Este aplicativo não prescreve nem altera medicações — siga sempre a orientação do seu médico.</span>
                 </p>
               </div>
             </div>
-            <div class="btn-inline-wrap">
-              <button type="button" class="btn btn-primary btn-sm" id="enableMedNotifBtn">🔔 Ativar Notificações</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="testMedAlertBtn">🔊 Testar Alerta</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="exportMedIcsBtn" title="Baixar lembretes recorrentes para importar no Calendário do iPhone ou Android">📅 Calendário (.ics)</button>
-            </div>
-          </div>
 
-          <!-- KPIs de Medicação -->
-          <div class="kpi-grid-4 mb-20">
-            <div class="card kpi-card">
-              <span class="kpi-label">Doses no Dia</span>
-              <strong class="kpi-big" id="medKpiTodayTaken">0 / 0</strong>
-              <span class="muted small" id="medKpiTodayDate">Hoje</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Atrasadas / Pendentes Agora</span>
-              <strong class="kpi-big" id="medKpiOverdue">0</strong>
-              <span class="muted small" id="medKpiOverdueHint">Tudo em dia</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Próxima Dose</span>
-              <strong class="kpi-big" id="medKpiNextTime">—</strong>
-              <span class="muted small" id="medKpiNextName">Nenhuma pendente hoje</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Medicamentos Ativos</span>
-              <strong class="kpi-big" id="medKpiActiveCount">0</strong>
-              <span class="muted small">Com projeção automática</span>
-            </div>
-          </div>
-
-          <div class="two-col-layout">
-            <!-- Esquerda: Cronograma do Dia Selecionado -->
-            <div class="card">
-              <div class="card-header-inline">
+            <!-- Projeção dos Próximos 7 Dias -->
+            <div class="card eval-panel">
+              <div class="eval-head-row">
                 <div>
-                  <span class="eyebrow">Agenda Projetada</span>
-                  <h2 id="medDayScheduleTitle">💊 Cronograma de Hoje</h2>
+                  <span class="eyebrow">Visão Semanal Automática</span>
+                  <h2 class="eval-title-ico">
+                    <span class="material-symbols-outlined text-cyan" aria-hidden="true">calendar_view_week</span>
+                    <span>Projeção dos Próximos 7 Dias</span>
+                  </h2>
                 </div>
-                <span class="badge badge-neutral" id="medDayCountBadge">0 doses</span>
+                <span class="soc-ch-hint">Inclui frequências diárias, 12/12h, 8/8h, 6/6h e dia sim, dia não</span>
               </div>
-              <div id="medDayScheduleList" class="med-schedule-list"></div>
+              <div class="med-7day-grid-v2" id="medNext7DaysGrid"></div>
             </div>
 
-            <!-- Direita: Cadastro / Edição de Medicamento -->
-            <div class="card">
-              <div class="card-header-inline">
+            <!-- Lista de Medicamentos Cadastrados -->
+            <div class="card eval-panel">
+              <div class="eval-head-row">
                 <div>
-                  <span class="eyebrow">Cadastro com Projeção Automática</span>
-                  <h2 id="medFormTitle">➕ Cadastrar Medicamento</h2>
+                  <span class="eyebrow">Seus Cadastros</span>
+                  <h2>Medicamentos Cadastrados</h2>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelMedEditBtn">Cancelar edição</button>
+                <span class="eval-pill-dark" id="medCatalogCountBadge">0 cadastrados</span>
               </div>
-
-              <form id="medicationForm">
-                <input type="hidden" id="medEditId" value="" />
-
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label for="medName">Nome do medicamento *</label>
-                    <input type="text" id="medName" class="input" required placeholder="Ex.: Vitamina D3, Ômega 3..." />
-                  </div>
-                  <div class="form-group">
-                    <label for="medDosage">Dosagem / Quantidade</label>
-                    <input type="text" id="medDosage" class="input" placeholder="Ex.: 1 comprimido, 500 mg..." />
-                  </div>
-                </div>
-
-                <div class="form-group">
-                  <label for="medFrequency">Frequência (projeção automática) *</label>
-                  <select id="medFrequency" class="input" required>
-                    <option value="daily_24h">Diário — 24 em 24 horas (1× ao dia)</option>
-                    <option value="every_12h">De 12 em 12 horas (2× ao dia)</option>
-                    <option value="every_8h">De 8 em 8 horas (3× ao dia)</option>
-                    <option value="every_6h">De 6 em 6 horas (4× ao dia)</option>
-                    <option value="alternate_days">Um dia sim, um dia não (dias alternados)</option>
-                  </select>
-                </div>
-
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label for="medStartDate">Data de início *</label>
-                    <input type="date" id="medStartDate" class="input" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="medStartTime">Horário da 1ª dose *</label>
-                    <input type="time" id="medStartTime" class="input" required value="08:00" />
-                  </div>
-                </div>
-
-                <div class="info-banner mb-12" id="medProjectionPreview" style="margin-bottom:12px;">
-                  📅 Projeção automática: todos os dias às 08:00
-                </div>
-
-                <div class="form-group">
-                  <label for="medNotes">Observações (opcional)</label>
-                  <input type="text" id="medNotes" class="input" placeholder="Ex.: tomar em jejum, após o almoço..." />
-                </div>
-
-                <div class="form-actions">
-                  <button type="submit" class="btn btn-primary btn-full" id="saveMedBtn">💊 Salvar Medicamento</button>
-                </div>
-              </form>
-
-              <p class="muted small mt-12">
-                ℹ️ Controle pessoal de horários e lembretes. Este aplicativo não prescreve nem altera medicações — siga sempre a orientação do seu médico.
-              </p>
-            </div>
-          </div>
-
-          <!-- Projeção dos Próximos 7 Dias -->
-          <div class="card mt-20">
-            <div class="card-header-inline">
-              <div>
-                <span class="eyebrow">Visão Semanal Automática</span>
-                <h2>📅 Projeção dos Próximos 7 Dias</h2>
+              <div class="table-wrap">
+                <table class="app-hist-table mobile-card-table">
+                  <thead>
+                    <tr>
+                      <th>Medicamento</th>
+                      <th>Dosagem</th>
+                      <th>Frequência</th>
+                      <th>Horários Projetados</th>
+                      <th>Início</th>
+                      <th>Status</th>
+                      <th class="text-right">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody id="medicationsCatalogTbody"></tbody>
+                </table>
               </div>
-              <span class="muted small">Inclui frequências diárias, 12/12h, 8/8h, 6/6h e dia sim, dia não</span>
-            </div>
-            <div class="med-7day-grid" id="medNext7DaysGrid"></div>
-          </div>
-
-          <!-- Lista de Medicamentos Cadastrados -->
-          <div class="card mt-20">
-            <div class="card-header-inline">
-              <div>
-                <span class="eyebrow">Seus Cadastros</span>
-                <h2>Medicamentos Cadastrados</h2>
-              </div>
-              <span class="badge badge-neutral" id="medCatalogCountBadge">0 cadastrados</span>
-            </div>
-            <div class="table-wrap">
-              <table class="data-table mobile-card-table">
-                <thead>
-                  <tr>
-                    <th>Medicamento</th>
-                    <th>Dosagem</th>
-                    <th>Frequência</th>
-                    <th>Horários Projetados</th>
-                    <th>Início</th>
-                    <th>Status</th>
-                    <th class="text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody id="medicationsCatalogTbody"></tbody>
-              </table>
             </div>
           </div>
         </section>
@@ -2718,98 +2752,127 @@
         <!-- 6. VIEW: RELATÓRIOS E ANÁLISES                                  -->
         <!-- =============================================================== -->
         <section class="view" id="view-reports">
-          <div class="toolbar-row mb-16">
-            <div class="segmented-control" id="reportPeriodGroup">
-              <button class="seg-btn active" data-days="7">7 dias</button>
-              <button class="seg-btn" data-days="14">14 dias</button>
-              <button class="seg-btn" data-days="30">30 dias</button>
-              <button class="seg-btn" data-days="all">Tudo</button>
+          <div class="app-view-stack">
+            <!-- Filtros de Período e Ações de Exportação -->
+            <div class="rep-toolbar">
+              <div class="rep-period-group" id="reportPeriodGroup">
+                <button type="button" class="seg-btn active" data-days="7">7 dias</button>
+                <button type="button" class="seg-btn" data-days="14">14 dias</button>
+                <button type="button" class="seg-btn" data-days="30">30 dias</button>
+                <button type="button" class="seg-btn" data-days="all">Tudo</button>
+              </div>
+              <div class="rep-export-btns">
+                <button type="button" class="btn btn-primary eval-primary-btn" id="repExportPdfBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">picture_as_pdf</span>
+                  <span>Gerar Relatório PDF</span>
+                </button>
+                <button type="button" class="soc-friends-sec-btn" id="repExportCsvBtn">
+                  <span class="material-symbols-outlined text-cyan" aria-hidden="true">table_view</span>
+                  <span>Exportar CSV</span>
+                </button>
+                <button type="button" class="soc-friends-sec-btn rep-json-btn" id="repExportJsonBtn">
+                  <span class="material-symbols-outlined cal-ico-violet" aria-hidden="true">save</span>
+                  <span>Backup JSON</span>
+                </button>
+              </div>
             </div>
-            <div class="export-actions">
-              <button class="btn btn-primary btn-sm" id="repExportPdfBtn">📄 Gerar Relatório PDF</button>
-              <button class="btn btn-secondary btn-sm" id="repExportCsvBtn">📊 Exportar CSV</button>
-              <button class="btn btn-secondary btn-sm" id="repExportJsonBtn">💾 Backup JSON</button>
-            </div>
-          </div>
 
-          <!-- KPIs de Médias e Aderência -->
-          <div class="kpi-grid-4">
-            <div class="card kpi-card">
-              <span class="kpi-label">Média Calórica</span>
-              <strong class="kpi-big" id="repAvgCal">0 kcal</strong>
-              <span class="muted small" id="repAvgCalSub">Meta: 2.200 kcal</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Média de Proteínas</span>
-              <strong class="kpi-big" id="repAvgProt">0 g</strong>
-              <span class="muted small" id="repAvgProtSub">Meta: 180 g</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Meta Calórica Atingida</span>
-              <strong class="kpi-big" id="repDaysCalHit">0 / 0</strong>
-              <span class="muted small">Faixa saudável (85%–108%)</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Meta Proteica Atingida</span>
-              <strong class="kpi-big" id="repDaysProtHit">0 / 0</strong>
-              <span class="muted small">≥ 90% da meta diária</span>
-            </div>
-          </div>
-
-          <div class="kpi-grid-4 mt-16">
-            <div class="card kpi-card compact-kpi">
-              <span class="kpi-label">Média Carboidratos</span>
-              <strong id="repAvgCarbs">0 g</strong>
-            </div>
-            <div class="card kpi-card compact-kpi">
-              <span class="kpi-label">Média Gorduras</span>
-              <strong id="repAvgFat">0 g</strong>
-            </div>
-            <div class="card kpi-card compact-kpi">
-              <span class="kpi-label">Média Fibras</span>
-              <strong id="repAvgFiber">0 g</strong>
-            </div>
-            <div class="card kpi-card compact-kpi">
-              <span class="kpi-label">Média Água</span>
-              <strong id="repAvgWater">0,0 L</strong>
-            </div>
-          </div>
-
-          <div class="two-col-layout mt-20">
-            <div class="card">
-              <div class="card-header-inline">
+            <!-- 4 KPIs Principais de Médias e Aderência -->
+            <div class="eval-kpi-grid">
+              <div class="card eval-kpi-card">
+                <span class="eval-kpi-lbl">Média Calórica</span>
                 <div>
-                  <span class="eyebrow">Tendência Diária</span>
-                  <h2>Calorias vs Meta e TMB</h2>
+                  <strong class="eval-kpi-val" id="repAvgCal">0 kcal</strong>
+                  <span class="eval-kpi-sub" id="repAvgCalSub">Meta: 2.200 kcal</span>
                 </div>
               </div>
-              <div class="chart-box">
-                <canvas id="reportCaloriesChart"></canvas>
-              </div>
-            </div>
-
-            <div class="card">
-              <div class="card-header-inline">
+              <div class="card eval-kpi-card">
+                <span class="eval-kpi-lbl">Média de Proteínas</span>
                 <div>
-                  <span class="eyebrow">Aderência Proteica</span>
-                  <h2>Proteínas Diárias vs Meta</h2>
+                  <strong class="eval-kpi-val cyan" id="repAvgProt">0 g</strong>
+                  <span class="eval-kpi-sub" id="repAvgProtSub">Meta: 180 g</span>
                 </div>
               </div>
-              <div class="chart-box">
-                <canvas id="reportProteinChart"></canvas>
+              <div class="card eval-kpi-card">
+                <span class="eval-kpi-lbl">Meta Calórica Atingida</span>
+                <div>
+                  <strong class="eval-kpi-val volt" id="repDaysCalHit">0 / 0</strong>
+                  <span class="eval-kpi-sub">Faixa saudável (85%–108%)</span>
+                </div>
+              </div>
+              <div class="card eval-kpi-card">
+                <span class="eval-kpi-lbl">Meta Proteica Atingida</span>
+                <div>
+                  <strong class="eval-kpi-val volt" id="repDaysProtHit">0 / 0</strong>
+                  <span class="eval-kpi-sub">≥ 90% da meta diária</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="card mt-20">
-            <div class="card-header-inline">
-              <div>
-                <span class="eyebrow">Comparação Semanal</span>
-                <h2>Média Semanal (Calorias e Proteínas)</h2>
+            <!-- 4 KPIs Secundários de Macros -->
+            <div class="eval-kpi-grid">
+              <div class="card rep-mini-kpi">
+                <span class="eval-kpi-lbl">Média Carboidratos</span>
+                <strong class="rep-mini-val" id="repAvgCarbs">0 g</strong>
+              </div>
+              <div class="card rep-mini-kpi">
+                <span class="eval-kpi-lbl">Média Gorduras</span>
+                <strong class="rep-mini-val" id="repAvgFat">0 g</strong>
+              </div>
+              <div class="card rep-mini-kpi">
+                <span class="eval-kpi-lbl">Média Fibras</span>
+                <strong class="rep-mini-val" id="repAvgFiber">0 g</strong>
+              </div>
+              <div class="card rep-mini-kpi">
+                <span class="eval-kpi-lbl">Média Água</span>
+                <strong class="rep-mini-val cyan" id="repAvgWater">0,0 L</strong>
               </div>
             </div>
-            <div class="chart-box chart-sm">
-              <canvas id="reportWeeklyChart"></canvas>
+
+            <!-- Gráficos Diários (7 / 5) -->
+            <div class="app-main-grid">
+              <div class="card app-chart-panel">
+                <div class="eval-head-row">
+                  <div>
+                    <span class="eyebrow">Tendência Diária</span>
+                    <h2>Calorias vs Meta e TMB</h2>
+                  </div>
+                </div>
+                <div class="app-chart-card">
+                  <div class="rep-chart-box">
+                    <canvas id="reportCaloriesChart"></canvas>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card app-chart-panel">
+                <div class="eval-head-row">
+                  <div>
+                    <span class="eyebrow">Aderência Proteica</span>
+                    <h2>Proteínas Diárias vs Meta</h2>
+                  </div>
+                </div>
+                <div class="app-chart-card">
+                  <div class="rep-chart-box">
+                    <canvas id="reportProteinChart"></canvas>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Gráfico Semanal Largura Total -->
+            <div class="card app-chart-panel">
+              <div class="eval-head-row">
+                <div>
+                  <span class="eyebrow">Comparação Semanal</span>
+                  <h2>Média Semanal (Calorias e Proteínas)</h2>
+                </div>
+              </div>
+              <div class="app-chart-card">
+                <div class="rep-chart-box weekly">
+                  <canvas id="reportWeeklyChart"></canvas>
+                </div>
+              </div>
             </div>
           </div>
         </section>
@@ -4111,19 +4174,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=99"></script>
-  <script src="exercises-db.js?v=99"></script>
-  <script src="data.js?v=99"></script>
-  <script src="api.js?v=99"></script>
-  <script src="parser.js?v=99"></script>
-  <script src="assessment.js?v=99"></script>
-  <script src="exercises.js?v=99"></script>
-  <script src="gps-tracker.js?v=99"></script>
-  <script src="run-stickers.js?v=99"></script>
-  <script src="calisthenics.js?v=99"></script>
-  <script src="cloud.js?v=99"></script>
-  <script src="assistant.js?v=99"></script>
-  <script src="social.js?v=99"></script>
-  <script src="app.js?v=99"></script>
+  <script src="taco-db.js?v=100"></script>
+  <script src="exercises-db.js?v=100"></script>
+  <script src="data.js?v=100"></script>
+  <script src="api.js?v=100"></script>
+  <script src="parser.js?v=100"></script>
+  <script src="assessment.js?v=100"></script>
+  <script src="exercises.js?v=100"></script>
+  <script src="gps-tracker.js?v=100"></script>
+  <script src="run-stickers.js?v=100"></script>
+  <script src="calisthenics.js?v=100"></script>
+  <script src="cloud.js?v=100"></script>
+  <script src="assistant.js?v=100"></script>
+  <script src="social.js?v=100"></script>
+  <script src="app.js?v=100"></script>
 </body>
 </html>

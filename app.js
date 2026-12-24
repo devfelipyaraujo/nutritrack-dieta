@@ -3079,10 +3079,13 @@
     destroyChart('repWeekly');
     if (!global.Chart) return;
 
-    const colors = getThemeChartColors();
+    const isDark = document.documentElement.dataset.theme !== 'light';
+    const textColor = isDark ? '#94A3B8' : '#475569';
+    const legendColor = isDark ? '#F1F5F9' : '#0F172A';
+    const gridColor = isDark ? '#263042' : 'rgba(148,163,184,0.22)';
     const labels = dailyData.map((d) => d.label);
 
-    // 1. Calorias diárias vs Meta e TMB
+    // 1. Calorias diárias vs Meta e TMB (Performance Atlética)
     UI.charts.repCalories = new global.Chart($('reportCaloriesChart'), {
       type: 'bar',
       data: {
@@ -3094,28 +3097,29 @@
             backgroundColor: dailyData.map((d) => {
               if (d.totals.calories === 0) return 'rgba(148, 163, 184, 0.2)';
               const r = d.totals.calories / Math.max(1, profile.caloriesGoal);
-              if (r < 0.85) return 'rgba(245, 158, 11, 0.8)';
-              if (r > 1.08) return 'rgba(244, 63, 94, 0.8)';
-              return 'rgba(16, 185, 129, 0.82)';
+              if (r < 0.85) return '#22D3EE';
+              if (r > 1.08) return '#FB7185';
+              return '#A3E635';
             }),
-            borderRadius: 6
+            borderRadius: 5,
+            maxBarThickness: 52
           },
           {
             type: 'line',
             label: 'Meta diária',
             data: labels.map(() => profile.caloriesGoal),
-            borderColor: '#10b981',
-            borderDash: [6, 4],
-            borderWidth: 2,
+            borderColor: '#A3E635',
+            borderDash: [5, 4],
+            borderWidth: 1.8,
             pointRadius: 0
           },
           {
             type: 'line',
             label: 'TMB estimada',
             data: labels.map(() => profile.bmr),
-            borderColor: '#f43f5e',
+            borderColor: '#FB7185',
             borderDash: [3, 4],
-            borderWidth: 1.8,
+            borderWidth: 1.6,
             pointRadius: 0
           }
         ]
@@ -3123,10 +3127,20 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: colors.text } } },
+        plugins: {
+          legend: {
+            labels: {
+              color: legendColor,
+              boxWidth: 16,
+              boxHeight: 8,
+              padding: 16,
+              font: { family: "'Inter', sans-serif", size: 11.5 }
+            }
+          }
+        },
         scales: {
-          x: { ticks: { color: colors.text }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+          x: { ticks: { color: textColor, font: { family: "'JetBrains Mono', monospace", size: 10 } }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: textColor, font: { family: "'JetBrains Mono', monospace", size: 10 } }, grid: { color: gridColor } }
         }
       }
     });
@@ -3140,16 +3154,17 @@
           {
             label: 'Proteínas (g)',
             data: dailyData.map((d) => Number(d.totals.protein.toFixed(1))),
-            backgroundColor: 'rgba(14, 165, 233, 0.8)',
-            borderRadius: 6
+            backgroundColor: '#22D3EE',
+            borderRadius: 5,
+            maxBarThickness: 44
           },
           {
             type: 'line',
             label: 'Meta de proteína',
             data: labels.map(() => profile.proteinGoal),
-            borderColor: '#10b981',
-            borderDash: [6, 4],
-            borderWidth: 2,
+            borderColor: '#A3E635',
+            borderDash: [5, 4],
+            borderWidth: 1.8,
             pointRadius: 0
           }
         ]
@@ -3157,10 +3172,20 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: colors.text } } },
+        plugins: {
+          legend: {
+            labels: {
+              color: legendColor,
+              boxWidth: 16,
+              boxHeight: 8,
+              padding: 16,
+              font: { family: "'Inter', sans-serif", size: 11.5 }
+            }
+          }
+        },
         scales: {
-          x: { ticks: { color: colors.text }, grid: { display: false } },
-          y: { beginAtZero: true, ticks: { color: colors.text }, grid: { color: colors.grid } }
+          x: { ticks: { color: textColor, font: { family: "'JetBrains Mono', monospace", size: 10 } }, grid: { display: false } },
+          y: { beginAtZero: true, ticks: { color: textColor, font: { family: "'JetBrains Mono', monospace", size: 10 } }, grid: { color: gridColor } }
         }
       }
     });
@@ -3194,15 +3219,17 @@
           {
             label: 'Média Calorias (kcal)',
             data: wCalAvg.length ? wCalAvg : [0],
-            backgroundColor: 'rgba(16, 185, 129, 0.78)',
-            borderRadius: 6,
+            backgroundColor: '#A3E635',
+            borderRadius: 5,
+            maxBarThickness: 72,
             yAxisID: 'y'
           },
           {
             label: 'Média Proteínas (g)',
             data: wProtAvg.length ? wProtAvg : [0],
-            backgroundColor: 'rgba(14, 165, 233, 0.78)',
-            borderRadius: 6,
+            backgroundColor: '#22D3EE',
+            borderRadius: 5,
+            maxBarThickness: 72,
             yAxisID: 'y1'
           }
         ]
@@ -3210,24 +3237,32 @@
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: colors.text } } },
+        plugins: {
+          legend: {
+            labels: {
+              color: legendColor,
+              boxWidth: 16,
+              boxHeight: 8,
+              padding: 16,
+              font: { family: "'Inter', sans-serif", size: 11.5 }
+            }
+          }
+        },
         scales: {
-          x: { ticks: { color: colors.text }, grid: { display: false } },
+          x: { ticks: { color: textColor, font: { family: "'JetBrains Mono', monospace", size: 11 } }, grid: { display: false } },
           y: {
             type: 'linear',
             position: 'left',
             beginAtZero: true,
-            ticks: { color: colors.text },
-            grid: { color: colors.grid },
-            title: { display: true, text: 'kcal', color: colors.text }
+            ticks: { color: textColor, font: { family: "'JetBrains Mono', monospace", size: 10 } },
+            grid: { color: gridColor }
           },
           y1: {
             type: 'linear',
             position: 'right',
             beginAtZero: true,
-            ticks: { color: colors.text },
-            grid: { drawOnChartArea: false },
-            title: { display: true, text: 'g proteína', color: colors.text }
+            ticks: { color: '#22D3EE', font: { family: "'JetBrains Mono', monospace", size: 10 } },
+            grid: { drawOnChartArea: false }
           }
         }
       }
@@ -5166,44 +5201,60 @@
 
     // Título da agenda do dia
     $('medDayScheduleTitle').textContent = activeDate === todayIso
-      ? `💊 Cronograma de Hoje (${formatDateBR(activeDate)})`
-      : `💊 Cronograma de ${formatDateBR(activeDate)}`;
+      ? `Cronograma de Hoje (${formatDateBR(activeDate)})`
+      : `Cronograma de ${formatDateBR(activeDate)}`;
     $('medDayCountBadge').textContent = `${daySchedule.length} ${daySchedule.length === 1 ? 'dose' : 'doses'}`;
 
-    // Lista de doses do dia
+    // Lista de doses do dia (Performance Atlética)
     const schedEl = $('medDayScheduleList');
     if (daySchedule.length === 0) {
       schedEl.innerHTML = `
-        <div class="empty-state">
-          <span class="empty-state-icon">💊</span>
+        <div class="soc-req-empty">
+          <span class="soc-req-empty-ico">
+            <span class="material-symbols-outlined" aria-hidden="true">medication</span>
+          </span>
           <p><strong>Nenhuma medicação projetada para ${activeDate === todayIso ? 'hoje' : formatDateBR(activeDate)}.</strong></p>
-          <p class="small muted mt-4">Cadastre seus medicamentos no formulário ao lado que o app gera toda a agenda automaticamente.</p>
+          <p>Cadastre seus medicamentos no formulário ao lado que o app gera toda a agenda automaticamente.</p>
         </div>
       `;
     } else {
       schedEl.innerHTML = daySchedule.map((d) => {
         const overdue = isDoseDueNow(d);
-        const cls = d.taken ? 'taken' : (overdue ? 'overdue' : '');
+        const cls = d.taken ? 'taken' : (overdue ? 'overdue' : 'pending');
         const takenTimeStr = d.takenAt
           ? new Date(d.takenAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
           : '';
-        const statusLine = d.taken
-          ? `✅ Tomado às ${takenTimeStr}`
-          : (overdue ? '🔔 Horário vencido — alerta ativo a cada 30 min' : `⏰ Programado • ${getFrequencyLabel(d.frequency, true)}`);
+        const statusIcon = d.taken ? 'check_circle' : (overdue ? 'notifications_active' : 'schedule');
+        const statusIconCls = d.taken ? 'volt' : (overdue ? 'coral' : 'cyan');
+        const statusText = d.taken
+          ? `Tomado às ${takenTimeStr}`
+          : (overdue ? 'Horário vencido — alerta ativo a cada 30 min' : `Programado · ${getFrequencyLabel(d.frequency, true)}`);
 
         return `
-          <div class="med-dose-card ${cls}">
-            <div class="med-dose-left">
-              <span class="med-time-pill">${escapeHtml(d.time)}</span>
-              <div style="min-width:0;">
-                <strong>${escapeHtml(d.name)}</strong>${d.dosage ? ` <span class="badge badge-neutral">${escapeHtml(d.dosage)}</span>` : ''}
-                <div class="small muted">${statusLine}${d.notes ? ` • ${escapeHtml(d.notes)}` : ''}</div>
+          <div class="med-dose-card-v2 ${cls}">
+            <div class="med-dose-left-v2">
+              <span class="med-time-pill-v2 ${cls}">${escapeHtml(d.time)}</span>
+              <div class="med-dose-info-v2">
+                <div class="med-dose-name-row">
+                  <span class="med-dose-name">${escapeHtml(d.name)}</span>
+                  ${d.dosage ? `<span class="med-dose-qty">${escapeHtml(d.dosage)}</span>` : ''}
+                </div>
+                <span class="med-dose-sub">
+                  <span class="material-symbols-outlined ${statusIconCls}" aria-hidden="true">${statusIcon}</span>
+                  <span>${statusText}${d.notes ? ` · ${escapeHtml(d.notes)}` : ''}</span>
+                </span>
               </div>
             </div>
             <div>
               ${d.taken
-                ? `<button type="button" class="btn btn-ghost btn-xs" data-undo-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">↩️ Desfazer</button>`
-                : `<button type="button" class="btn btn-primary btn-sm" data-confirm-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">✅ Já tomei</button>`
+                ? `<button type="button" class="med-undo-btn" data-undo-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">
+                    <span class="material-symbols-outlined" aria-hidden="true">undo</span>
+                    <span>Desfazer</span>
+                  </button>`
+                : `<button type="button" class="btn btn-primary med-confirm-btn" data-confirm-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">
+                    <span class="material-symbols-outlined" aria-hidden="true">check</span>
+                    <span>Já tomei</span>
+                  </button>`
               }
             </div>
           </div>
@@ -5221,19 +5272,19 @@
       const wd = i === 0 ? 'Hoje' : (i === 1 ? 'Amanhã' : weekdays[dObj.getDay()]);
       const doses = Store.getMedicationsForDate(iso);
       projCards.push(`
-        <div class="med-proj-day ${i === 0 ? 'today' : ''}">
-          <div class="med-proj-head">
+        <div class="med-proj-day-v2 ${i === 0 ? 'today' : ''}">
+          <div class="med-proj-head-v2">
             <strong>${wd}</strong>
-            <span class="muted">${formatDateBR(iso).slice(0, 5)}</span>
+            <span>${formatDateBR(iso).slice(0, 5)}</span>
           </div>
-          ${doses.length === 0
-            ? '<span class="small muted" style="padding:4px 0;">Sem doses</span>'
-            : doses.map((d) => `
-              <div class="med-proj-chip ${d.taken ? 'taken' : ''}">
-                <strong>${escapeHtml(d.time)}</strong> ${escapeHtml(d.name)}${d.taken ? ' ✓' : ''}
-              </div>
-            `).join('')
-          }
+          <div class="med-proj-chips-v2">
+            ${doses.length === 0
+              ? '<span class="med-proj-empty">Sem doses</span>'
+              : doses.map((d) => `
+                <span class="med-proj-chip-v2 ${d.taken ? 'taken' : ''}">${escapeHtml(d.time)} ${escapeHtml(d.name)}${d.taken ? ' ✓' : ''}</span>
+              `).join('')
+            }
+          </div>
         </div>
       `);
     }
@@ -5252,19 +5303,27 @@
           <tr>
             <td data-label="Medicamento">
               <div class="mobile-cell-val">
-                <strong>${escapeHtml(m.name)}</strong>
-                ${m.notes ? `<div class="small muted">${escapeHtml(m.notes)}</div>` : ''}
+                <strong class="med-cat-name">${escapeHtml(m.name)}</strong>
+                ${m.notes ? `<span class="med-cat-note">${escapeHtml(m.notes)}</span>` : ''}
               </div>
             </td>
-            <td data-label="Dosagem">${m.dosage ? escapeHtml(m.dosage) : '<span class="muted">—</span>'}</td>
-            <td data-label="Frequência"><span class="badge badge-neutral">${escapeHtml(getFrequencyLabel(m.frequency, true))}</span></td>
-            <td data-label="Horários" class="small"><strong>${times.map(escapeHtml).join(' • ')}</strong></td>
-            <td data-label="Início" class="small muted">${formatDateBR(m.startDate || todayIso)}</td>
-            <td data-label="Status"><span class="badge ${isActive ? 'badge-accent' : 'badge-warn'}">${isActive ? 'Ativo' : 'Pausado'}</span></td>
+            <td data-label="Dosagem" class="app-td-notes">${m.dosage ? escapeHtml(m.dosage) : '<span class="app-td-muted">—</span>'}</td>
+            <td data-label="Frequência"><span class="eval-pill-dark">${escapeHtml(getFrequencyLabel(m.frequency, true))}</span></td>
+            <td data-label="Horários" class="app-td-bold">${times.map(escapeHtml).join(' • ')}</td>
+            <td data-label="Início" class="app-td-muted">${formatDateBR(m.startDate || todayIso)}</td>
+            <td data-label="Status"><span class="${isActive ? 'eval-pill-volt' : 'eval-pill-dark'}">${isActive ? 'Ativo' : 'Pausado'}</span></td>
             <td data-label="Ações" class="text-right mobile-actions-cell" style="white-space:nowrap;">
-              <button type="button" class="icon-btn" data-toggle-med="${m.id}" title="${isActive ? 'Pausar' : 'Ativar'}">${isActive ? '⏸️' : '▶️'}</button>
-              <button type="button" class="icon-btn" data-edit-med="${m.id}" title="Editar">✏️</button>
-              <button type="button" class="icon-btn" data-del-med="${m.id}" title="Excluir">🗑️</button>
+              <div class="app-td-actions">
+                <button type="button" class="hist-meal-act" data-toggle-med="${m.id}" title="${isActive ? 'Pausar' : 'Ativar'}" aria-label="${isActive ? 'Pausar' : 'Ativar'}">
+                  <span class="material-symbols-outlined" aria-hidden="true">${isActive ? 'pause' : 'play_arrow'}</span>
+                </button>
+                <button type="button" class="hist-meal-act" data-edit-med="${m.id}" title="Editar" aria-label="Editar">
+                  <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                </button>
+                <button type="button" class="hist-meal-act danger" data-del-med="${m.id}" title="Excluir" aria-label="Excluir">
+                  <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                </button>
+              </div>
             </td>
           </tr>
         `;

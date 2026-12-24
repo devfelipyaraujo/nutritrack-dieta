@@ -10760,3 +10760,275 @@ html, body {
   font-size: 11.5px;
   color: var(--text-muted);
 }
+
+/* MEDICAÇÃO PERFORMANCE ATLÉTICA (v100) */
+.med-banner-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.med-sched-list-v2 {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.med-dose-card-v2 {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.med-dose-card-v2.taken {
+  border-color: rgba(163, 230, 53, 0.4);
+}
+.med-dose-card-v2.overdue {
+  border-color: rgba(251, 113, 133, 0.55);
+}
+.med-dose-left-v2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+.med-time-pill-v2 {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.med-time-pill-v2.taken {
+  border: 1px solid rgba(163, 230, 53, 0.5);
+  color: var(--accent);
+}
+.med-time-pill-v2.pending {
+  border: 1px solid var(--blue);
+  color: var(--blue);
+}
+.med-time-pill-v2.overdue {
+  border: 1px solid var(--rose);
+  color: var(--rose);
+}
+.med-dose-info-v2 {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.med-dose-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.med-dose-name {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  line-height: 1.1;
+}
+.med-dose-qty {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.med-dose-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.med-dose-sub .material-symbols-outlined { font-size: 14px; flex-shrink: 0; }
+.med-dose-sub .material-symbols-outlined.volt { color: var(--accent); }
+.med-dose-sub .material-symbols-outlined.cyan { color: var(--blue); }
+.med-dose-sub .material-symbols-outlined.coral { color: var(--rose); }
+.med-undo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--bg-base);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.med-undo-btn .material-symbols-outlined { font-size: 15px; }
+.med-undo-btn:hover { color: var(--text-primary); border-color: var(--accent); }
+.med-confirm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  font-size: 12px;
+}
+.med-confirm-btn .material-symbols-outlined { font-size: 15px; }
+.med-proj-preview-v2 {
+  background: var(--bg-elevated);
+  border: 1px solid rgba(34, 211, 238, 0.4);
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.med-7day-grid-v2 {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+}
+@media (max-width: 1200px) {
+  .med-7day-grid-v2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .med-7day-grid-v2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.med-proj-day-v2 {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.med-proj-day-v2.today {
+  border: 2px solid var(--accent);
+}
+.med-proj-head-v2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.med-proj-head-v2 strong { color: var(--text-primary); }
+.med-proj-day-v2.today .med-proj-head-v2 strong { color: var(--accent); }
+.med-proj-head-v2 span { color: var(--text-muted); }
+.med-proj-chips-v2 {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.med-proj-chip-v2 {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--bg-base);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.med-proj-chip-v2.taken { color: var(--accent); }
+.med-proj-empty {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding: 4px 0;
+}
+.med-cat-name {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  display: block;
+}
+.med-cat-note {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  display: block;
+}
+
+/* RELATÓRIOS E ANÁLISES PERFORMANCE ATLÉTICA (v100) */
+.rep-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.rep-period-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+}
+.rep-period-group .seg-btn {
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.rep-period-group .seg-btn:hover { color: var(--text-primary); }
+.rep-period-group .seg-btn.active {
+  background: var(--accent);
+  color: var(--on-accent, #1A2E05);
+  font-weight: 700;
+}
+.rep-export-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.rep-json-btn:hover { border-color: var(--purple) !important; }
+.rep-mini-kpi {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 14px 16px !important;
+}
+.rep-mini-val {
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.rep-mini-val.cyan { color: var(--blue); }
+.rep-chart-box {
+  position: relative;
+  width: 100%;
+  height: 250px;
+}
+.rep-chart-box.weekly {
+  height: 230px;
+}
