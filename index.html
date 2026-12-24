@@ -20,7 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=98" />
+  <link rel="stylesheet" href="style.css?v=99" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -38,7 +38,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v98</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v99</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -1780,160 +1780,195 @@
         <!-- 5C. VIEW: APLICAÇÃO (CONTROLE DE DATAS, DOSE E PESO)            -->
         <!-- =============================================================== -->
         <section class="view" id="view-applications">
-          <!-- Banner de Vídeo de Ajuda -->
-          <div class="card app-video-help-banner mb-16">
-            <div class="app-video-help-info">
-              <div class="app-video-help-icon" aria-hidden="true">🎬</div>
-              <div>
-                <span class="eyebrow">Guia Visual de Apoio</span>
-                <h3>Vídeo explicativo de apoio para aplicação</h3>
-                <p class="muted small">Assista ao vídeo demonstrativo para facilitar o entendimento antes de registrar sua aplicação.</p>
-              </div>
-            </div>
-            <button type="button" class="btn btn-primary" id="openAppGuideVideoBtn">▶️ Reproduzir vídeo</button>
-          </div>
-
-          <!-- Sub-abas de Aplicação: Registros vs Calculadora de Diluição -->
-          <div class="tabs-bar mb-20" id="appSubTabs">
-            <button type="button" class="tab-btn active" data-app-tab="records">💉 Registros &amp; Histórico</button>
-            <button type="button" class="tab-btn" data-app-tab="calc">🧮 Calculadora de Diluição (U-100)</button>
-          </div>
-
-          <!-- SUB-ABA 1: REGISTROS & HISTÓRICO -->
-          <div id="appTabRecords">
-          <!-- KPIs Resumo -->
-          <div class="kpi-grid-4 mb-20">
-            <div class="card kpi-card">
-              <span class="kpi-label">Total de Aplicações</span>
-              <strong class="kpi-big" id="appKpiCount">0</strong>
-              <span class="muted small" id="appKpiFirstDate">Nenhum registro ainda</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Última Aplicação</span>
-              <strong class="kpi-big" id="appKpiLastDate">—</strong>
-              <span class="muted small" id="appKpiLastElapsed">Aguardando 1º registro</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Última Dose</span>
-              <strong class="kpi-big" id="appKpiLastDose">—</strong>
-              <span class="muted small" id="appKpiTotalMg">Acumulado: 0 mg</span>
-            </div>
-            <div class="card kpi-card">
-              <span class="kpi-label">Peso na Última Aplicação</span>
-              <strong class="kpi-big" id="appKpiLastWeight">—</strong>
-              <span class="muted small" id="appKpiWeightDelta">Variação desde a 1ª: —</span>
-            </div>
-          </div>
-
-          <div class="two-col-layout">
-            <!-- Formulário de Registro / Edição -->
-            <div class="card">
-              <div class="card-header-inline">
+          <div class="app-view-stack">
+            <!-- Banner de Vídeo de Ajuda -->
+            <div class="card app-video-banner">
+              <div class="app-video-left">
+                <span class="app-video-ico-box" aria-hidden="true">
+                  <span class="material-symbols-outlined">play_circle</span>
+                </span>
                 <div>
-                  <span class="eyebrow">Novo Registro</span>
-                  <h2 id="appFormTitle">💉 Registrar Aplicação</h2>
-                </div>
-                <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelAppEditBtn">Cancelar edição</button>
-              </div>
-
-              <form id="applicationForm">
-                <input type="hidden" id="appEditId" value="" />
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label for="appDate">Data da aplicação *</label>
-                    <input type="date" id="appDate" class="input" required />
-                  </div>
-                  <div class="form-group">
-                    <label for="appTime">Hora da aplicação *</label>
-                    <input type="time" id="appTime" class="input" required />
-                  </div>
-                </div>
-
-                <div class="form-grid-2">
-                  <div class="form-group">
-                    <label for="appDoseMg">Quantidade aplicada (mg) *</label>
-                    <input type="number" id="appDoseMg" class="input" step="any" min="0.01" max="1000" required placeholder="Ex.: 2,5" />
-                  </div>
-                  <div class="form-group">
-                    <label for="appWeightKg">Peso na hora da aplicação (kg)</label>
-                    <input type="number" id="appWeightKg" class="input" step="any" min="20" max="400" placeholder="Ex.: 89,5" />
-                  </div>
-                </div>
-
-                <div class="form-group">
-                  <label for="appNotes">Observações (opcional)</label>
-                  <input type="text" id="appNotes" class="input" placeholder="Ex.: local da aplicação, anotações pessoais..." />
-                </div>
-
-                <label class="sync-check-row mb-16">
-                  <input type="checkbox" id="appSyncWeight" checked />
-                  <span>Também atualizar o peso desta data na aba <strong>Evolução</strong></span>
-                </label>
-
-                <div class="form-actions">
-                  <button type="submit" class="btn btn-primary btn-full" id="saveAppBtn">💉 Salvar Aplicação</button>
-                </div>
-              </form>
-
-              <p class="muted small mt-12">
-                ℹ️ Registro pessoal para acompanhamento de datas, quantidades e peso. Este aplicativo não recomenda doses ou ajustes de substâncias — siga sempre orientação médica.
-              </p>
-            </div>
-
-            <!-- Gráfico Peso x Dose -->
-            <div class="card">
-              <div class="card-header-inline">
-                <div>
-                  <span class="eyebrow">Acompanhamento Visual</span>
-                  <h2>Peso (kg) × Dose (mg) por Aplicação</h2>
+                  <span class="eyebrow">Guia Visual de Apoio</span>
+                  <h2>Vídeo Explicativo de Apoio para Aplicação</h2>
+                  <p>Assista ao vídeo demonstrativo para facilitar o entendimento antes de registrar sua aplicação.</p>
                 </div>
               </div>
-              <div class="chart-box">
-                <canvas id="applicationsChart"></canvas>
-              </div>
+              <button type="button" class="btn btn-primary app-video-btn" id="openAppGuideVideoBtn">
+                <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                <span>Reproduzir vídeo</span>
+              </button>
             </div>
-          </div>
 
-          <!-- Histórico de Aplicações -->
-          <div class="card mt-20">
-            <div class="card-header-inline">
-              <div>
-                <span class="eyebrow">Registro Cronológico</span>
-                <h2>Histórico de Aplicações</h2>
+            <!-- Sub-abas de Aplicação: Registros vs Calculadora de Diluição -->
+            <div class="app-subtabs" id="appSubTabs">
+              <button type="button" class="tab-btn active" data-app-tab="records">
+                <span class="material-symbols-outlined" aria-hidden="true">vaccines</span>
+                <span>Registros &amp; Histórico</span>
+              </button>
+              <button type="button" class="tab-btn" data-app-tab="calc">
+                <span class="material-symbols-outlined text-cyan" aria-hidden="true">calculate</span>
+                <span>Calculadora de Diluição (U-100)</span>
+              </button>
+            </div>
+
+            <!-- SUB-ABA 1: REGISTROS & HISTÓRICO -->
+            <div id="appTabRecords" class="app-view-stack">
+              <!-- KPIs Resumo -->
+              <div class="eval-kpi-grid">
+                <div class="card eval-kpi-card">
+                  <span class="eval-kpi-lbl">Total de Aplicações</span>
+                  <div>
+                    <strong class="eval-kpi-val" id="appKpiCount">0</strong>
+                    <span class="eval-kpi-sub" id="appKpiFirstDate">Nenhum registro ainda</span>
+                  </div>
+                </div>
+                <div class="card eval-kpi-card">
+                  <span class="eval-kpi-lbl">Última Aplicação</span>
+                  <div>
+                    <strong class="eval-kpi-val" id="appKpiLastDate">—</strong>
+                    <span class="eval-kpi-sub" id="appKpiLastElapsed">Aguardando 1º registro</span>
+                  </div>
+                </div>
+                <div class="card eval-kpi-card">
+                  <span class="eval-kpi-lbl">Última Dose</span>
+                  <div>
+                    <strong class="eval-kpi-val volt" id="appKpiLastDose">—</strong>
+                    <span class="eval-kpi-sub" id="appKpiTotalMg">Acumulado: 0 mg</span>
+                  </div>
+                </div>
+                <div class="card eval-kpi-card">
+                  <span class="eval-kpi-lbl">Peso na Última Aplicação</span>
+                  <div>
+                    <strong class="eval-kpi-val cyan" id="appKpiLastWeight">—</strong>
+                    <span class="eval-kpi-sub" id="appKpiWeightDelta">Variação desde a 1ª: —</span>
+                  </div>
+                </div>
               </div>
-              <span class="badge badge-neutral" id="appHistoryCountBadge">0 registros</span>
-            </div>
-            <div class="table-wrap">
-              <table class="data-table mobile-card-table">
-                <thead>
-                  <tr>
-                    <th>Data</th>
-                    <th>Hora</th>
-                    <th>Dose (mg)</th>
-                    <th>Peso na Aplicação</th>
-                    <th>Intervalo</th>
-                    <th>Observações</th>
-                    <th class="text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody id="applicationsHistoryTbody"></tbody>
-              </table>
-            </div>
-          </div>
-          </div><!-- /#appTabRecords -->
+
+              <div class="app-main-grid">
+                <!-- Formulário de Registro / Edição -->
+                <div class="card app-form-card">
+                  <div class="app-form-top">
+                    <div class="eval-head-row">
+                      <div>
+                        <span class="eyebrow">Novo Registro</span>
+                        <h2 class="eval-title-ico" id="appFormTitle">
+                          <span class="material-symbols-outlined text-cyan" aria-hidden="true">vaccines</span>
+                          <span>Registrar Aplicação</span>
+                        </h2>
+                      </div>
+                      <button type="button" class="btn btn-ghost btn-sm hidden" id="cancelAppEditBtn">Cancelar edição</button>
+                    </div>
+
+                    <form id="applicationForm" class="soc-ch-form">
+                      <input type="hidden" id="appEditId" value="" />
+                      <div class="soc-ch-grid-2">
+                        <div class="soc-ch-field">
+                          <label for="appDate">Data da aplicação *</label>
+                          <input type="date" id="appDate" class="soc-ch-input mono" required />
+                        </div>
+                        <div class="soc-ch-field">
+                          <label for="appTime">Hora da aplicação *</label>
+                          <input type="time" id="appTime" class="soc-ch-input mono" required />
+                        </div>
+                      </div>
+
+                      <div class="soc-ch-grid-2">
+                        <div class="soc-ch-field">
+                          <label for="appDoseMg">Quantidade aplicada (mg) *</label>
+                          <input type="number" id="appDoseMg" class="soc-ch-input mono" step="any" min="0.01" max="1000" required placeholder="Ex.: 2,5" />
+                        </div>
+                        <div class="soc-ch-field">
+                          <label for="appWeightKg">Peso na hora da aplicação (kg)</label>
+                          <input type="number" id="appWeightKg" class="soc-ch-input mono" step="any" min="20" max="400" placeholder="Ex.: 89,5" />
+                        </div>
+                      </div>
+
+                      <div class="soc-ch-field">
+                        <label for="appNotes">Observações (opcional)</label>
+                        <input type="text" id="appNotes" class="soc-ch-input" placeholder="Ex.: local da aplicação, anotações pessoais..." />
+                      </div>
+
+                      <label class="app-sync-check">
+                        <input type="checkbox" id="appSyncWeight" checked />
+                        <span>Também atualizar o peso desta data na aba <strong>Evolução</strong></span>
+                      </label>
+
+                      <button type="submit" class="btn btn-primary app-submit-btn" id="saveAppBtn">
+                        <span class="material-symbols-outlined" aria-hidden="true">vaccines</span>
+                        <span>Salvar Aplicação</span>
+                      </button>
+                    </form>
+                  </div>
+
+                  <p class="app-disclaimer">
+                    <span class="material-symbols-outlined text-cyan" aria-hidden="true">info</span>
+                    <span>Registro pessoal para acompanhamento de datas, quantidades e peso. Este aplicativo não recomenda doses ou ajustes de substâncias — siga sempre orientação médica.</span>
+                  </p>
+                </div>
+
+                <!-- Gráfico Peso x Dose -->
+                <div class="card app-chart-panel">
+                  <div class="eval-head-row">
+                    <div>
+                      <span class="eyebrow">Acompanhamento Visual</span>
+                      <h2>Peso (kg) × Dose (mg) por Aplicação</h2>
+                    </div>
+                  </div>
+                  <div class="app-chart-card">
+                    <div class="app-chart-box">
+                      <canvas id="applicationsChart"></canvas>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Histórico de Aplicações -->
+              <div class="card eval-panel">
+                <div class="eval-head-row">
+                  <div>
+                    <span class="eyebrow">Registro Cronológico</span>
+                    <h2>Histórico de Aplicações</h2>
+                  </div>
+                  <span class="eval-pill-dark" id="appHistoryCountBadge">0 registros</span>
+                </div>
+                <div class="table-wrap">
+                  <table class="app-hist-table mobile-card-table">
+                    <thead>
+                      <tr>
+                        <th>Data</th>
+                        <th>Hora</th>
+                        <th>Dose (mg)</th>
+                        <th>Peso na Aplicação</th>
+                        <th>Intervalo</th>
+                        <th>Observações</th>
+                        <th class="text-right">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody id="applicationsHistoryTbody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div><!-- /#appTabRecords -->
 
           <!-- SUB-ABA 2: CALCULADORA DE RECONSTITUIÇÃO / DILUIÇÃO (U-100) -->
           <div id="appTabCalc" class="hidden">
-            <div class="two-col-layout recon-layout">
+            <div class="app-main-grid recon-layout">
               <!-- Coluna Esquerda: Configurações do Frasco, Diluente, Dose, Seringa e Frequência -->
-              <div class="stack-col">
-                <div class="card">
-                  <div class="card-header-inline">
+              <div class="app-view-stack">
+                <div class="card eval-panel">
+                  <div class="eval-head-row">
                     <div>
                       <span class="eyebrow">Conversão Matemática (Escala U-100)</span>
-                      <h2>🧮 Calculadora de Diluição &amp; Seringa</h2>
+                      <h2 class="eval-title-ico">
+                        <span class="material-symbols-outlined text-cyan" aria-hidden="true">calculate</span>
+                        <span>Calculadora de Diluição &amp; Seringa</span>
+                      </h2>
                     </div>
-                    <button type="button" class="btn btn-ghost btn-xs" id="reconResetBtn" title="Voltar valores padrão">↺ Padrão</button>
+                    <button type="button" class="soc-friends-sec-btn eval-act-btn" id="reconResetBtn" title="Voltar valores padrão">
+                      <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+                      <span>Padrão</span>
+                    </button>
                   </div>
 
                   <!-- 1. Quantidade no frasco (mg) -->
@@ -1951,7 +1986,7 @@
                       <button type="button" class="btn-chip" data-recon-vial="60">60 mg</button>
                     </div>
                     <div class="recon-input-unit">
-                      <input type="number" id="reconVialMg" class="input" min="0.1" step="any" value="60" />
+                      <input type="number" id="reconVialMg" class="soc-ch-input mono" min="0.1" step="any" value="60" />
                       <span class="recon-unit-tag">mg</span>
                     </div>
                   </div>
@@ -1970,12 +2005,12 @@
                       <button type="button" class="btn-chip" data-recon-water="5">5 mL</button>
                     </div>
                     <div class="recon-stepper-row">
-                      <button type="button" class="btn btn-secondary btn-sm" id="reconWaterDecBtn" aria-label="Diminuir 0,5 mL">− 0,5</button>
+                      <button type="button" class="soc-friends-sec-btn recon-step-btn" id="reconWaterDecBtn" aria-label="Diminuir 0,5 mL">− 0,5</button>
                       <div class="recon-input-unit flex-1">
-                        <input type="number" id="reconWaterMl" class="input" min="0.1" step="0.1" value="2" />
+                        <input type="number" id="reconWaterMl" class="soc-ch-input mono" min="0.1" step="0.1" value="2" />
                         <span class="recon-unit-tag">mL</span>
                       </div>
-                      <button type="button" class="btn btn-secondary btn-sm" id="reconWaterIncBtn" aria-label="Aumentar 0,5 mL">+ 0,5</button>
+                      <button type="button" class="soc-friends-sec-btn recon-step-btn" id="reconWaterIncBtn" aria-label="Aumentar 0,5 mL">+ 0,5</button>
                     </div>
                   </div>
 
@@ -1990,12 +2025,12 @@
                       </div>
                     </div>
                     <div class="recon-stepper-row">
-                      <button type="button" class="btn btn-secondary btn-sm" id="reconDoseDecBtn" aria-label="Diminuir dose">− 0,25</button>
+                      <button type="button" class="soc-friends-sec-btn recon-step-btn" id="reconDoseDecBtn" aria-label="Diminuir dose">− 0,25</button>
                       <div class="recon-input-unit flex-1">
-                        <input type="number" id="reconDoseVal" class="input" min="0.01" step="any" value="3" />
+                        <input type="number" id="reconDoseVal" class="soc-ch-input mono" min="0.01" step="any" value="3" />
                         <span class="recon-unit-tag" id="reconDoseUnitLabel">mg</span>
                       </div>
-                      <button type="button" class="btn btn-secondary btn-sm" id="reconDoseIncBtn" aria-label="Aumentar dose">+ 0,25</button>
+                      <button type="button" class="soc-friends-sec-btn recon-step-btn" id="reconDoseIncBtn" aria-label="Aumentar dose">+ 0,25</button>
                     </div>
                   </div>
 
@@ -2027,7 +2062,7 @@
                       <span class="recon-step-num">5</span>
                       <label for="reconFreqSelect"><strong>Frequência de uso (rendimento do frasco)</strong></label>
                     </div>
-                    <select id="reconFreqSelect" class="input">
+                    <select id="reconFreqSelect" class="soc-ch-input">
                       <option value="semana:1" selected>1× por semana</option>
                       <option value="semana:2">2× por semana</option>
                       <option value="semana:3">3× por semana</option>
@@ -2041,19 +2076,24 @@
                 </div>
 
                 <!-- Como o cálculo é feito (fórmula passo a passo ao vivo) -->
-                <div class="card">
-                  <span class="eyebrow">Transparência Matemática</span>
-                  <h3 class="mb-8">Como o cálculo é feito</h3>
+                <div class="card eval-panel">
+                  <div class="eval-head-row">
+                    <div>
+                      <span class="eyebrow">Transparência Matemática</span>
+                      <h2>Como o Cálculo é Feito</h2>
+                    </div>
+                  </div>
                   <div id="reconFormulaBox" class="recon-formula-box"></div>
-                  <p class="muted small mt-12">
-                    ℹ️ Ferramenta estritamente matemática de conversão de concentração e volume na escala U-100 (100 UI = 1 mL). Este aplicativo não prescreve, recomenda ou ajusta doses — confira sempre o cálculo e siga orientação médica.
+                  <p class="app-disclaimer">
+                    <span class="material-symbols-outlined text-cyan" aria-hidden="true">info</span>
+                    <span>Ferramenta estritamente matemática de conversão de concentração e volume na escala U-100 (100 UI = 1 mL). Este aplicativo não prescreve, recomenda ou ajusta doses — confira sempre o cálculo e siga orientação médica.</span>
                   </p>
                 </div>
               </div>
 
               <!-- Coluna Direita: Resultado Visual + Seringa SVG + Métricas + Tabela -->
-              <div class="stack-col">
-                <div class="card recon-result-card">
+              <div class="app-view-stack">
+                <div class="card eval-panel recon-result-card">
                   <div class="recon-hero-top">
                     <span class="eyebrow">Volume na Seringa (U-100)</span>
                     <div class="recon-hero-units" id="reconResultUnits">10 unidades</div>
@@ -2066,46 +2106,50 @@
                     <div class="recon-syringe-meta">
                       <span class="small muted" id="reconSyringeScaleLabel">U-100 · 100 UNIDADES</span>
                       <div class="btn-inline-wrap">
-                        <span class="badge badge-accent" id="reconResultMlPill">0,10 mL</span>
-                        <span class="badge badge-neutral" id="reconResultDosePill">3 mg</span>
+                        <span class="eval-pill-volt" id="reconResultMlPill">0,10 mL</span>
+                        <span class="eval-pill-dark" id="reconResultDosePill">3 mg</span>
                       </div>
                     </div>
                   </div>
 
                   <!-- Avisos de Precisão / Capacidade -->
-                  <div id="reconWarningsBox" class="mt-12"></div>
+                  <div id="reconWarningsBox"></div>
 
                   <!-- Grid 2x2 de Métricas -->
-                  <div class="recon-metrics-grid mt-16">
+                  <div class="recon-metrics-grid">
                     <div class="recon-metric-box">
-                      <span class="small muted">Concentração</span>
-                      <strong id="reconMetricConc">30 mg/mL</strong>
+                      <span class="eval-kpi-lbl">Concentração</span>
+                      <strong class="recon-metric-val" id="reconMetricConc">30 mg/mL</strong>
                     </div>
                     <div class="recon-metric-box">
-                      <span class="small muted">1 unidade (UI) =</span>
-                      <strong id="reconMetricPerUnit">300 mcg</strong>
+                      <span class="eval-kpi-lbl">1 unidade (UI) =</span>
+                      <strong class="recon-metric-val cyan" id="reconMetricPerUnit">300 mcg</strong>
                     </div>
                     <div class="recon-metric-box">
-                      <span class="small muted">Doses por frasco</span>
-                      <strong id="reconMetricDoses">20 doses</strong>
+                      <span class="eval-kpi-lbl">Doses por frasco</span>
+                      <strong class="recon-metric-val" id="reconMetricDoses">20 doses</strong>
                     </div>
                     <div class="recon-metric-box">
-                      <span class="small muted">Frasco dura</span>
-                      <strong id="reconMetricDuration">20 semanas</strong>
+                      <span class="eval-kpi-lbl">Frasco dura</span>
+                      <strong class="recon-metric-val volt" id="reconMetricDuration">20 semanas</strong>
                     </div>
                   </div>
 
-                  <div class="form-actions mt-16">
-                    <button type="button" class="btn btn-primary btn-full" id="reconApplyToFormBtn">⬇️ Usar esta dose no registro de aplicação</button>
-                  </div>
+                  <button type="button" class="btn btn-primary app-submit-btn" id="reconApplyToFormBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">save</span>
+                    <span>Usar esta dose no registro de aplicação</span>
+                  </button>
                 </div>
 
                 <!-- Tabela Expansível Unidades -> mL -> Dose -->
-                <div class="card">
+                <div class="card recon-table-card">
                   <details id="reconRefTableDetails">
                     <summary class="recon-table-summary">
-                      <span>📊 Tabela rápida: Unidades (UI) → mL → Dose</span>
-                      <span class="small muted">clique para abrir</span>
+                      <span class="recon-table-summary-left">
+                        <span class="material-symbols-outlined text-cyan" aria-hidden="true">table_chart</span>
+                        <span>Tabela rápida: Unidades (UI) → mL → Dose</span>
+                      </span>
+                      <span class="recon-table-summary-hint">clique para abrir</span>
                     </summary>
                     <div class="table-wrap mt-12" style="max-height:300px;overflow-y:auto;">
                       <table class="data-table compact-table">
@@ -4067,19 +4111,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=98"></script>
-  <script src="exercises-db.js?v=98"></script>
-  <script src="data.js?v=98"></script>
-  <script src="api.js?v=98"></script>
-  <script src="parser.js?v=98"></script>
-  <script src="assessment.js?v=98"></script>
-  <script src="exercises.js?v=98"></script>
-  <script src="gps-tracker.js?v=98"></script>
-  <script src="run-stickers.js?v=98"></script>
-  <script src="calisthenics.js?v=98"></script>
-  <script src="cloud.js?v=98"></script>
-  <script src="assistant.js?v=98"></script>
-  <script src="social.js?v=98"></script>
-  <script src="app.js?v=98"></script>
+  <script src="taco-db.js?v=99"></script>
+  <script src="exercises-db.js?v=99"></script>
+  <script src="data.js?v=99"></script>
+  <script src="api.js?v=99"></script>
+  <script src="parser.js?v=99"></script>
+  <script src="assessment.js?v=99"></script>
+  <script src="exercises.js?v=99"></script>
+  <script src="gps-tracker.js?v=99"></script>
+  <script src="run-stickers.js?v=99"></script>
+  <script src="calisthenics.js?v=99"></script>
+  <script src="cloud.js?v=99"></script>
+  <script src="assistant.js?v=99"></script>
+  <script src="social.js?v=99"></script>
+  <script src="app.js?v=99"></script>
 </body>
 </html>

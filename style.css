@@ -10462,3 +10462,301 @@ html, body {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
+
+/* APLICAÇÃO PERFORMANCE ATLÉTICA (v99) */
+.app-view-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.eval-kpi-val.cyan { color: var(--blue); }
+.app-video-banner {
+  padding: 16px 18px !important;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.app-video-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+.app-video-ico-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.app-video-ico-box .material-symbols-outlined { font-size: 24px; }
+.app-video-left h2 {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin: 0 0 2px;
+  line-height: 1.15;
+}
+.app-video-left p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.app-video-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.app-video-btn .material-symbols-outlined { font-size: 17px; }
+.app-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.app-subtabs .tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 9px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.app-subtabs .tab-btn .material-symbols-outlined { font-size: 17px; }
+.app-subtabs .tab-btn:hover { border-color: var(--accent); }
+.app-subtabs .tab-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #1A2E05);
+  font-weight: 700;
+}
+.app-subtabs .tab-btn.active .material-symbols-outlined { color: inherit; }
+.app-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 20px;
+  align-items: stretch;
+}
+@media (max-width: 1024px) {
+  .app-main-grid { grid-template-columns: 1fr; }
+}
+.app-form-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+}
+.app-form-top {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.app-sync-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.app-sync-check input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+}
+.app-submit-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  font-size: 12.5px;
+}
+.app-submit-btn .material-symbols-outlined { font-size: 17px; }
+.app-disclaimer {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.app-disclaimer .material-symbols-outlined { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+.app-chart-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.app-chart-card {
+  flex: 1;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+}
+.app-chart-box {
+  position: relative;
+  width: 100%;
+  height: 270px;
+}
+.app-hist-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.app-hist-table th {
+  padding: 10px 8px;
+  text-align: left;
+  font-weight: 500;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+.app-hist-table th.text-right { text-align: right; }
+.app-hist-table td {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+.app-hist-table tbody tr:last-child td { border-bottom: none; }
+.app-td-bold {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.app-td-muted {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.app-td-notes {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+.app-td-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* CALCULADORA DE DILUIÇÃO U-100 PERFORMANCE ATLÉTICA (v99) */
+#appTabCalc .recon-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent, #1A2E05);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+#appTabCalc .recon-step-btn {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  padding: 9px 12px;
+  flex-shrink: 0;
+}
+#appTabCalc .recon-hero-units {
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 700;
+  color: var(--accent);
+  line-height: 1.05;
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+#appTabCalc .recon-syringe-stage {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+#appTabCalc .recon-syringe-meta {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 10px;
+  font-family: var(--font-mono);
+}
+#appTabCalc .recon-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#appTabCalc .recon-metric-box {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+}
+#appTabCalc .recon-metric-val {
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+#appTabCalc .recon-metric-val.volt { color: var(--accent); }
+#appTabCalc .recon-metric-val.cyan { color: var(--blue); }
+#appTabCalc .recon-cap-btn {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-family: var(--font-mono);
+}
+#appTabCalc .recon-cap-btn.active {
+  border: 2px solid var(--accent);
+}
+#appTabCalc .recon-cap-btn.active strong { color: var(--accent); }
+#appTabCalc .recon-table-card {
+  padding: 14px 18px !important;
+}
+#appTabCalc .recon-table-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 12px;
+}
+#appTabCalc .recon-table-summary-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+#appTabCalc .recon-table-summary-left .material-symbols-outlined { font-size: 18px; }
+#appTabCalc .recon-table-summary-hint {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}

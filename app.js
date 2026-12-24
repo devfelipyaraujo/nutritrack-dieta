@@ -3650,9 +3650,11 @@
       UI.charts.applications = null;
     }
 
-    const styles = getComputedStyle(document.documentElement);
-    const textColor = styles.getPropertyValue('--text-secondary').trim() || '#94a3b8';
-    const gridColor = styles.getPropertyValue('--border').trim() || 'rgba(148,163,184,0.15)';
+    const isDark = document.documentElement.dataset.theme !== 'light';
+    const textColor = isDark ? '#94A3B8' : '#475569';
+    const legendColor = isDark ? '#F1F5F9' : '#0F172A';
+    const gridColor = isDark ? '#263042' : 'rgba(148,163,184,0.22)';
+    const pointBorder = isDark ? '#1A2130' : '#FFFFFF';
 
     if (!chronoList || chronoList.length === 0) {
       UI.charts.applications = new Chart(canvas, {
@@ -3682,11 +3684,11 @@
         label: 'Dose (mg)',
         data: doseData,
         yAxisID: 'yDose',
-        backgroundColor: 'rgba(16, 185, 129, 0.35)',
-        borderColor: '#10b981',
+        backgroundColor: 'rgba(163, 230, 53, 0.22)',
+        borderColor: '#A3E635',
         borderWidth: 1.5,
-        borderRadius: 6,
-        maxBarThickness: 34,
+        borderRadius: 4,
+        maxBarThickness: 32,
         order: 2
       }
     ];
@@ -3697,12 +3699,15 @@
         label: 'Peso (kg)',
         data: weightData,
         yAxisID: 'yWeight',
-        borderColor: '#38bdf8',
-        backgroundColor: 'rgba(56, 189, 248, 0.16)',
+        borderColor: '#22D3EE',
+        backgroundColor: 'rgba(34, 211, 238, 0.14)',
         borderWidth: 2.5,
-        pointRadius: 4,
+        pointBackgroundColor: '#22D3EE',
+        pointBorderColor: pointBorder,
+        pointBorderWidth: 2,
+        pointRadius: 4.5,
         pointHoverRadius: 6,
-        tension: 0.25,
+        tension: 0.28,
         spanGaps: true,
         order: 1
       });
@@ -3715,7 +3720,14 @@
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { labels: { color: textColor, usePointStyle: true } },
+          legend: {
+            labels: {
+              color: legendColor,
+              usePointStyle: true,
+              padding: 16,
+              font: { family: "'Inter', sans-serif", size: 12, weight: '500' }
+            }
+          },
           tooltip: {
             callbacks: {
               label: (ctx) => {
@@ -3728,21 +3740,22 @@
           }
         },
         scales: {
-          x: { ticks: { color: textColor }, grid: { display: false } },
+          x: {
+            ticks: { color: textColor, font: { family: "'JetBrains Mono', monospace", size: 10 } },
+            grid: { display: false }
+          },
           yDose: {
             type: 'linear',
             position: 'left',
             beginAtZero: true,
-            title: { display: true, text: 'mg', color: textColor },
-            ticks: { color: textColor },
+            ticks: { color: textColor, font: { family: "'JetBrains Mono', monospace", size: 10 } },
             grid: { color: gridColor }
           },
           ...(hasWeights ? {
             yWeight: {
               type: 'linear',
               position: 'right',
-              title: { display: true, text: 'kg', color: '#38bdf8' },
-              ticks: { color: '#38bdf8' },
+              ticks: { color: '#22D3EE', font: { family: "'JetBrains Mono', monospace", size: 10 } },
               grid: { drawOnChartArea: false }
             }
           } : {})
@@ -3833,15 +3846,21 @@
 
       tbody.innerHTML = sortedDesc.map((a) => `
         <tr>
-          <td data-label="Data"><strong>${formatDateBR(a.date)}</strong></td>
-          <td data-label="Hora">${escapeHtml(a.time || '—')}</td>
-          <td data-label="Dose"><span class="badge badge-accent">${formatNumber(a.doseMg, 2)} mg</span></td>
-          <td data-label="Peso">${a.weightKg !== null && a.weightKg !== undefined ? `<strong>${formatNumber(a.weightKg, 1)} kg</strong>` : '<span class="muted">—</span>'}</td>
-          <td data-label="Intervalo" class="small muted">${escapeHtml(intervalById[a.id] || '—')}</td>
-          <td data-label="Observações" class="small muted">${a.notes ? escapeHtml(a.notes) : '—'}</td>
+          <td data-label="Data" class="app-td-bold">${formatDateBR(a.date)}</td>
+          <td data-label="Hora" class="app-td-muted">${escapeHtml(a.time || '—')}</td>
+          <td data-label="Dose"><span class="eval-pill-volt">${formatNumber(a.doseMg, 2)} mg</span></td>
+          <td data-label="Peso" class="app-td-bold">${a.weightKg !== null && a.weightKg !== undefined ? `${formatNumber(a.weightKg, 1)} kg` : '<span class="app-td-muted">—</span>'}</td>
+          <td data-label="Intervalo" class="app-td-muted">${escapeHtml(intervalById[a.id] || '—')}</td>
+          <td data-label="Observações" class="app-td-notes">${a.notes ? escapeHtml(a.notes) : '—'}</td>
           <td data-label="Ações" class="text-right mobile-actions-cell" style="white-space:nowrap;">
-            <button type="button" class="icon-btn" data-edit-app="${a.id}" title="Editar">✏️</button>
-            <button type="button" class="icon-btn" data-del-app="${a.id}" title="Excluir">🗑️</button>
+            <div class="app-td-actions">
+              <button type="button" class="hist-meal-act" data-edit-app="${a.id}" title="Editar" aria-label="Editar registro">
+                <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+              </button>
+              <button type="button" class="hist-meal-act danger" data-del-app="${a.id}" title="Excluir" aria-label="Excluir registro">
+                <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+              </button>
+            </div>
           </td>
         </tr>
       `).join('');
