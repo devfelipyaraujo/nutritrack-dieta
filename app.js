@@ -10058,9 +10058,25 @@
   const STRAVA_EDGE_URL = 'https://rugsekojmcmqcfxborlh.supabase.co/functions/v1/strava-import';
   const STRAVA_SUPABASE_ANON = 'sb_publishable_R3tq-YMGNdqBwmMQr5MDrg_KXpp6CTM';
 
+  // Captura o retorno OAuth do Strava ANTES de o Supabase/Cloud inicializar
+  let capturedStravaReturn = null;
+  try {
+    const initParams = new URLSearchParams(window.location.search || '');
+    const initCode = initParams.get('code');
+    const initErr = initParams.get('error');
+    const initScope = initParams.get('scope') || '';
+    const wasPending = sessionStorage.getItem('nt_strava_oauth_pending') === '1';
+    if ((initCode || initErr) && (wasPending || initScope.includes('activity'))) {
+      capturedStravaReturn = { code: initCode, error: initErr };
+      sessionStorage.removeItem('nt_strava_oauth_pending');
+      const cleanUrl = `${window.location.origin}${window.location.pathname}${window.location.hash || ''}`;
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+  } catch { /* ignore */ }
+
   async function getValidCloudTokenForStrava() {
     if (!Cloud || typeof Cloud.getAccessToken !== 'function') return null;
-    for (let attempt = 0; attempt < 10; attempt++) {
+    for (let attempt = 0; attempt < 15; attempt++) {
       const tok = await Cloud.getAccessToken();
       if (tok) return tok;
       await new Promise((r) => setTimeout(r, 350));
@@ -10108,27 +10124,15 @@
   }
 
   async function checkStravaOAuthReturn() {
-    const params = new URLSearchParams(window.location.search || '');
-    const code = params.get('code');
-    const errParam = params.get('error');
-    const scopeParam = params.get('scope') || '';
-    let pending = false;
-    try { pending = sessionStorage.getItem('nt_strava_oauth_pending') === '1'; } catch {}
-
-    if (!code && !errParam) return;
-    if (!pending && !scopeParam.includes('activity')) return;
-
-    try { sessionStorage.removeItem('nt_strava_oauth_pending'); } catch {}
-    // Limpa query string da URL para evitar reprocessamento no F5
-    try {
-      const cleanUrl = `${window.location.origin}${window.location.pathname}${window.location.hash || ''}`;
-      window.history.replaceState({}, document.title, cleanUrl);
-    } catch {}
+    if (!capturedStravaReturn) return;
+    const { code, error: errParam } = capturedStravaReturn;
+    capturedStravaReturn = null;
 
     if (errParam) {
       showToast('Autorização do Strava cancelada.', 'warn');
       return;
     }
+    if (!code) return;
 
     switchView('running');
     showToast('🔄 Importando suas corridas do Strava...', 'info');

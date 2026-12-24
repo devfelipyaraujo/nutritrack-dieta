@@ -62,11 +62,20 @@
         return;
       }
 
+      let isStravaCallback = false;
+      try {
+        const sp = new URLSearchParams(global.location?.search || '');
+        const hasCode = Boolean(sp.get('code'));
+        const hasActivityScope = (sp.get('scope') || '').includes('activity');
+        const pendingFlag = global.sessionStorage?.getItem('nt_strava_oauth_pending') === '1';
+        isStravaCallback = hasCode && (hasActivityScope || pendingFlag);
+      } catch { /* ignore */ }
+
       this.client = global.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
         auth: {
           persistSession: true,
           autoRefreshToken: true,
-          detectSessionInUrl: true
+          detectSessionInUrl: !isStravaCallback
         }
       });
 

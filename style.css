@@ -11812,6 +11812,13 @@ html, body {
 .run-strava-btn .material-symbols-outlined {
   font-size: 16px;
 }
+.brand-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+  display: block;
+}
 
 @media (max-width: 1180px) {
   .dash-row-1-v2 { grid-template-columns: 1fr 1fr; }
