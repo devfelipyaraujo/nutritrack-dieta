@@ -3548,7 +3548,9 @@
     $('profFiberGoal').value = p.fiberGoal || 28;
     $('profWaterGoal').value = p.waterGoalLiters || 2.5;
 
-    $('usdaApiKeyInput').value = (Store.getUsdaApiKey ? Store.getUsdaApiKey() : '') || '';
+    if ($('usdaApiKeyInput')) {
+      $('usdaApiKeyInput').value = (Store.getUsdaApiKey ? Store.getUsdaApiKey() : '') || '';
+    }
     renderProfileEnergyBreakdown(p);
     renderProfileHeroStrip(p);
     applyTheme(Store.state.settings.theme || 'dark');
@@ -9653,10 +9655,12 @@
       renderSidebarGoals();
     });
 
-    $('saveApiSettingsBtn').addEventListener('click', () => {
-      if (Store.setUsdaApiKey) Store.setUsdaApiKey($('usdaApiKeyInput').value.trim());
-      showToast('Chave salva somente neste aparelho (fora de backups e da nuvem)!');
-    });
+    if ($('saveApiSettingsBtn') && $('usdaApiKeyInput')) {
+      $('saveApiSettingsBtn').addEventListener('click', () => {
+        if (Store.setUsdaApiKey) Store.setUsdaApiKey($('usdaApiKeyInput').value.trim());
+        showToast('Chave salva somente neste aparelho (fora de backups e da nuvem)!');
+      });
+    }
 
     $('importJsonInput').addEventListener('change', (e) => {
       const file = e.target.files[0];
