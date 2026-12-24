@@ -356,10 +356,28 @@
     return `${y}-${m}-${day}`;
   }
 
+  const NOTIF_MAX_AGE_DAYS = 5;
+  const NOTIF_MAX_AGE_MS = NOTIF_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+
+  function isNotificationExpired(n, nowMs = Date.now()) {
+    if (!n || !n.created_at) return false;
+    const createdMs = new Date(n.created_at).getTime();
+    if (Number.isNaN(createdMs)) return false;
+    return (nowMs - createdMs) > NOTIF_MAX_AGE_MS;
+  }
+
+  function getActiveNotifications(items = State.notifications?.items || []) {
+    const nowMs = Date.now();
+    return (items || []).filter((n) => !isNotificationExpired(n, nowMs));
+  }
+
   async function refreshNotifications() {
     if (!getUser()) return;
     try {
-      State.notifications = (await rpc('social_get_notifications', { p_limit: 40 })) || { unread_count: 0, items: [] };
+      const raw = (await rpc('social_get_notifications', { p_limit: 40 })) || { unread_count: 0, items: [] };
+      const activeItems = getActiveNotifications(raw.items || []);
+      const activeUnread = activeItems.filter((i) => !i.read_at).length;
+      State.notifications = { unread_count: activeUnread, items: activeItems };
     } catch {
       State.notifications = { unread_count: 0, items: [] };
     }
@@ -612,7 +630,7 @@
     const enabledCount = Object.values(State.privacy || {}).filter(Boolean).length;
     const activeChallenges = State.challenges.filter((c) => c.status === 'active').length;
     const pendingReqs = State.requests.received.length;
-    const recentNotifs = (State.notifications.items || []).slice(0, 5);
+    const recentNotifs = getActiveNotifications().slice(0, 5);
 
     root.innerHTML = `
       <div class="soc-overview-stack">
@@ -675,13 +693,13 @@
         <section class="card soc-notifs-card">
           <div class="card-header-inline compact">
             <div>
-              <span class="eyebrow">Atividade Recente</span>
+              <span class="eyebrow">Atividade Recente · Últimos ${NOTIF_MAX_AGE_DAYS} dias</span>
               <h2>Notificações Sociais</h2>
             </div>
             <button type="button" class="soc-ver-todas-btn" id="socialOverviewAllNotifsBtn">Ver todas</button>
           </div>
           ${recentNotifs.length === 0
-            ? `<p class="muted small">Nenhuma notificação ainda. Pesquise amigos pelo nome, @username ou código público para começar!</p>`
+            ? `<p class="muted small">Nenhuma atividade recente nos últimos ${NOTIF_MAX_AGE_DAYS} dias. Pesquise amigos pelo nome, @username ou código público para começar!</p>`
             : `<div class="soc-notif-list">
                 ${recentNotifs.map((n) => {
                   const vis = getNotificationVisual(n);
@@ -2645,8 +2663,8 @@
     const title = $('socialModalTitle');
     if (!modal || modal.classList.contains('hidden') || !body || title?.textContent !== 'Notificações Sociais') return;
 
-    const allItems = State.notifications.items || [];
-    const unreadTotal = State.notifications.unread_count ?? allItems.filter((i) => !i.read_at).length;
+    const allItems = getActiveNotifications();
+    const unreadTotal = allItems.filter((i) => !i.read_at).length;
     const activeFilter = State.notifFilter || 'all';
 
     const filtered = allItems.filter((n) => {
