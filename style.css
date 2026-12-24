@@ -11847,6 +11847,7 @@ html, body {
   flex-direction: column;
   max-height: 84vh;
   background: var(--bg-surface);
+  color-scheme: dark;
 }
 .snotif-header {
   padding: 16px;
@@ -11918,6 +11919,11 @@ html, body {
   align-items: center;
   gap: 6px;
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.snotif-filters::-webkit-scrollbar {
+  display: none;
 }
 .snotif-filter-btn {
   padding: 6px 12px;
@@ -11941,10 +11947,26 @@ html, body {
 .snotif-scroll {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 16px;
   display: flex;
   flex-direction: column;
   gap: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: #263042 transparent;
+}
+.snotif-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.snotif-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.snotif-scroll::-webkit-scrollbar-thumb {
+  background: #263042;
+  border-radius: 999px;
+}
+.snotif-scroll::-webkit-scrollbar-thumb:hover {
+  background: #3b4b66;
 }
 .snotif-group {
   display: flex;
