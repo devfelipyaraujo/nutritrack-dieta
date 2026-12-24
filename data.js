@@ -88,13 +88,13 @@
       const [mStr, sStr] = str.split(':');
       const m = Number(mStr);
       const s = Number(sStr || 0);
-      if (Number.isFinite(m) && Number.isFinite(s) && m >= 2 && m <= 20 && s >= 0 && s < 60) {
-        return Number((m + (s / 60)).toFixed(2));
+      if (Number.isFinite(m) && Number.isFinite(s) && m >= 1 && m <= 60 && s >= 0 && s < 60) {
+        return Number((m + (s / 60)).toFixed(4));
       }
       return null;
     }
     const n = Number(str);
-    return Number.isFinite(n) && n >= 2 && n <= 20 ? Number(n.toFixed(2)) : null;
+    return Number.isFinite(n) && n >= 1 && n <= 60 ? Number(n.toFixed(4)) : null;
   }
 
   function formatPaceDisplay(paceVal) {
@@ -230,6 +230,70 @@
      * Gasto adicional detalhado de corrida/cardio (líquido acima do repouso)
      * Usa distância (km), peso (kg) e fator de intensidade ajustado pelo pace (min/km).
      */
+    /**
+     * Resolve automaticamente o 3º valor da tríade de cardio (Distância km, Ritmo min/km, Tempo s)
+     * quando quaisquer 2 campos válidos são informados.
+     */
+    solveCardioTriad({ distanceKm = 0, pace = '', durationSec = 0, editedOrder = [] } = {}) {
+      const dist = Math.max(0, Number(String(distanceKm ?? 0).replace(',', '.')) || 0);
+      const paceMin = parsePaceToMinutes(pace);
+      const dur = Math.max(0, Math.round(Number(durationSec) || 0));
+
+      const fmtPace = (mins) => {
+        if (!Number.isFinite(mins) || mins <= 0) return '';
+        const totalSec = Math.max(1, Math.round(mins * 60));
+        const pm = Math.floor(totalSec / 60);
+        const ps = totalSec % 60;
+        return `${pm}:${String(ps).padStart(2, '0')}`;
+      };
+      const fmtDur = (sec) => {
+        const s = Math.max(0, Math.round(sec));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const rem = s % 60;
+        if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+      };
+
+      const order = Array.isArray(editedOrder) ? editedOrder.filter((k) => k === 'dist' || k === 'pace' || k === 'dur') : [];
+      const recentTwo = order.slice(-2);
+      let target = null;
+      if (recentTwo.length >= 2) {
+        target = ['dist', 'pace', 'dur'].find((k) => !recentTwo.includes(k)) || null;
+      } else {
+        const hasDist = dist > 0;
+        const hasPace = paceMin !== null && paceMin > 0;
+        const hasDur = dur > 0;
+        if (hasDist && hasPace && !hasDur) target = 'dur';
+        else if (hasDist && hasDur && !hasPace) target = 'pace';
+        else if (hasPace && hasDur && !hasDist) target = 'dist';
+      }
+
+      if (target === 'dur' && dist > 0 && paceMin !== null && paceMin > 0) {
+        const calcDur = Math.max(1, Math.round(dist * paceMin * 60));
+        return { computedField: 'dur', distanceKm: dist, pace: fmtPace(paceMin), durationSec: calcDur, durationText: fmtDur(calcDur) };
+      }
+      if (target === 'pace' && dist > 0 && dur > 0) {
+        const calcPaceMin = (dur / 60) / dist;
+        if (calcPaceMin >= 1 && calcPaceMin <= 60) {
+          return { computedField: 'pace', distanceKm: dist, pace: fmtPace(calcPaceMin), durationSec: dur, durationText: fmtDur(dur) };
+        }
+      }
+      if (target === 'dist' && paceMin !== null && paceMin > 0 && dur > 0) {
+        const calcDist = Number(((dur / 60) / paceMin).toFixed(2));
+        if (calcDist > 0) {
+          return { computedField: 'dist', distanceKm: calcDist, pace: fmtPace(paceMin), durationSec: dur, durationText: fmtDur(dur) };
+        }
+      }
+      return {
+        computedField: null,
+        distanceKm: dist,
+        pace: paceMin !== null ? fmtPace(paceMin) : String(pace || '').trim(),
+        durationSec: dur,
+        durationText: dur > 0 ? fmtDur(dur) : ''
+      };
+    },
+
     estimateTreadmillAcsmKcal({ weightKg, speedKmh, inclinePct = 0, durationMin, activityType = 'caminhada' }) {
       const w = Math.max(20, Number(weightKg) || 75);
       const spd = Math.max(0, Number(speedKmh) || 0);
@@ -2917,15 +2981,26 @@
         inclinePct = Number(parsedInc.toFixed(1));
       }
 
-      let distanceKm = Number(entry.distanceKm) || 0;
+      let distanceKm = Number(String(entry.distanceKm ?? 0).replace(',', '.')) || 0;
       let durationSec = Math.max(0, Math.round(Number(entry.durationSec) || 0));
       let speedKmh = Math.max(0, Number(String(entry.speedKmh || 0).replace(',', '.')) || 0);
+      let pace = (entry.pace || '').trim();
+      const paceMin = parsePaceToMinutes(pace);
+
+      // Completa automaticamente o 3º campo da tríade (Distância, Ritmo, Tempo)
+      if (distanceKm > 0 && paceMin > 0 && durationSec <= 0) {
+        durationSec = Math.max(1, Math.round(distanceKm * paceMin * 60));
+      } else if (durationSec > 0 && paceMin > 0 && distanceKm <= 0) {
+        distanceKm = (durationSec / 60) / paceMin;
+      }
 
       if (isTreadmill) {
         if (distanceKm <= 0 && speedKmh > 0 && durationSec > 0) {
           distanceKm = speedKmh * (durationSec / 3600);
         } else if (speedKmh <= 0 && distanceKm > 0 && durationSec > 0) {
           speedKmh = distanceKm / (durationSec / 3600);
+        } else if (speedKmh <= 0 && paceMin > 0) {
+          speedKmh = 60 / paceMin;
         } else if (durationSec <= 0 && distanceKm > 0 && speedKmh > 0) {
           durationSec = Math.round((distanceKm / speedKmh) * 3600);
         }
@@ -2934,11 +3009,10 @@
       if (distanceKm <= 0 && durationSec <= 0) {
         throw new Error('Informe ao menos a distância (km) ou o tempo decorrido.');
       }
-      if (isTreadmill && speedKmh <= 0 && !entry.pace) {
-        throw new Error('Para esteira, informe a velocidade (km/h) ou distância + tempo decorrido.');
+      if (isTreadmill && speedKmh <= 0 && !pace) {
+        throw new Error('Para esteira, informe ao menos dois campos entre distância, ritmo e tempo.');
       }
 
-      let pace = (entry.pace || '').trim();
       if (!pace && distanceKm > 0 && durationSec > 0) {
         const secPerKm = Math.round(durationSec / distanceKm);
         const pm = Math.floor(secPerKm / 60);
@@ -2946,6 +3020,9 @@
         pace = `${pm}:${String(ps).padStart(2, '0')}`;
       } else if (!pace && speedKmh > 0) {
         const secPerKm = Math.round(3600 / speedKmh);
+        pace = `${Math.floor(secPerKm / 60)}:${String(secPerKm % 60).padStart(2, '0')}`;
+      } else if (pace && paceMin > 0 && !pace.includes(':')) {
+        const secPerKm = Math.round(paceMin * 60);
         pace = `${Math.floor(secPerKm / 60)}:${String(secPerKm % 60).padStart(2, '0')}`;
       }
 

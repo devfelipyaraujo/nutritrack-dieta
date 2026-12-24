@@ -151,3 +151,23 @@ test('Alertas de água: pausa automaticamente ao atingir/superar meta diária no
   assert.match(patchJs, /cancelDeliveredWaterNotifications\(ctx\)/);
   assert.match(patchJs, /KEY_WATER_GOAL_MET_DATE/);
 });
+
+test('Cardio manual: cálculo bidirecional automático entre distância, ritmo e tempo (3 vias)', () => {
+  const { Calc } = loadCalcAndParser();
+
+  // 1) Distância (5 km) + Ritmo (7 min/km) -> Tempo (35:00)
+  const r1 = Calc.solveCardioTriad({ distanceKm: 5, pace: '7', durationSec: 0, editedOrder: ['dist', 'pace'] });
+  assert.equal(r1.computedField, 'dur');
+  assert.equal(r1.durationSec, 2100);
+  assert.equal(r1.durationText, '35:00');
+
+  // 2) Distância (5 km) + Tempo (35 min = 2100s) -> Ritmo (7:00)
+  const r2 = Calc.solveCardioTriad({ distanceKm: 5, pace: '', durationSec: 2100, editedOrder: ['dist', 'dur'] });
+  assert.equal(r2.computedField, 'pace');
+  assert.equal(r2.pace, '7:00');
+
+  // 3) Ritmo (7 min/km) + Tempo (35 min = 2100s) -> Distância (5.00 km)
+  const r3 = Calc.solveCardioTriad({ distanceKm: 0, pace: '7', durationSec: 2100, editedOrder: ['pace', 'dur'] });
+  assert.equal(r3.computedField, 'dist');
+  assert.equal(r3.distanceKm, 5);
+});

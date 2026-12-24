@@ -2224,6 +2224,25 @@
         } catch (err) { toast(err.message, 'error'); }
       });
     });
+    root.querySelectorAll('[data-ch-delete]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const isCreator = btn.dataset.chCreator === '1';
+        const msg = isCreator
+          ? 'Excluir este desafio permanentemente? Ele será removido da lista e do histórico de todos os participantes.'
+          : 'Remover este desafio da sua lista e do seu histórico?';
+        if (!confirm(msg)) return;
+        btn.disabled = true;
+        try {
+          const res = await rpc('social_delete_challenge', { p_challenge_id: btn.dataset.chDelete });
+          toast(res?.action === 'deleted' ? 'Desafio excluído permanentemente.' : 'Desafio removido da sua lista.');
+          await refreshChallenges();
+          render();
+        } catch (err) {
+          toast(err.message, 'error');
+          btn.disabled = false;
+        }
+      });
+    });
   }
 
   function renderChallengeCardHtml(c) {
@@ -2348,11 +2367,15 @@
           </div>
         ` : ''}
 
-        ${isCreator && c.status === 'active' ? `
-          <div class="soc-ch-card-footer">
+        <div class="soc-ch-card-footer">
+          ${isCreator && c.status === 'active' ? `
             <button type="button" class="soc-friend-link-block" data-ch-cancel="${esc(c.id)}">Cancelar desafio</button>
-          </div>
-        ` : ''}
+          ` : ''}
+          <button type="button" class="soc-ch-delete-btn" data-ch-delete="${esc(c.id)}" data-ch-creator="${isCreator ? '1' : '0'}" title="${isCreator ? 'Excluir desafio permanentemente' : 'Remover desafio da sua lista'}">
+            <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+            <span>${isCreator ? 'Excluir desafio' : 'Remover da lista'}</span>
+          </button>
+        </div>
       </article>
     `;
   }

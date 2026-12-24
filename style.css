@@ -9345,7 +9345,32 @@ html, body {
 .soc-ch-card-footer {
   display: flex;
   justify-content: flex-end;
-  padding-top: 2px;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid rgba(38, 48, 66, 0.55);
+}
+.soc-ch-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(251, 113, 133, 0.35);
+  background: rgba(251, 113, 133, 0.08);
+  color: #fb7185;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.soc-ch-delete-btn:hover {
+  background: rgba(251, 113, 133, 0.18);
+  border-color: rgba(251, 113, 133, 0.6);
+}
+.soc-ch-delete-btn .material-symbols-outlined {
+  font-size: 16px;
 }
 
 /* SOCIAL — EVOLUÇÃO DO AMIGO PERFORMANCE ATLÉTICA (v93) */
