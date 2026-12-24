@@ -12669,6 +12669,33 @@ html, body {
   .prof-v2-subbox.col-8 { grid-column: span 12; }
 }
 
+/* ==========================================================================
+   GARANTIA GLOBAL DE CONTRASTE EM SELECTS E CONTROLES NATIVOS (v117)
+   ========================================================================== */
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+}
+select,
+select.input,
+select.prof-v2-inp,
+select.soc-ch-input {
+  color-scheme: dark;
+}
+html[data-theme="light"] select,
+html[data-theme="light"] select.input,
+html[data-theme="light"] select.prof-v2-inp,
+html[data-theme="light"] select.soc-ch-input {
+  color-scheme: light;
+}
+select option,
+select optgroup {
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
 @media (max-width: 1180px) {
   .dash-row-1-v2 { grid-template-columns: 1fr 1fr; }
   .dash-row-1-v2 .daily-weight-card { grid-column: 1 / -1; }
