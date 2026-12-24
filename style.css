@@ -2946,10 +2946,10 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 @media (max-width: 820px) {
   .quick-fab-wrap {
     right: 14px;
-    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    bottom: 64px;
   }
   .toast-container {
-    bottom: 136px;
+    bottom: 124px;
   }
 }
 
@@ -3453,7 +3453,7 @@ html, body {
   }
   .main-area {
     margin-left: 0;
-    padding-bottom: 72px;
+    padding-bottom: 60px;
   }
   .mobile-menu-btn {
     display: inline-flex;
@@ -3500,8 +3500,8 @@ html, body {
     bottom: 0;
     left: 0;
     right: 0;
-    min-height: 62px;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    min-height: 54px;
+    padding: 4px 0 4px;
     background: var(--bg-surface);
     border-top: 1px solid var(--border);
     z-index: 30;
@@ -5588,14 +5588,19 @@ html, body {
   color: var(--text-secondary);
 }
 
-/* Safe-area & rolagem confortável da sidebar no celular / APK Android (v68) */
+/* Safe-area & rolagem confortável da sidebar no celular / APK Android (v68/v127) */
 .sidebar {
   overflow-y: auto;
   padding-top: max(16px, env(safe-area-inset-top));
   padding-bottom: max(18px, env(safe-area-inset-bottom));
 }
 .mobile-bottom-nav {
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: 4px;
+}
+@supports (-webkit-touch-callout: none) {
+  .mobile-bottom-nav {
+    padding-bottom: max(4px, env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* ==========================================================================

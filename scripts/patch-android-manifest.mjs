@@ -1112,7 +1112,7 @@ public class MainActivity extends BridgeActivity {
             ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
                 Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
                 v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
-                return insets;
+                return WindowInsetsCompat.CONSUMED;
             });
             ViewCompat.requestApplyInsets(content);
         }
