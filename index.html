@@ -12,16 +12,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NutriTrack" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=118" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=118" />
-  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=118" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=118" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=119" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=119" />
+  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=119" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=119" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=118" />
+  <link rel="stylesheet" href="style.css?v=119" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -39,7 +39,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v118</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v119</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -578,25 +578,84 @@
         <!-- =============================================================== -->
         <!-- 2. VIEW: REGISTRAR REFEIÇÃO                                     -->
         <!-- =============================================================== -->
-        <section class="view" id="view-meals">
-          <div class="tabs-bar" id="mealModeTabs">
-            <button class="tab-btn active" data-meal-mode="manual">🔍 Pesquisa Inteligente (TACO + API)</button>
-            <button class="tab-btn" data-meal-mode="text">📋🎙️ Colar Texto / Ditar por Voz</button>
+        <section class="view meals-pa-view" id="view-meals">
+          <!-- Faixa de Saldo Macro do Dia -->
+          <div class="meals-macro-bar" id="mealsMacroBar">
+            <div class="meals-macro-bar-left">
+              <div class="meals-macro-bar-kcal">
+                <span class="meals-pa-eyebrow" id="mealsBarDateLabel">SALDO DO DIA</span>
+                <div class="meals-macro-bar-nums">
+                  <strong id="mealsBarKcalValue">0</strong>
+                  <span id="mealsBarKcalMeta">/ 2.000 kcal (0%)</span>
+                </div>
+              </div>
+              <span class="meals-macro-remain-pill" id="mealsBarKcalRemain">Restam 2.000 kcal</span>
+            </div>
+
+            <div class="meals-macro-bar-grid">
+              <div class="meals-macro-tile">
+                <div class="meals-macro-tile-head">
+                  <span class="meals-macro-name is-volt">Proteína</span>
+                  <span class="meals-macro-pct" id="mealsBarProtPct">0%</span>
+                </div>
+                <strong class="meals-macro-val" id="mealsBarProtVal">0 / 0 g</strong>
+                <div class="meals-macro-track"><div class="meals-macro-fill is-volt" id="mealsBarProtFill" style="width:0%"></div></div>
+              </div>
+              <div class="meals-macro-tile">
+                <div class="meals-macro-tile-head">
+                  <span class="meals-macro-name is-cyan">Carbo</span>
+                  <span class="meals-macro-pct" id="mealsBarCarbsPct">0%</span>
+                </div>
+                <strong class="meals-macro-val" id="mealsBarCarbsVal">0 / 0 g</strong>
+                <div class="meals-macro-track"><div class="meals-macro-fill is-cyan" id="mealsBarCarbsFill" style="width:0%"></div></div>
+              </div>
+              <div class="meals-macro-tile">
+                <div class="meals-macro-tile-head">
+                  <span class="meals-macro-name is-coral">Gordura</span>
+                  <span class="meals-macro-pct" id="mealsBarFatPct">0%</span>
+                </div>
+                <strong class="meals-macro-val" id="mealsBarFatVal">0 / 0 g</strong>
+                <div class="meals-macro-track"><div class="meals-macro-fill is-coral" id="mealsBarFatFill" style="width:0%"></div></div>
+              </div>
+              <div class="meals-macro-tile">
+                <div class="meals-macro-tile-head">
+                  <span class="meals-macro-name is-violet">Fibras</span>
+                  <span class="meals-macro-pct" id="mealsBarFiberPct">0%</span>
+                </div>
+                <strong class="meals-macro-val" id="mealsBarFiberVal">0 / 0 g</strong>
+                <div class="meals-macro-track"><div class="meals-macro-fill is-violet" id="mealsBarFiberFill" style="width:0%"></div></div>
+              </div>
+            </div>
           </div>
 
-          <div class="two-col-layout">
-            <!-- Coluna Esquerda: Colar Texto OU Montar Manualmente -->
-            <div class="stack-col">
+          <!-- Seletor de Modo -->
+          <div class="meals-mode-switcher" id="mealModeTabs">
+            <button type="button" class="meals-mode-btn active" data-meal-mode="manual">
+              <span class="material-symbols-outlined" aria-hidden="true">search</span>
+              <span>Pesquisa Inteligente</span>
+            </button>
+            <button type="button" class="meals-mode-btn is-voice-tab" data-meal-mode="text">
+              <span class="material-symbols-outlined" aria-hidden="true">mic</span>
+              <span>Colar Texto / Ditar por Voz</span>
+            </button>
+          </div>
+
+          <div class="meals-workspace-grid">
+            <!-- Coluna Esquerda (7 cols): Montar Refeição OU Colar Texto / Voz -->
+            <div class="meals-left-col">
               <!-- MODO 1: IMPORTAR POR TEXTO OU VOZ -->
-              <div class="card meal-mode-panel" id="meal-mode-text">
-                <div class="card-header-inline">
+              <div class="meals-pa-card meal-mode-panel" id="meal-mode-text">
+                <div class="meals-pa-card-head">
                   <div>
-                    <span class="eyebrow">Registro Inteligente por Voz ou Texto</span>
-                    <h2>Ditar ou Colar Refeições</h2>
+                    <span class="meals-pa-eyebrow is-cyan">Registro Inteligente por Voz ou Texto</span>
+                    <h2 class="meals-pa-title">Ditar ou Colar Refeições</h2>
                   </div>
                   <div class="btn-inline-wrap">
-                    <button type="button" class="btn btn-primary btn-sm voice-record-btn" id="voiceRecordBtn">🎙️ Ditar com IA</button>
-                    <button type="button" class="btn btn-ghost btn-sm" id="fillSampleTextBtn">Exemplo</button>
+                    <button type="button" class="meals-voice-cta voice-record-btn" id="voiceRecordBtn">
+                      <span class="material-symbols-outlined" aria-hidden="true">mic</span>
+                      <span>Ditar com IA</span>
+                    </button>
+                    <button type="button" class="meals-ghost-btn" id="fillSampleTextBtn">Exemplo</button>
                   </div>
                 </div>
 
@@ -607,28 +666,34 @@
                     <strong id="voiceStatusTitle">Ouvindo... fale naturalmente!</strong>
                     <div class="small muted" id="voiceInterimText">Ex.: "almocei 180g de frango grelhado, 100g de arroz e uma colher de requeijão"</div>
                   </div>
-                  <button type="button" class="btn btn-danger-outline btn-xs" id="voiceStopBtn">⏹️ Parar</button>
+                  <button type="button" class="btn btn-danger-outline btn-xs" id="voiceStopBtn">Parar</button>
                 </div>
 
-                <p class="muted small mb-12">
-                  Clique em <strong>🎙️ Ditar por Voz</strong> e fale naturalmente (ex.: <em>"almocei 180g de frango grelhado, 100g de arroz e uma colher de requeijão"</em>) ou cole suas anotações com horários:
+                <p class="meals-voice-hint">
+                  Clique em <strong>Ditar com IA</strong> e fale naturalmente (ex.: <em>"almocei 180g de frango grelhado, 100g de arroz e uma colher de requeijão"</em>) ou cole suas anotações com horários:
                 </p>
-                <div class="time-rules-strip mb-12">
-                  <span class="badge badge-neutral">☀️ Até 11h: Café da manhã</span>
-                  <span class="badge badge-neutral">🍽️ 11h01–13h: Almoço</span>
-                  <span class="badge badge-neutral">🥤 13h01–17h: Lanche da tarde</span>
-                  <span class="badge badge-neutral">🌙 Após 17h: Jantar</span>
+                <div class="meals-time-rules-strip">
+                  <span class="meals-time-chip"><span class="material-symbols-outlined" aria-hidden="true">wb_sunny</span>Até 11h: Café da manhã</span>
+                  <span class="meals-time-chip"><span class="material-symbols-outlined" aria-hidden="true">restaurant</span>11h01–13h: Almoço</span>
+                  <span class="meals-time-chip"><span class="material-symbols-outlined" aria-hidden="true">coffee</span>13h01–17h: Lanche</span>
+                  <span class="meals-time-chip"><span class="material-symbols-outlined" aria-hidden="true">nights_stay</span>Após 17h: Jantar</span>
                 </div>
 
-                <div class="form-group">
+                <div class="meals-field-group">
                   <label for="mealPasteInput">Texto das refeições (suporta vários horários, erros leves de digitação e água ex.: "3L ÁGUA")</label>
-                  <textarea id="mealPasteInput" class="input textarea-code" rows="9" placeholder="DIA 11/12&#10;&#10;8:30hr&#10;1 pao frances&#10;80g de frango desfiado&#10;&#10;11:40hr&#10;150g de frango grelhado&#10;100g de abobora cozida&#10;&#10;13:15&#10;214g de manga tommy"></textarea>
+                  <textarea id="mealPasteInput" class="meals-pa-textarea textarea-code" rows="8" placeholder="DIA 11/12&#10;&#10;8:30hr&#10;1 pao frances&#10;80g de frango desfiado&#10;&#10;11:40hr&#10;150g de frango grelhado&#10;100g de abobora cozida&#10;&#10;13:15&#10;214g de manga tommy"></textarea>
                 </div>
 
-                <div class="form-actions">
-                  <button type="button" class="btn btn-primary" id="autoRegisterTextBtn">⚡ Registrar Automaticamente</button>
-                  <button type="button" class="btn btn-secondary" id="previewTextBtn">🔍 Analisar e Conferir Antes</button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="clearPasteTextBtn">Limpar</button>
+                <div class="meals-actions-row">
+                  <button type="button" class="meals-primary-btn" id="autoRegisterTextBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+                    <span>Registrar Automaticamente</span>
+                  </button>
+                  <button type="button" class="meals-secondary-btn" id="previewTextBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">fact_check</span>
+                    <span>Analisar e Conferir Antes</span>
+                  </button>
+                  <button type="button" class="meals-ghost-btn" id="clearPasteTextBtn">Limpar</button>
                 </div>
 
                 <!-- Prévia Interativa do Texto Analisado -->
@@ -636,66 +701,124 @@
                   <div class="divider"></div>
                   <div class="card-header-inline compact">
                     <div>
-                      <span class="eyebrow">Prévia dos Cálculos</span>
+                      <span class="meals-pa-eyebrow">Prévia dos Cálculos</span>
                       <h3 id="parsePreviewTitle">Refeições identificadas</h3>
                     </div>
-                    <span class="badge badge-accent" id="parseGrandTotalBadge">0 kcal</span>
+                    <span class="meals-kcal-pill" id="parseGrandTotalBadge">0 kcal</span>
                   </div>
 
                   <div id="parsePreviewAlerts"></div>
                   <div id="parsePreviewList" class="parse-meals-list"></div>
 
-                  <div class="form-actions mt-16">
-                    <button type="button" class="btn btn-primary btn-lg" id="confirmParsedMealsBtn">✅ Confirmar e Salvar Todas</button>
-                    <button type="button" class="btn btn-secondary" id="cancelParsedPreviewBtn">Cancelar prévia</button>
+                  <div class="meals-actions-row mt-16">
+                    <button type="button" class="meals-primary-btn" id="confirmParsedMealsBtn">
+                      <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+                      <span>Confirmar e Salvar Todas</span>
+                    </button>
+                    <button type="button" class="meals-secondary-btn" id="cancelParsedPreviewBtn">Cancelar prévia</button>
                   </div>
                 </div>
               </div>
 
               <!-- MODO 2: CONSTRUTOR MANUAL DA REFEIÇÃO -->
-              <div class="card meal-mode-panel active" id="meal-mode-manual">
-                <div class="card-header-inline">
+              <div class="meals-pa-card meal-mode-panel active" id="meal-mode-manual">
+                <div class="meals-pa-card-head">
                   <div>
-                    <span class="eyebrow" id="mealFormEyebrow">Nova Refeição</span>
-                    <h2 id="mealFormTitle">Montar Refeição</h2>
+                    <span class="meals-pa-eyebrow" id="mealFormEyebrow">Nova Refeição</span>
+                    <h2 class="meals-pa-title" id="mealFormTitle">Montar Refeição</h2>
                   </div>
-                  <button class="btn btn-ghost btn-sm hidden" id="cancelEditMealBtn">Cancelar edição</button>
-                </div>
-
-                <div class="form-grid-3">
-                  <div class="form-group">
-                    <label for="mealDate">Data</label>
-                    <input type="date" id="mealDate" class="input" />
-                  </div>
-                  <div class="form-group">
-                    <label for="mealCategory">Tipo de refeição</label>
-                    <select id="mealCategory" class="input"></select>
-                  </div>
-                  <div class="form-group">
-                    <label for="mealTime">Horário</label>
-                    <input type="time" id="mealTime" class="input" value="12:00" />
+                  <div class="meals-head-actions">
+                    <button type="button" class="meals-ghost-btn hidden" id="cancelEditMealBtn">Cancelar edição</button>
+                    <button type="button" class="meals-manual-btn" id="openQuickFoodModalBtn">
+                      <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                      <span>Cadastrar manualmente</span>
+                    </button>
                   </div>
                 </div>
 
-                <div class="divider"></div>
+                <!-- Chips de Tipo de Refeição + Select oculto para compatibilidade -->
+                <div class="meals-meta-section">
+                  <div class="meals-cat-chips" id="mealCategoryChips" role="group" aria-label="Tipo de refeição">
+                    <button type="button" class="meals-cat-chip active" data-meal-cat="cafe_manha">
+                      <span class="material-symbols-outlined" aria-hidden="true">wb_sunny</span>
+                      <span>Café da manhã</span>
+                    </button>
+                    <button type="button" class="meals-cat-chip" data-meal-cat="almoco">
+                      <span class="material-symbols-outlined" aria-hidden="true">restaurant</span>
+                      <span>Almoço</span>
+                    </button>
+                    <button type="button" class="meals-cat-chip" data-meal-cat="lanche_tarde">
+                      <span class="material-symbols-outlined" aria-hidden="true">coffee</span>
+                      <span>Lanche</span>
+                    </button>
+                    <button type="button" class="meals-cat-chip" data-meal-cat="jantar">
+                      <span class="material-symbols-outlined" aria-hidden="true">nights_stay</span>
+                      <span>Jantar</span>
+                    </button>
+                    <button type="button" class="meals-cat-chip meals-cat-extra hidden" data-meal-cat="lanche_manha">
+                      <span class="material-symbols-outlined" aria-hidden="true">bakery_dining</span>
+                      <span>Lanche manhã</span>
+                    </button>
+                    <button type="button" class="meals-cat-chip meals-cat-extra hidden" data-meal-cat="ceia">
+                      <span class="material-symbols-outlined" aria-hidden="true">bedtime</span>
+                      <span>Ceia</span>
+                    </button>
+                    <button type="button" class="meals-cat-chip meals-cat-extra hidden" data-meal-cat="outros">
+                      <span class="material-symbols-outlined" aria-hidden="true">more_horiz</span>
+                      <span>Outros</span>
+                    </button>
+                    <button type="button" class="meals-cat-chip meals-cat-more-btn" id="mealCatMoreBtn" title="Mais categorias">
+                      <span class="material-symbols-outlined" aria-hidden="true">more_horiz</span>
+                    </button>
+                  </div>
+                  <select id="mealCategory" class="hidden" aria-hidden="true" tabindex="-1"></select>
+
+                  <div class="meals-datetime-grid">
+                    <label class="meals-field-group">
+                      <span>Data</span>
+                      <div class="meals-input-icon-wrap">
+                        <input type="date" id="mealDate" class="meals-pa-input" />
+                      </div>
+                    </label>
+                    <label class="meals-field-group">
+                      <span>Horário</span>
+                      <div class="meals-input-icon-wrap">
+                        <input type="time" id="mealTime" class="meals-pa-input" value="12:00" />
+                      </div>
+                    </label>
+                  </div>
+                </div>
 
                 <!-- Busca e Seleção de Alimento -->
-                <div class="food-picker-box">
-                  <div class="card-header-inline compact">
-                    <h3>Pesquisa inteligente de alimentos (TACO + Industrializados)</h3>
-                    <button type="button" class="btn-link" id="openQuickFoodModalBtn">+ Cadastrar manualmente</button>
+                <div class="meals-search-box">
+                  <div class="meals-search-box-head">
+                    <span class="meals-search-box-label">Pesquisa Inteligente (TACO + Industrializados)</span>
+                    <span class="meals-search-box-tag">EAN · Medidas</span>
                   </div>
 
-                  <div class="search-filter-pills" id="mealSearchFilterPills" role="group" aria-label="Filtrar busca por preparo ou fonte">
+                  <div class="meals-filter-pills" id="mealSearchFilterPills" role="group" aria-label="Filtrar busca por preparo ou fonte">
                     <button type="button" class="pill-filter active" data-search-filter="all">Todos</button>
-                    <button type="button" class="pill-filter" data-search-filter="prepared">🍽️ Preparados</button>
-                    <button type="button" class="pill-filter" data-search-filter="raw">🥩 Crus</button>
-                    <button type="button" class="pill-filter" data-search-filter="packaged">📦 Industrializados</button>
-                    <button type="button" class="pill-filter" data-search-filter="manual">✏️ Meus</button>
+                    <button type="button" class="pill-filter" data-search-filter="prepared">
+                      <span class="material-symbols-outlined" aria-hidden="true">skillet</span>
+                      <span>Preparados</span>
+                    </button>
+                    <button type="button" class="pill-filter" data-search-filter="raw">
+                      <span class="material-symbols-outlined" aria-hidden="true">egg</span>
+                      <span>Crus</span>
+                    </button>
+                    <button type="button" class="pill-filter" data-search-filter="packaged">
+                      <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+                      <span>Industrializados</span>
+                    </button>
+                    <button type="button" class="pill-filter" data-search-filter="manual">
+                      <span class="material-symbols-outlined" aria-hidden="true">bookmark</span>
+                      <span>Meus</span>
+                    </button>
                   </div>
 
-                  <div class="search-input-wrap">
-                    <input type="text" id="mealFoodSearch" class="input" placeholder="Ex.: uma colher de requeijão, 150g frango grelhado, arroz integral cozido, ou EAN 789..." autocomplete="off" />
+                  <div class="search-input-wrap meals-search-input-wrap">
+                    <span class="material-symbols-outlined meals-search-ico" aria-hidden="true">search</span>
+                    <input type="text" id="mealFoodSearch" class="meals-pa-input meals-search-input" placeholder="Ex.: uma colher de requeijão, 150g frango grelhado, arroz integral, ou EAN 789..." autocomplete="off" />
                     <div id="mealFoodSuggestions" class="suggestions-dropdown hidden"></div>
                   </div>
 
@@ -721,7 +844,7 @@
                         <label for="selFoodMeasure">Medida (<span id="selFoodUnit">g</span>)</label>
                         <select id="selFoodMeasure" class="input"></select>
                       </div>
-                      <button type="button" class="btn btn-primary" id="addItemToMealBtn">+ Adicionar à refeição</button>
+                      <button type="button" class="meals-primary-btn" id="addItemToMealBtn">+ Adicionar à refeição</button>
                     </div>
                     <p class="small muted mb-8 hidden" id="selFoodMeasureHint"></p>
 
@@ -738,38 +861,39 @@
                 </div>
 
                 <!-- Itens já adicionados na refeição atual -->
-                <div class="meal-builder-items">
-                  <div class="card-header-inline compact">
-                    <h3>Itens desta refeição (<span id="draftItemsCount">0</span>)</h3>
-                    <span class="muted small" id="draftTotalSummary">0 kcal • 0 g prot</span>
+                <div class="meals-staging-wrap">
+                  <div class="meals-staging-head">
+                    <h3>ITENS DESTA REFEIÇÃO (<span id="draftItemsCount">0</span>)</h3>
+                    <span class="meals-staging-totals" id="draftTotalSummary">0 kcal · P: 0g · C: 0g · G: 0g</span>
                   </div>
-                  <div id="draftItemsList" class="draft-items-list">
-                    <p class="empty-hint">Pesquise e adicione um ou mais alimentos acima para montar a refeição.</p>
-                  </div>
+                  <div id="draftItemsList" class="draft-items-list"></div>
                 </div>
 
-                <div class="form-group">
-                  <label for="mealNotes">Observações (opcional)</label>
-                  <input type="text" id="mealNotes" class="input" placeholder="Ex.: pós-treino, preparo na airfryer, sem óleo..." />
-                </div>
+                <label class="meals-field-group">
+                  <span>Observações (opcional)</span>
+                  <input type="text" id="mealNotes" class="meals-pa-input" placeholder="Ex.: pós-treino, preparo na airfryer, sem óleo..." />
+                </label>
 
-                <div class="form-actions">
-                  <button type="button" class="btn btn-primary btn-lg" id="saveMealBtn">💾 Salvar Refeição</button>
-                  <button type="button" class="btn btn-secondary" id="clearDraftMealBtn">Limpar</button>
+                <div class="meals-actions-row">
+                  <button type="button" class="meals-primary-btn" id="saveMealBtn">
+                    <span class="material-symbols-outlined" aria-hidden="true">save</span>
+                    <span id="saveMealBtnLabel">Salvar Refeição</span>
+                  </button>
+                  <button type="button" class="meals-secondary-btn" id="clearDraftMealBtn">Limpar</button>
                 </div>
               </div>
             </div>
 
-            <!-- Refeições da Data Selecionada -->
-            <div class="card">
-              <div class="card-header-inline">
+            <!-- Coluna Direita (5 cols): Refeições da Data Selecionada -->
+            <div class="meals-pa-card meals-right-col">
+              <div class="meals-pa-card-head">
                 <div>
-                  <span class="eyebrow">Registros da Data</span>
-                  <h2 id="mealsDateHeading">Refeições do Dia</h2>
+                  <span class="meals-pa-eyebrow">Registros da Data</span>
+                  <h2 class="meals-pa-title" id="mealsDateHeading">Refeições do Dia</h2>
                 </div>
-                <span class="badge badge-accent" id="mealsDayTotalBadge">0 kcal</span>
+                <span class="meals-day-total-pill" id="mealsDayTotalBadge">0 kcal</span>
               </div>
-              <div id="mealsViewList" class="meals-list"></div>
+              <div id="mealsViewList" class="meals-pa-list"></div>
             </div>
           </div>
         </section>
@@ -4358,19 +4482,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=118"></script>
-  <script src="exercises-db.js?v=118"></script>
-  <script src="data.js?v=118"></script>
-  <script src="api.js?v=118"></script>
-  <script src="parser.js?v=118"></script>
-  <script src="assessment.js?v=118"></script>
-  <script src="exercises.js?v=118"></script>
-  <script src="gps-tracker.js?v=118"></script>
-  <script src="run-stickers.js?v=118"></script>
-  <script src="calisthenics.js?v=118"></script>
-  <script src="cloud.js?v=118"></script>
-  <script src="assistant.js?v=118"></script>
-  <script src="social.js?v=118"></script>
-  <script src="app.js?v=118"></script>
+  <script src="taco-db.js?v=119"></script>
+  <script src="exercises-db.js?v=119"></script>
+  <script src="data.js?v=119"></script>
+  <script src="api.js?v=119"></script>
+  <script src="parser.js?v=119"></script>
+  <script src="assessment.js?v=119"></script>
+  <script src="exercises.js?v=119"></script>
+  <script src="gps-tracker.js?v=119"></script>
+  <script src="run-stickers.js?v=119"></script>
+  <script src="calisthenics.js?v=119"></script>
+  <script src="cloud.js?v=119"></script>
+  <script src="assistant.js?v=119"></script>
+  <script src="social.js?v=119"></script>
+  <script src="app.js?v=119"></script>
 </body>
 </html>

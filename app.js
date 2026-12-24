@@ -1000,6 +1000,68 @@
   }
 
   function renderMealsListContainer(container, meals, options = {}) {
+    if (options.variant === 'meals-pa') {
+      if (!meals || meals.length === 0) {
+        container.innerHTML = `
+          <div class="meals-pa-empty-list">
+            <span class="meals-pa-empty-ico">
+              <span class="material-symbols-outlined" aria-hidden="true">restaurant</span>
+            </span>
+            <p><strong>Nenhuma refeição registrada ${options.emptyDate ? `em ${formatDateBR(options.emptyDate)}` : 'neste dia'}.</strong></p>
+            <p>Monte uma refeição ao lado ou use Colar Texto / Ditar por Voz.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = meals.map((meal) => {
+        const cat = getCategoryInfo(meal.category);
+        const ico = getMealCategoryAthleticIcon(meal.category);
+        const icoCls = String(meal.category || '').toLowerCase().includes('almoco') ? 'cyan' : ico.cls;
+        const t = meal.totals || Calc.sumNutrients(meal.items || []);
+        const itemsHtml = (meal.items || []).map((it) => `
+          <div class="meals-pa-entry-item">
+            <div class="meals-pa-entry-item-top">
+              <span class="meals-pa-entry-item-name">${escapeHtml(it.name)} <span class="meals-pa-entry-item-qty">— ${formatNumber(it.quantity, 1)} ${escapeHtml(it.unit)}</span></span>
+              <span class="meals-pa-entry-item-kcal">${formatNumber(it.nutrients.calories, 1)} kcal</span>
+            </div>
+            <span class="meals-pa-entry-item-macros">P: ${formatNumber(it.nutrients.protein, 1)}g · C: ${formatNumber(it.nutrients.carbs, 1)}g · G: ${formatNumber(it.nutrients.fat, 1)}g${it.nutrients.fiber > 0 ? ` · F: ${formatNumber(it.nutrients.fiber, 1)}g` : ''}</span>
+          </div>
+        `).join('');
+
+        return `
+          <article class="meals-pa-entry">
+            <div class="meals-pa-entry-head">
+              <div class="meals-pa-entry-top">
+                <div class="meals-pa-entry-ident">
+                  <span class="meals-pa-entry-ico ${icoCls}">
+                    <span class="material-symbols-outlined" aria-hidden="true">${ico.icon}</span>
+                  </span>
+                  <div class="meals-pa-entry-title-wrap">
+                    <h3>${escapeHtml(cat.label)}</h3>
+                    <span class="meals-pa-entry-time">${escapeHtml(meal.time || '--:--')}</span>
+                  </div>
+                </div>
+                <div class="meals-pa-entry-actions">
+                  <span class="meals-kcal-pill">${formatNumber(t.calories, 1)} kcal</span>
+                  <button type="button" class="meals-pa-icon-btn" data-edit-meal="${meal.id}" title="Editar ${escapeHtml(cat.label)}" aria-label="Editar ${escapeHtml(cat.label)}">
+                    <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+                  </button>
+                  <button type="button" class="meals-pa-icon-btn danger" data-delete-meal="${meal.id}" title="Excluir ${escapeHtml(cat.label)}" aria-label="Excluir ${escapeHtml(cat.label)}">
+                    <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+                  </button>
+                </div>
+              </div>
+              <span class="meals-pa-entry-macros">P: ${formatNumber(t.protein, 1)}g · C: ${formatNumber(t.carbs, 1)}g · G: ${formatNumber(t.fat, 1)}g${t.fiber > 0 ? ` · F: ${formatNumber(t.fiber, 1)}g` : ''}</span>
+            </div>
+            <div class="meals-pa-entry-items">${itemsHtml}</div>
+            ${meal.notes ? `<p class="meals-pa-entry-note">Obs.: ${escapeHtml(meal.notes)}</p>` : ''}
+          </article>
+        `;
+      }).join('');
+      return;
+    }
+
     if (!meals || meals.length === 0) {
       if (options.variant === 'athletic') {
         container.innerHTML = `
@@ -1027,6 +1089,7 @@
       container.innerHTML = meals.map((meal) => {
         const cat = getCategoryInfo(meal.category);
         const ico = getMealCategoryAthleticIcon(meal.category);
+        const icoCls = String(meal.category || '').toLowerCase().includes('almoco') ? 'cyan' : ico.cls;
         const t = meal.totals || Calc.sumNutrients(meal.items || []);
         const itemsHtml = (meal.items || []).map((it) => `
           <div class="hist-meal-item">
@@ -1360,17 +1423,73 @@
     $('textParsePreviewWrap').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  function syncMealCategoryChips() {
+    const sel = $('mealCategory');
+    const wrap = $('mealCategoryChips');
+    if (!sel || !wrap) return;
+    const val = sel.value || 'cafe_manha';
+    const isExtra = ['lanche_manha', 'ceia', 'outros'].includes(val);
+    wrap.querySelectorAll('[data-meal-cat]').forEach((btn) => {
+      const active = btn.dataset.mealCat === val;
+      btn.classList.toggle('active', active);
+      if (isExtra && btn.classList.contains('meals-cat-extra')) {
+        btn.classList.remove('hidden');
+      }
+    });
+  }
+
+  function renderMealsMacroBar(date, dayTotals) {
+    const targets = Store.getEffectiveTargets();
+    const shortDate = date ? formatDateBR(date).slice(0, 5) : '';
+    const kcalGoal = Math.max(1, Number(targets.calories) || 2000);
+    const kcalCur = Number(dayTotals.calories) || 0;
+    const kcalPct = Math.round((kcalCur / kcalGoal) * 100);
+    const remain = Math.round(kcalGoal - kcalCur);
+
+    if ($('mealsBarDateLabel')) {
+      $('mealsBarDateLabel').textContent = shortDate ? `SALDO DO DIA · ${shortDate}` : 'SALDO DO DIA';
+    }
+    if ($('mealsBarKcalValue')) $('mealsBarKcalValue').textContent = formatInt(kcalCur);
+    if ($('mealsBarKcalMeta')) $('mealsBarKcalMeta').textContent = `/ ${formatInt(kcalGoal)} kcal (${kcalPct}%)`;
+    if ($('mealsBarKcalRemain')) {
+      const remEl = $('mealsBarKcalRemain');
+      if (remain >= 0) {
+        remEl.textContent = `Restam ${formatInt(remain)} kcal`;
+        remEl.classList.remove('is-over');
+      } else {
+        remEl.textContent = `+${formatInt(Math.abs(remain))} kcal acima`;
+        remEl.classList.add('is-over');
+      }
+    }
+
+    const updateTile = (prefix, cur, goal) => {
+      const g = Math.max(1, Number(goal) || 1);
+      const pct = Math.round(((Number(cur) || 0) / g) * 100);
+      const barW = Math.min(100, Math.max(0, pct));
+      if ($(`mealsBar${prefix}Pct`)) $(`mealsBar${prefix}Pct`).textContent = `${pct}%`;
+      if ($(`mealsBar${prefix}Val`)) $(`mealsBar${prefix}Val`).textContent = `${formatNumber(cur || 0, 1)} / ${formatInt(g)} g`;
+      if ($(`mealsBar${prefix}Fill`)) $(`mealsBar${prefix}Fill`).style.width = `${barW}%`;
+    };
+
+    updateTile('Prot', dayTotals.protein, targets.protein);
+    updateTile('Carbs', dayTotals.carbs, targets.carbs);
+    updateTile('Fat', dayTotals.fat, targets.fat);
+    updateTile('Fiber', dayTotals.fiber, targets.fiber || 30);
+  }
+
   function renderMealsView() {
     const date = $('mealDate').value || UI.activeDate;
     $('mealDate').value = date;
     const meals = Store.getMealsByDate(date);
     const dayTotals = Store.getDayTotals(date);
 
-    $('mealsDateHeading').textContent = `Refeições • ${formatDateBR(date)}`;
+    $('mealsDateHeading').textContent = `Refeições · ${formatDateBR(date)}`;
     $('mealsDayTotalBadge').textContent = `${formatInt(dayTotals.calories)} kcal · ${formatNumber(dayTotals.protein, 1)} g prot`;
 
+    renderMealsMacroBar(date, dayTotals);
+    syncMealCategoryChips();
     renderDraftMealItems();
-    renderMealsListContainer($('mealsViewList'), meals, { emptyDate: date });
+    renderMealsListContainer($('mealsViewList'), meals, { emptyDate: date, variant: 'meals-pa' });
   }
 
   function renderFoodSuggestions(query, extraOnlineHtml = '') {
@@ -1658,7 +1777,20 @@
     $('draftTotalSummary').textContent = `${formatNumber(totals.calories, 1)} kcal · P: ${formatNumber(totals.protein, 1)}g · C: ${formatNumber(totals.carbs, 1)}g · G: ${formatNumber(totals.fat, 1)}g`;
 
     if (UI.draftItems.length === 0) {
-      list.innerHTML = `<p class="empty-hint">Pesquise e adicione um ou mais alimentos acima para montar a refeição.</p>`;
+      list.innerHTML = `
+        <div class="meals-staging-empty">
+          <span class="meals-staging-empty-ico">
+            <span class="material-symbols-outlined" aria-hidden="true">lunch_dining</span>
+          </span>
+          <p class="meals-staging-empty-txt">Pesquise e adicione um ou mais alimentos acima para montar a refeição com cálculo automático.</p>
+          <div class="meals-quick-suggests">
+            <span class="meals-quick-suggests-lbl">Sugestões:</span>
+            <button type="button" class="meals-quick-chip" data-quick-suggest="ovo cozido" data-quick-qty="1" data-quick-unit="unidade">+ Ovo cozido (1 un)</button>
+            <button type="button" class="meals-quick-chip" data-quick-suggest="whey protein" data-quick-qty="30" data-quick-unit="g">+ Whey Protein (30 g)</button>
+            <button type="button" class="meals-quick-chip" data-quick-suggest="banana prata" data-quick-qty="1" data-quick-unit="unidade">+ Banana prata (1 un)</button>
+          </div>
+        </div>
+      `;
       return;
     }
 
@@ -1689,10 +1821,12 @@
     clearSelectedFood();
     $('mealFormEyebrow').textContent = 'Nova Refeição';
     $('mealFormTitle').textContent = 'Montar Refeição';
-    $('saveMealBtn').textContent = '💾 Salvar Refeição';
+    if ($('saveMealBtnLabel')) $('saveMealBtnLabel').textContent = 'Salvar Refeição';
+    else $('saveMealBtn').textContent = 'Salvar Refeição';
     $('cancelEditMealBtn').classList.add('hidden');
     $('mealNotes').value = '';
     $('mealDate').value = UI.activeDate;
+    syncMealCategoryChips();
     renderDraftMealItems();
   }
 
@@ -1713,8 +1847,10 @@
     $('mealNotes').value = meal.notes || '';
     $('mealFormEyebrow').textContent = 'Editando Refeição';
     $('mealFormTitle').textContent = `Editar ${getCategoryInfo(meal.category).label}`;
-    $('saveMealBtn').textContent = '✅ Atualizar Refeição';
+    if ($('saveMealBtnLabel')) $('saveMealBtnLabel').textContent = 'Atualizar Refeição';
+    else $('saveMealBtn').textContent = 'Atualizar Refeição';
     $('cancelEditMealBtn').classList.remove('hidden');
+    syncMealCategoryChips();
 
     switchMealMode('manual');
     if (UI.activeView !== 'meals') {
@@ -7180,10 +7316,31 @@
 
     $('mealDate').addEventListener('change', () => renderMealsView());
     $('mealCategory').addEventListener('change', (e) => {
+      syncMealCategoryChips();
       if (!UI.editingMealId) {
         $('mealTime').value = getCategoryInfo(e.target.value).defaultTime;
       }
     });
+
+    if ($('mealCategoryChips')) {
+      $('mealCategoryChips').addEventListener('click', (e) => {
+        const moreBtn = e.target.closest('#mealCatMoreBtn');
+        if (moreBtn) {
+          const extras = $('mealCategoryChips').querySelectorAll('.meals-cat-extra');
+          const anyHidden = Array.from(extras).some((el) => el.classList.contains('hidden'));
+          extras.forEach((el) => el.classList.toggle('hidden', !anyHidden));
+          moreBtn.classList.toggle('active', anyHidden);
+          return;
+        }
+        const chip = e.target.closest('[data-meal-cat]');
+        if (!chip) return;
+        $('mealCategory').value = chip.dataset.mealCat;
+        syncMealCategoryChips();
+        if (!UI.editingMealId) {
+          $('mealTime').value = getCategoryInfo(chip.dataset.mealCat).defaultTime;
+        }
+      });
+    }
 
     $('mealSearchFilterPills').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-search-filter]');
@@ -7291,6 +7448,21 @@
       if (rem) {
         UI.draftItems.splice(Number(rem.dataset.removeDraftIdx), 1);
         renderDraftMealItems();
+        return;
+      }
+      const sug = e.target.closest('[data-quick-suggest]');
+      if (sug) {
+        const term = sug.dataset.quickSuggest || '';
+        const qty = Number(sug.dataset.quickQty) || 1;
+        const unit = sug.dataset.quickUnit || 'g';
+        const matches = Parser.searchFoodCatalog(term, Store.getAllFoods(), { filter: 'all', limit: 5 });
+        if (matches.length > 0) {
+          selectFoodForMeal(matches[0], { hasExplicitQty: true, quantity: qty, parsedUnit: unit, queryName: term });
+        } else {
+          $('mealFoodSearch').value = term;
+          renderFoodSuggestions(term);
+          $('mealFoodSearch').focus();
+        }
       }
     });
 
