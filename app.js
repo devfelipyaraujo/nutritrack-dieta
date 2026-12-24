@@ -2050,7 +2050,9 @@
     $('foodBarcode').value = '';
     $('foodFormEyebrow').textContent = 'Cadastro Manual';
     $('foodFormTitle').textContent = 'Novo Alimento';
-    $('saveFoodBtn').textContent = '💾 Salvar Alimento';
+    if ($('saveFoodBtnIcon')) $('saveFoodBtnIcon').textContent = 'save';
+    if ($('saveFoodBtnLabel')) $('saveFoodBtnLabel').textContent = 'Salvar Alimento';
+    else $('saveFoodBtn').textContent = 'Salvar Alimento';
     $('cancelEditFoodBtn').classList.add('hidden');
     $('foodApiOriginBanner').classList.add('hidden');
   }
@@ -2080,7 +2082,9 @@
 
     $('foodFormEyebrow').textContent = `Editando • ${SOURCE_LABELS[f.sourceType] || 'Manual'}`;
     $('foodFormTitle').textContent = f.name;
-    $('saveFoodBtn').textContent = '✅ Salvar Alterações';
+    if ($('saveFoodBtnIcon')) $('saveFoodBtnIcon').textContent = 'check_circle';
+    if ($('saveFoodBtnLabel')) $('saveFoodBtnLabel').textContent = 'Salvar Alterações';
+    else $('saveFoodBtn').textContent = 'Salvar Alterações';
     $('cancelEditFoodBtn').classList.remove('hidden');
     $('foodApiOriginBanner').classList.add('hidden');
 
@@ -2110,7 +2114,7 @@
     $('foodFormEyebrow').textContent = `Importado de ${SOURCE_LABELS[item.sourceType]}`;
     $('foodFormTitle').textContent = 'Conferir e Salvar Alimento da API';
     const banner = $('foodApiOriginBanner');
-    banner.innerHTML = `🌐 <strong>Dados carregados de ${escapeHtml(SOURCE_LABELS[item.sourceType])}:</strong> revise os valores abaixo antes de salvar. Campos em branco não foram fornecidos pela API e permanecem como <code>N/D</code>.`;
+    banner.innerHTML = `<span class="material-symbols-outlined inline-ms is-cyan" aria-hidden="true">public</span> <strong>Dados carregados de ${escapeHtml(SOURCE_LABELS[item.sourceType])}:</strong> revise os valores abaixo antes de salvar. Campos em branco não foram fornecidos pela API e permanecem como <code>N/D</code>.`;
     banner.classList.remove('hidden');
 
     switchFoodTab('manual');
@@ -2127,7 +2131,7 @@
     const btn = $('apiSearchBtn');
 
     statusBox.classList.remove('hidden');
-    statusBox.innerHTML = `⏳ Pesquisando "${escapeHtml(query)}" em ${provider === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts'}...`;
+    statusBox.innerHTML = `<span class="material-symbols-outlined inline-ms is-cyan" aria-hidden="true">hourglass_top</span> Pesquisando "${escapeHtml(query)}" em ${provider === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts'}...`;
     resultsBox.innerHTML = '';
     btn.disabled = true;
 
@@ -2154,8 +2158,8 @@
         return;
       }
 
-      const cacheBadge = fromCache ? ' (⚡ servido do cache local)' : '';
-      statusBox.innerHTML = `✅ Encontrados <strong>${items.length}</strong> resultados via <strong>${provider === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts'}</strong>${cacheBadge} (valores por 100 g/ml). Clique em "Carregar para revisar" para ajustar e salvar no seu banco.`;
+      const cacheBadge = fromCache ? ' (<span class="material-symbols-outlined inline-ms is-volt" aria-hidden="true">bolt</span> servido do cache local)' : '';
+      statusBox.innerHTML = `<span class="material-symbols-outlined inline-ms is-volt" aria-hidden="true">check_circle</span> Encontrados <strong>${items.length}</strong> resultados via <strong>${provider === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts'}</strong>${cacheBadge} (valores por 100 g/ml). Clique em "Carregar para revisar" para ajustar e salvar no seu banco.`;
       resultsBox.innerHTML = items.map((item, idx) => `
         <div class="api-result-card">
           <div class="selected-food-header">
@@ -2171,11 +2175,14 @@
             <span>F: <strong>${item.fiber !== null ? `${formatNumber(item.fiber, 1)}g` : 'N/D'}</strong></span>
           </div>
           <div class="small muted">${escapeHtml(item.sourceDetail)}</div>
-          <button type="button" class="btn btn-secondary btn-sm" data-import-api-idx="${idx}">📥 Carregar para revisar e salvar</button>
+          <button type="button" class="btn btn-secondary btn-sm btn-with-icon" data-import-api-idx="${idx}">
+            <span class="material-symbols-outlined" aria-hidden="true">download</span>
+            <span>Carregar para revisar e salvar</span>
+          </button>
         </div>
       `).join('');
     } catch (err) {
-      statusBox.innerHTML = `⚠️ <strong>Não foi possível concluir a busca online:</strong> ${escapeHtml(err.message)} Você pode continuar cadastrando normalmente pela aba "Cadastrar / Editar Alimento".`;
+      statusBox.innerHTML = `<span class="material-symbols-outlined inline-ms is-coral" aria-hidden="true">warning</span> <strong>Não foi possível concluir a busca online:</strong> ${escapeHtml(err.message)} Você pode continuar cadastrando normalmente pela aba "Cadastrar / Editar Alimento".`;
     } finally {
       btn.disabled = false;
     }

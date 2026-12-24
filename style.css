@@ -14479,3 +14479,22 @@ html[data-theme="light"] .foods-src-pill.is-cyan { color: #0E7490; }
     width: 100%;
   }
 }
+
+.btn-with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.btn-with-icon .material-symbols-outlined {
+  font-size: 17px;
+  line-height: 1;
+}
+.inline-ms {
+  font-size: 16px;
+  vertical-align: -3px;
+  margin-right: 3px;
+}
+.inline-ms.is-volt { color: #A3E635; }
+.inline-ms.is-cyan { color: #22D3EE; }
+.inline-ms.is-coral { color: #FB7185; }
