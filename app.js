@@ -354,11 +354,9 @@
     ringEl.style.strokeDashoffset = (CIRC * (1 - calPctClamped / 100)).toFixed(2);
 
     if (calPctRaw > 110) {
-      ringEl.style.stroke = 'var(--rose)';
-    } else if (totals.mealCount > 0 && calPctRaw < 68) {
-      ringEl.style.stroke = 'var(--amber)';
+      ringEl.style.stroke = '#FB7185';
     } else {
-      ringEl.style.stroke = 'var(--accent)';
+      ringEl.style.stroke = '#A3E635';
     }
 
     const calConsumedRounded = Math.round(totals.calories);
@@ -435,9 +433,14 @@
     $('dashItemsCount').textContent = `${totals.itemCount} ${totals.itemCount === 1 ? 'item' : 'itens'}`;
     if (totals.mealCount === 0) {
       $('dashMealSummaryHint').textContent = 'Nenhuma refeição lançada nesta data.';
+      if ($('dashLastMealTime')) $('dashLastMealTime').textContent = 'Sem registros hoje';
     } else {
       const names = meals.map((m) => getCategoryInfo(m.category).label);
-      $('dashMealSummaryHint').textContent = names.join(' • ');
+      $('dashMealSummaryHint').textContent = names.join(' · ');
+      const lastMeal = meals[meals.length - 1];
+      if ($('dashLastMealTime')) {
+        $('dashLastMealTime').textContent = lastMeal?.time ? `Último registro às ${lastMeal.time}` : `${totals.mealCount} refeições registradas`;
+      }
     }
 
     // Peso recente
@@ -455,6 +458,22 @@
     } else {
       $('dashWeightDelta').textContent = '';
       $('dashWeightDate').textContent = 'Peso configurado no perfil';
+    }
+    const targetWeight = Number(p.targetWeight) || 0;
+    if ($('dashWeightGoalFoot')) {
+      $('dashWeightGoalFoot').textContent = targetWeight > 0 ? `Meta de peso: ${formatNumber(targetWeight, 1)} kg` : 'Meta de peso: não definida';
+    }
+    if ($('dashWeightGoalDiff')) {
+      if (targetWeight > 0) {
+        const diffGoal = Number((latestW.weight - targetWeight).toFixed(1));
+        if (Math.abs(diffGoal) < 0.1) {
+          $('dashWeightGoalDiff').textContent = 'Meta atingida!';
+        } else {
+          $('dashWeightGoalDiff').textContent = `Faltam ${formatNumber(Math.abs(diffGoal), 1)} kg`;
+        }
+      } else {
+        $('dashWeightGoalDiff').textContent = '';
+      }
     }
 
     // Alertas inteligentes (Regra 13)
@@ -523,23 +542,21 @@
 
     listEl.innerHTML = doses.map((d) => {
       const overdue = isDoseDueNow(d);
-      const cls = d.taken ? 'taken' : (overdue ? 'overdue' : '');
-      const statusTxt = d.taken
-        ? '✅ Tomado'
-        : (overdue ? '🔔 Atrasado' : '⏰ Programado');
+      const cls = d.taken ? 'taken' : (overdue ? 'overdue' : 'pending');
+      const statusTxt = d.taken ? 'Tomado' : (overdue ? 'Atrasado' : 'Programado');
+      const ico = d.taken ? 'check_circle' : (overdue ? 'notifications_active' : 'schedule');
+      const dataAttrs = d.taken
+        ? `data-undo-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}"`
+        : `data-confirm-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}"`;
       return `
-        <div class="dash-med-mini-item ${cls}">
-          <div style="min-width:0;">
-            <div><strong>${escapeHtml(d.time)}</strong> • ${escapeHtml(d.name)}</div>
-            <div class="small muted">${statusTxt}${d.dosage ? ` • ${escapeHtml(d.dosage)}` : ''}</div>
+        <button type="button" class="dash-med-tile-v2 ${cls}" ${dataAttrs} title="${d.taken ? 'Clique para desfazer' : 'Clique para marcar como tomado'}">
+          <div class="dash-med-tile-top">
+            <span class="dash-med-tile-time">${escapeHtml(d.time)}</span>
+            <span class="material-symbols-outlined dash-med-tile-ico" aria-hidden="true">${ico}</span>
           </div>
-          <div>
-            ${d.taken
-              ? `<button type="button" class="btn btn-ghost btn-xs" data-undo-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">↩️</button>`
-              : `<button type="button" class="btn btn-primary btn-xs" data-confirm-med-key="${escapeHtml(d.key)}" data-med-date="${escapeHtml(d.date)}" data-med-id="${escapeHtml(d.medId)}" data-med-time="${escapeHtml(d.time)}">✅ Já tomei</button>`
-            }
-          </div>
-        </div>
+          <span class="dash-med-tile-name">${escapeHtml(d.name)}</span>
+          <span class="dash-med-tile-status">${statusTxt}</span>
+        </button>
       `;
     }).join('');
   }
@@ -553,16 +570,16 @@
     if (!strBtn || !carBtn) return;
 
     strBtn.classList.toggle('active', w.strength);
-    $('dashStrengthCheck').textContent = w.strength ? '✓' : '○';
+    $('dashStrengthCheck').textContent = w.strength ? 'check_box' : 'check_box_outline_blank';
     $('dashStrengthSub').textContent = w.strength
-      ? `Concluído${w.strengthMin ? ` • ${w.strengthMin} min` : ''}`
+      ? `Concluído${w.strengthMin ? ` · ${w.strengthMin} min` : ''}`
       : 'Toque para marcar hoje';
 
     carBtn.classList.toggle('active', w.cardio);
-    $('dashCardioCheck').textContent = w.cardio ? '✓' : '○';
+    $('dashCardioCheck').textContent = w.cardio ? 'check_box' : 'check_box_outline_blank';
     $('dashCardioSub').textContent = w.cardio
-      ? `Concluído${w.cardioKm ? ` • ${formatNumber(w.cardioKm, 2)} km` : ''}${w.cardioKcal ? ` (${formatInt(w.cardioKcal)} kcal)` : ''}`
-      : 'Registrar em Corrida ou Exercícios →';
+      ? `Concluído${w.cardioKm ? ` · ${formatNumber(w.cardioKm, 2)} km` : ''}${w.cardioKcal ? ` (${formatInt(w.cardioKcal)} kcal)` : ''}`
+      : 'Registrar em Corrida ou Exercícios';
 
     const detailsRow = $('dashWorkoutDetailsRow');
     detailsRow?.classList.toggle('hidden', !w.strength);
@@ -601,19 +618,20 @@
     $('streakWaterCount').textContent = formatInt(s.waterStreak);
 
     const best = Math.max(s.loggingStreak, s.proteinStreak, s.waterStreak);
-    $('dashStreakBestBadge').textContent = best > 0 ? `🔥 Melhor: ${best} ${best === 1 ? 'dia' : 'dias'}` : 'Comece hoje!';
+    $('dashStreakBestBadge').innerHTML = best > 0
+      ? `<span class="material-symbols-outlined text-coral" aria-hidden="true">local_fire_department</span><span>Melhor: ${best} ${best === 1 ? 'dia' : 'dias'}</span>`
+      : 'Comece hoje!';
 
     const todayIso = getTodayISO();
     $('dashStreak7DayGrid').innerHTML = s.last7Days.map((d) => {
       const tip = `${formatDateBR(d.date)}: ${d.hasMeals ? 'Refeições ✓' : 'Sem refeições'} | ${d.hitProtein ? 'Proteína ✓' : 'Proteína —'} | ${d.hitWater ? 'Água ✓' : 'Água —'}`;
+      const tone = (d.hasMeals && d.hitProtein && d.hitWater)
+        ? 'volt'
+        : (d.hasMeals ? 'cyan' : 'coral');
       return `
-        <div class="streak-day-cell ${d.date === todayIso ? 'today' : ''}" title="${escapeHtml(tip)}">
-          <span class="sday-lbl">${d.shortDay}</span>
-          <div class="streak-dots-row">
-            <span class="sdot meal ${d.hasMeals ? 'on' : ''}"></span>
-            <span class="sdot prot ${d.hitProtein ? 'on' : ''}"></span>
-            <span class="sdot water ${d.hitWater ? 'on' : ''}"></span>
-          </div>
+        <div class="dash-s7-cell-v2 ${d.date === todayIso ? 'today' : ''}" title="${escapeHtml(tip)}">
+          <span class="dash-s7-lbl">${d.shortDay}</span>
+          <span class="dash-s7-dot ${tone}"></span>
         </div>
       `;
     }).join('');
@@ -713,36 +731,44 @@
     }
 
     // Cards detalhados por macro (Falta na semana + Compensação sugerida por dia restante)
+    const paMacroColors = {
+      protein: '#A3E635',
+      carbs: '#22D3EE',
+      fat: '#FB7185',
+      fiber: '#A78BFA'
+    };
     cardsEl.innerHTML = wm.items.map((item) => {
       const barPct = Math.min(100, Math.max(0, Math.round(item.pct)));
+      const itemColor = paMacroColors[item.key] || item.color;
       let compLine = '';
       if (item.remaining <= 0.1) {
-        compLine = `<span class="wm-comp ok">✅ Meta semanal concluída${item.excess >= 1 ? ` (+${formatNumber(item.excess, 0)} g)` : ''}</span>`;
+        compLine = `<span class="wm-comp ok">Meta semanal concluída${item.excess >= 1 ? ` (+${formatNumber(item.excess, 0)} g)` : ''}</span>`;
       } else if (wm.remainingDaysAfterAnchor > 0) {
         const deltaSign = item.deltaPerDay > 0 ? '+' : '';
         const deltaBadge = Math.abs(item.deltaPerDay) >= 1
           ? ` (${deltaSign}${formatNumber(item.deltaPerDay, 0)} g/dia vs meta)`
           : ' (na meta diária)';
-        compLine = `<span class="wm-comp">📅 Compensação: <strong>~${formatNumber(item.perRemainingDay, 0)} g/dia</strong> nos ${wm.remainingDaysAfterAnchor}d restantes<small class="muted">${deltaBadge}</small></span>`;
+        compLine = `<span class="wm-comp">Compensação: <strong style="color:${itemColor};">~${formatNumber(item.perRemainingDay, 0)} g/dia</strong> nos ${wm.remainingDaysAfterAnchor}d restantes${deltaBadge}</span>`;
       } else {
-        compLine = `<span class="wm-comp">📅 Restam <strong>${formatNumber(item.remaining, 0)} g</strong> hoje para fechar a semana</span>`;
+        compLine = `<span class="wm-comp">Restam <strong style="color:${itemColor};">${formatNumber(item.remaining, 0)} g</strong> hoje para fechar a semana</span>`;
       }
 
       return `
-        <div class="wm-macro-card">
-          <div class="wm-macro-head">
-            <span class="wm-dot" style="background:${item.color};"></span>
-            <strong>${item.label}</strong>
-            <span class="wm-pct" style="color:${item.color};">${formatNumber(item.pct, 0)}%</span>
+        <div class="dash-wm-card-v2">
+          <div>
+            <div class="dash-wm-card-head">
+              <span class="dash-wm-card-lbl">${item.label}</span>
+              <span class="dash-wm-card-pct" style="color:${itemColor};">${formatNumber(item.pct, 0)}%</span>
+            </div>
+            <div class="dash-bar-track-v2 sm dark-track">
+              <div class="dash-bar-fill-v2" style="width:${barPct}%;background:${itemColor};"></div>
+            </div>
           </div>
-          <div class="progress-track progress-sm mt-4">
-            <div class="progress-fill" style="width:${barPct}%;background:${item.color};"></div>
+          <div class="dash-wm-card-nums">
+            <strong>${formatNumber(item.consumed, 0)} g / ${formatNumber(item.weeklyGoal, 0)} g</strong>
+            <span>${item.remaining > 0.1 ? `Falta: ${formatNumber(item.remaining, 0)} g` : 'Concluído'}</span>
           </div>
-          <div class="wm-macro-nums mt-4">
-            <span><strong>${formatNumber(item.consumed, 0)} g</strong> / ${formatNumber(item.weeklyGoal, 0)} g</span>
-            <span class="muted">${item.remaining > 0.1 ? `Falta: <strong>${formatNumber(item.remaining, 0)} g</strong>` : 'Concluído'}</span>
-          </div>
-          <div class="wm-macro-comp mt-4">${compLine}</div>
+          <div class="dash-wm-card-comp">${compLine}</div>
         </div>
       `;
     }).join('');
@@ -755,9 +781,10 @@
     }
 
     const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-    const textColor = isLight ? '#334155' : '#cbd5e1';
-    const gridColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.14)';
-    const remBarColor = isLight ? 'rgba(15, 23, 42, 0.08)' : 'rgba(148, 163, 184, 0.18)';
+    const textColor = isLight ? '#334155' : '#F1F5F9';
+    const mutedTick = isLight ? '#64748b' : '#94A3B8';
+    const gridColor = isLight ? 'rgba(15, 23, 42, 0.08)' : '#263042';
+    const remBarColor = isLight ? 'rgba(15, 23, 42, 0.08)' : '#131822';
 
     const consumedPcts = wm.items.map((it) => Math.min(130, Number(it.pct.toFixed(1))));
     const remainingPcts = wm.items.map((it) => Math.max(0, Number((100 - it.pct).toFixed(1))));
@@ -770,16 +797,16 @@
           {
             label: 'Consumido na semana (%)',
             data: consumedPcts,
-            backgroundColor: wm.items.map((it) => it.color),
-            borderRadius: 6,
-            barThickness: 20
+            backgroundColor: wm.items.map((it) => paMacroColors[it.key] || it.color),
+            borderRadius: 4,
+            barThickness: 16
           },
           {
             label: 'Restante para 100% (%)',
             data: remainingPcts,
             backgroundColor: remBarColor,
-            borderRadius: 6,
-            barThickness: 20
+            borderRadius: 4,
+            barThickness: 16
           }
         ]
       },
@@ -812,14 +839,15 @@
             max: Math.max(100, ...consumedPcts),
             grid: { color: gridColor },
             ticks: {
-              color: textColor,
+              color: mutedTick,
+              font: { family: "'JetBrains Mono', monospace", size: 10 },
               callback: (v) => `${v}%`
             }
           },
           y: {
             stacked: true,
             grid: { display: false },
-            ticks: { color: textColor, font: { weight: '600' } }
+            ticks: { color: textColor, font: { family: "'Inter', sans-serif", size: 11, weight: '600' } }
           }
         }
       }

@@ -20,7 +20,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=101" />
+  <link rel="stylesheet" href="style.css?v=102" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -38,7 +38,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v101</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v102</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -200,24 +200,27 @@
         <!-- =============================================================== -->
         <!-- 1. VIEW: DASHBOARD                                              -->
         <!-- =============================================================== -->
-        <section class="view active" id="view-dashboard">
+        <section class="view active dash-pa-view" id="view-dashboard">
           <!-- Alertas inteligentes -->
           <div id="dashboardAlerts" class="alerts-stack"></div>
 
-          <!-- Hero Grid: Calorias + Macros -->
-          <div class="dashboard-hero-grid">
+          <!-- Row 1: Balanço Energético (4) + Macros (5) + Peso do Dia (3) -->
+          <div class="dash-row-1-v2">
             <!-- Card Ring de Calorias -->
-            <div class="card hero-calories-card">
+            <div class="card hero-calories-card dash-card-v2">
               <div class="card-header-inline">
                 <div>
                   <span class="eyebrow">Balanço Energético</span>
                   <h2 id="dashDateLabel">Hoje</h2>
                 </div>
-                <button class="btn btn-primary btn-sm" id="dashQuickAddMealBtn">+ Registrar Refeição</button>
+                <button class="btn btn-primary btn-sm dash-quick-meal-btn" id="dashQuickAddMealBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">add</span>
+                  <span>Registrar Refeição</span>
+                </button>
               </div>
 
-              <div class="calorie-ring-layout">
-                <div class="ring-container">
+              <div class="dash-ring-wrap-v2">
+                <div class="ring-container dash-ring-box-v2">
                   <svg class="progress-ring" viewBox="0 0 180 180" aria-label="Progresso calórico">
                     <circle class="ring-bg" cx="90" cy="90" r="76" />
                     <circle class="ring-fill" id="calRingFill" cx="90" cy="90" r="76" stroke-dasharray="477.52" stroke-dashoffset="477.52" />
@@ -228,127 +231,133 @@
                     <span class="ring-pct" id="dashCalPct">0%</span>
                   </div>
                 </div>
+              </div>
 
-                <div class="calorie-stats-col">
-                  <div class="stat-pill">
-                    <span class="stat-pill-label" id="dashCalRemLabel">Restantes</span>
-                    <strong class="stat-pill-val" id="dashCalRemaining">2.200 kcal</strong>
-                  </div>
-                  <div class="stat-pill">
-                    <span class="stat-pill-label">Déficit est. (vs GET)</span>
-                    <strong class="stat-pill-val" id="dashEstimatedDeficit">—</strong>
-                  </div>
-                  <div class="stat-pill">
-                    <span class="stat-pill-label">Metabolismo basal (TMB)</span>
-                    <strong class="stat-pill-val" id="dashBmrRef">1.824 kcal</strong>
-                  </div>
-                  <div class="stat-pill stat-pill-activity" id="dashActivityKcalPill" title="Gasto real das atividades registradas nesta data (informativo — não somado à meta calórica)">
-                    <span class="stat-pill-label">🔥 Gasto real (atividades)</span>
-                    <strong class="stat-pill-val" id="dashRealActivityKcal">0 kcal</strong>
-                  </div>
+              <div class="dash-cal-stats-v2">
+                <div class="dash-stat-row-v2">
+                  <span class="dash-stat-lbl" id="dashCalRemLabel">Restantes para meta</span>
+                  <strong class="dash-stat-val volt" id="dashCalRemaining">2.200 kcal</strong>
+                </div>
+                <div class="dash-stat-row-v2">
+                  <span class="dash-stat-lbl">Déficit est. (vs GET)</span>
+                  <strong class="dash-stat-val cyan" id="dashEstimatedDeficit">—</strong>
+                </div>
+                <div class="dash-stat-row-v2">
+                  <span class="dash-stat-lbl">Metabolismo basal (TMB)</span>
+                  <strong class="dash-stat-val" id="dashBmrRef">1.824 kcal</strong>
+                </div>
+                <div class="dash-stat-row-v2" id="dashActivityKcalPill" title="Gasto real das atividades registradas nesta data (informativo — não somado à meta calórica)">
+                  <span class="dash-stat-lbl dash-stat-lbl-ico">
+                    <span class="material-symbols-outlined text-coral" aria-hidden="true">local_fire_department</span>
+                    <span>Gasto real (atividades)</span>
+                  </span>
+                  <strong class="dash-stat-val coral" id="dashRealActivityKcal">0 kcal</strong>
                 </div>
               </div>
             </div>
 
             <!-- Card Macronutrientes -->
-            <div class="card macros-card">
+            <div class="card macros-card dash-card-v2">
               <div class="card-header-inline">
                 <div>
                   <span class="eyebrow">Macronutrientes &amp; Fibras</span>
                   <h2>Distribuição do Dia</h2>
                 </div>
-                <span class="badge badge-neutral" id="dashMacroRatioBadge">P/C/G</span>
+                <span class="dash-ratio-pill-v2" id="dashMacroRatioBadge">P/C/G</span>
               </div>
 
-              <div class="macro-bars-list">
-                <div class="macro-bar-item">
-                  <div class="macro-bar-head">
-                    <span class="macro-label"><span class="dot dot-protein"></span> Proteínas</span>
-                    <span class="macro-numbers"><strong id="dashProtVal">0</strong> / <span id="dashProtGoal">180</span> g <small class="muted" id="dashProtPct">(0%)</small></span>
+              <div class="dash-macros-list-v2">
+                <div class="dash-macro-item-v2">
+                  <div class="dash-macro-head-v2">
+                    <span class="dash-macro-name">Proteínas</span>
+                    <span class="dash-macro-nums"><strong class="volt" id="dashProtVal">0</strong> / <span id="dashProtGoal">180</span> g <small id="dashProtPct">(0%)</small></span>
                   </div>
-                  <div class="progress-track"><div class="progress-fill fill-protein" id="dashProtBar" style="width:0%"></div></div>
+                  <div class="dash-bar-track-v2"><div class="dash-bar-fill-v2 volt" id="dashProtBar" style="width:0%"></div></div>
                 </div>
 
-                <div class="macro-bar-item">
-                  <div class="macro-bar-head">
-                    <span class="macro-label"><span class="dot dot-carbs"></span> Carboidratos</span>
-                    <span class="macro-numbers"><strong id="dashCarbsVal">0</strong> / <span id="dashCarbsGoal">212</span> g <small class="muted" id="dashCarbsPct">(0%)</small></span>
+                <div class="dash-macro-item-v2">
+                  <div class="dash-macro-head-v2">
+                    <span class="dash-macro-name">Carboidratos</span>
+                    <span class="dash-macro-nums"><strong class="cyan" id="dashCarbsVal">0</strong> / <span id="dashCarbsGoal">212</span> g <small id="dashCarbsPct">(0%)</small></span>
                   </div>
-                  <div class="progress-track"><div class="progress-fill fill-carbs" id="dashCarbsBar" style="width:0%"></div></div>
+                  <div class="dash-bar-track-v2"><div class="dash-bar-fill-v2 cyan" id="dashCarbsBar" style="width:0%"></div></div>
                 </div>
 
-                <div class="macro-bar-item">
-                  <div class="macro-bar-head">
-                    <span class="macro-label"><span class="dot dot-fat"></span> Gorduras</span>
-                    <span class="macro-numbers"><strong id="dashFatVal">0</strong> / <span id="dashFatGoal">70</span> g <small class="muted" id="dashFatPct">(0%)</small></span>
+                <div class="dash-macro-item-v2">
+                  <div class="dash-macro-head-v2">
+                    <span class="dash-macro-name">Gorduras</span>
+                    <span class="dash-macro-nums"><strong class="coral" id="dashFatVal">0</strong> / <span id="dashFatGoal">70</span> g <small id="dashFatPct">(0%)</small></span>
                   </div>
-                  <div class="progress-track"><div class="progress-fill fill-fat" id="dashFatBar" style="width:0%"></div></div>
+                  <div class="dash-bar-track-v2"><div class="dash-bar-fill-v2 coral" id="dashFatBar" style="width:0%"></div></div>
                 </div>
 
-                <div class="macro-bar-item">
-                  <div class="macro-bar-head">
-                    <span class="macro-label"><span class="dot dot-fiber"></span> Fibras</span>
-                    <span class="macro-numbers"><strong id="dashFiberVal">0</strong> / <span id="dashFiberGoal">30</span> g <small class="muted" id="dashFiberPct">(0%)</small></span>
+                <div class="dash-macro-item-v2">
+                  <div class="dash-macro-head-v2">
+                    <span class="dash-macro-name">Fibras</span>
+                    <span class="dash-macro-nums"><strong class="violet" id="dashFiberVal">0</strong> / <span id="dashFiberGoal">30</span> g <small id="dashFiberPct">(0%)</small></span>
                   </div>
-                  <div class="progress-track"><div class="progress-fill fill-fiber" id="dashFiberBar" style="width:0%"></div></div>
+                  <div class="dash-bar-track-v2"><div class="dash-bar-fill-v2 violet" id="dashFiberBar" style="width:0%"></div></div>
                 </div>
               </div>
             </div>
 
             <!-- Card Compacto: Peso Inicial x Final do Dia -->
-            <div class="card daily-weight-card">
+            <div class="card daily-weight-card dash-card-v2">
               <div class="card-header-inline compact">
                 <div>
                   <span class="eyebrow">Variação Diária</span>
-                  <h2>⚖️ Peso do Dia</h2>
+                  <h2>Peso do Dia</h2>
                 </div>
-                <span class="badge badge-neutral" id="dashDailyWeightDiffBadge">—</span>
+                <span class="dash-ratio-pill-v2 volt" id="dashDailyWeightDiffBadge">—</span>
               </div>
 
-              <form id="dashDailyWeightForm" class="daily-weight-form">
-                <div class="daily-weight-inputs">
-                  <div class="form-group" style="margin-bottom:0;">
-                    <label for="dashDayStartWeight">Peso inicial (kg)</label>
-                    <input type="number" id="dashDayStartWeight" class="input input-xs" step="0.1" min="20" max="400" placeholder="Manhã" />
-                  </div>
-                  <div class="form-group" style="margin-bottom:0;">
-                    <label for="dashDayEndWeight">Peso final (kg)</label>
-                    <input type="number" id="dashDayEndWeight" class="input input-xs" step="0.1" min="20" max="400" placeholder="Noite" />
-                  </div>
+              <form id="dashDailyWeightForm" class="dash-dw-form-v2">
+                <div class="dash-dw-field-v2">
+                  <label for="dashDayStartWeight">Peso inicial (kg)</label>
+                  <input type="number" id="dashDayStartWeight" class="input soc-ch-input mono" step="0.1" min="20" max="400" placeholder="Manhã" />
                 </div>
-                <button type="submit" class="btn btn-primary btn-xs btn-full mt-8">💾 Salvar pesos do dia</button>
+                <div class="dash-dw-field-v2">
+                  <label for="dashDayEndWeight">Peso final (kg)</label>
+                  <input type="number" id="dashDayEndWeight" class="input soc-ch-input mono" step="0.1" min="20" max="400" placeholder="Noite" />
+                </div>
+                <button type="submit" class="btn btn-primary btn-full dash-dw-save-v2">Salvar pesos do dia</button>
               </form>
 
-              <div class="daily-weight-compare mt-8" id="dashDailyWeightSummary">
+              <div class="dash-dw-summary-v2" id="dashDailyWeightSummary">
                 Registre o peso inicial (manhã) e final (noite) para comparar a variação ao longo do dia.
               </div>
             </div>
           </div>
 
-          <!-- KPI Cards Secundários -->
-          <div class="kpi-grid-3">
+          <!-- Row 2: 3 KPI / Action Cards -->
+          <div class="dash-kpi-grid-3-v2">
             <!-- Água Rápida -->
-            <div class="card kpi-card hydration-quick-card">
-              <div class="kpi-top">
-                <span class="kpi-label">💧 Hidratação</span>
-                <span class="kpi-sub" id="dashWaterPct">0%</span>
+            <div class="card kpi-card hydration-quick-card dash-card-v2">
+              <div class="dash-kpi-top-v2">
+                <span class="dash-kpi-title-v2">
+                  <span class="material-symbols-outlined text-cyan" aria-hidden="true">water_drop</span>
+                  <span>Hidratação</span>
+                </span>
+                <span class="dash-kpi-pill-v2 cyan-solid" id="dashWaterPct">0%</span>
               </div>
-              <div class="kpi-main">
-                <strong id="dashWaterVal">0,00 L</strong>
-                <span class="muted">de <span id="dashWaterGoal">3,2 L</span></span>
+              <div>
+                <div class="dash-kpi-main-v2">
+                  <strong id="dashWaterVal">0,00 L</strong>
+                  <span class="dash-kpi-sub-v2">de <span id="dashWaterGoal">3,2 L</span></span>
+                </div>
+                <div class="dash-bar-track-v2 sm mt-8">
+                  <div class="dash-bar-fill-v2 cyan" id="dashWaterBar" style="width:0%"></div>
+                </div>
               </div>
-              <div class="progress-track progress-sm">
-                <div class="progress-fill fill-water" id="dashWaterBar" style="width:0%"></div>
+              <div class="dash-water-btns-v2">
+                <button class="dash-water-chip-v2" data-add-water="200">+200 ml</button>
+                <button class="dash-water-chip-v2" data-add-water="300">+300 ml</button>
+                <button class="dash-water-chip-v2" data-add-water="500">+500 ml</button>
               </div>
-              <div class="quick-water-btns">
-                <button class="btn-chip" data-add-water="200">+200 ml</button>
-                <button class="btn-chip" data-add-water="300">+300 ml</button>
-                <button class="btn-chip" data-add-water="500">+500 ml</button>
-              </div>
-              <div class="water-reminder-strip mt-8">
+              <div class="dash-water-rem-v2">
                 <label class="water-rem-toggle">
                   <input type="checkbox" id="waterReminderToggle" />
-                  <span>🔔 Lembrar a cada</span>
+                  <span>Lembrar a cada</span>
                 </label>
                 <select id="waterReminderInterval" class="input input-xs water-rem-select" aria-label="Intervalo do lembrete de água">
                   <option value="60">1h</option>
@@ -360,178 +369,202 @@
             </div>
 
             <!-- Refeições Registradas -->
-            <div class="card kpi-card">
-              <div class="kpi-top">
-                <span class="kpi-label">🍽️ Refeições no Dia</span>
-                <span class="kpi-sub" id="dashItemsCount">0 itens</span>
+            <div class="card kpi-card dash-card-v2">
+              <div class="dash-kpi-top-v2">
+                <span class="dash-kpi-title-v2">
+                  <span class="material-symbols-outlined text-volt" aria-hidden="true">restaurant</span>
+                  <span>Refeições no Dia</span>
+                </span>
+                <span class="dash-kpi-pill-v2" id="dashItemsCount">0 itens</span>
               </div>
-              <div class="kpi-main">
-                <strong id="dashMealsCount">0</strong>
-                <span class="muted">registradas</span>
+              <div>
+                <div class="dash-kpi-main-v2 lg">
+                  <strong id="dashMealsCount">0</strong>
+                  <span class="dash-kpi-main-suffix">registradas</span>
+                </div>
+                <p class="dash-kpi-hint-v2" id="dashMealSummaryHint">Nenhuma refeição lançada nesta data.</p>
               </div>
-              <p class="kpi-foot muted" id="dashMealSummaryHint">Nenhuma refeição lançada nesta data.</p>
+              <div class="dash-kpi-foot-v2">
+                <span class="muted" id="dashLastMealTime">Sem registros hoje</span>
+                <button type="button" class="dash-kpi-link-v2" data-nav-goto="history">Ver diário</button>
+              </div>
             </div>
 
             <!-- Peso Recente -->
-            <div class="card kpi-card">
-              <div class="kpi-top">
-                <span class="kpi-label">⚖️ Peso Mais Recente</span>
-                <button class="btn-link" data-nav-goto="evolution">Registrar</button>
+            <div class="card kpi-card dash-card-v2">
+              <div class="dash-kpi-top-v2">
+                <span class="dash-kpi-title-v2">
+                  <span class="material-symbols-outlined text-violet" aria-hidden="true">monitor_weight</span>
+                  <span>Peso Mais Recente</span>
+                </span>
+                <button type="button" class="dash-kpi-action-pill-v2" data-nav-goto="evolution">Registrar</button>
               </div>
-              <div class="kpi-main">
-                <strong id="dashLatestWeight">90,0 kg</strong>
-                <span class="muted" id="dashWeightDelta"></span>
+              <div>
+                <div class="dash-kpi-main-v2 lg">
+                  <strong id="dashLatestWeight">90,0 kg</strong>
+                  <span class="dash-weight-delta-v2" id="dashWeightDelta"></span>
+                </div>
+                <p class="dash-kpi-hint-v2 mono" id="dashWeightDate">Peso inicial do perfil</p>
               </div>
-              <p class="kpi-foot muted" id="dashWeightDate">Peso inicial do perfil</p>
+              <div class="dash-kpi-foot-v2">
+                <span class="muted" id="dashWeightGoalFoot">Meta de peso: —</span>
+                <span class="mono cyan" id="dashWeightGoalDiff"></span>
+              </div>
             </div>
           </div>
 
-          <!-- 💊 Mini Painel de Medicação do Dia no Dashboard -->
-          <div class="card dash-med-mini-card mb-20" id="dashMedMiniCard">
+          <!-- Row 3: Medicações do Dia -->
+          <div class="card dash-med-mini-card dash-card-v2" id="dashMedMiniCard">
             <div class="card-header-inline compact">
               <div>
                 <span class="eyebrow">Acompanhamento Diário</span>
-                <h2>💊 Medicações do Dia</h2>
+                <h2 class="dash-h2-ico-v2">
+                  <span class="material-symbols-outlined text-volt" aria-hidden="true">medication</span>
+                  <span>Medicações do Dia</span>
+                </h2>
               </div>
               <div class="btn-inline-wrap">
                 <span class="badge badge-neutral" id="dashMedCountBadge">0 / 0</span>
-                <button type="button" class="btn-link" data-nav-goto="medications">Gerenciar →</button>
+                <button type="button" class="dash-outline-btn-v2" data-nav-goto="medications">
+                  <span>Gerenciar</span>
+                  <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+                </button>
               </div>
             </div>
-            <div id="dashMedMiniList" class="dash-med-mini-list"></div>
+            <div id="dashMedMiniList" class="dash-med-mini-grid-v2"></div>
           </div>
 
-          <!-- Check-in de Treino + Sequência de Consistência (Streak) -->
-          <div class="two-col-layout mb-20">
-            <!-- 🏋️ Check-in de Treino do Dia -->
-            <div class="card workout-checkin-card">
+          <!-- Row 4: Check-in de Treino (7) + Sequência (5) -->
+          <div class="dash-row-4-v2">
+            <!-- Check-in de Treino do Dia -->
+            <div class="card workout-checkin-card dash-card-v2">
               <div class="card-header-inline compact">
                 <div>
                   <span class="eyebrow">Rotina de Treinos</span>
-                  <h2>🏋️ Check-in de Treino</h2>
+                  <h2>Check-in de Treino</h2>
                 </div>
                 <span class="badge badge-accent hidden" id="dashWorkoutKcalBadge">+0 kcal hoje</span>
               </div>
 
-              <div class="workout-toggle-grid">
-                <button type="button" class="workout-toggle-btn" id="dashToggleStrengthBtn">
-                  <span class="wt-icon">🏋️</span>
-                  <div class="wt-text">
+              <div class="dash-wt-grid-v2">
+                <button type="button" class="dash-wt-btn-v2 strength" id="dashToggleStrengthBtn">
+                  <span class="dash-wt-ico-v2 volt">
+                    <span class="material-symbols-outlined" aria-hidden="true">fitness_center</span>
+                  </span>
+                  <div class="dash-wt-text-v2">
                     <strong>Musculação</strong>
                     <small id="dashStrengthSub">Toque para marcar hoje</small>
                   </div>
-                  <span class="wt-check" id="dashStrengthCheck">○</span>
+                  <span class="material-symbols-outlined dash-wt-check-v2" id="dashStrengthCheck" aria-hidden="true">check_box_outline_blank</span>
                 </button>
 
-                <button type="button" class="workout-toggle-btn" id="dashToggleCardioBtn">
-                  <span class="wt-icon">🏃</span>
-                  <div class="wt-text">
+                <button type="button" class="dash-wt-btn-v2 cardio" id="dashToggleCardioBtn">
+                  <span class="dash-wt-ico-v2 cyan">
+                    <span class="material-symbols-outlined" aria-hidden="true">directions_run</span>
+                  </span>
+                  <div class="dash-wt-text-v2">
                     <strong>Corrida / Cardio</strong>
                     <small id="dashCardioSub">Registrar em Corrida ou Exercícios</small>
                   </div>
-                  <span class="wt-check" id="dashCardioCheck">○</span>
+                  <span class="material-symbols-outlined dash-wt-check-v2" id="dashCardioCheck" aria-hidden="true">check_box_outline_blank</span>
                 </button>
               </div>
 
-              <!-- Detalhe rápido da musculação quando marcada (Cardio vem automaticamente dos registros) -->
-              <div class="workout-quick-details hidden" id="dashWorkoutDetailsRow">
-                <div class="workout-detail-field hidden" id="dashStrengthMinWrap">
+              <div class="dash-wt-min-row-v2 hidden" id="dashWorkoutDetailsRow">
+                <div class="dash-wt-min-inner-v2 hidden" id="dashStrengthMinWrap">
                   <label for="dashWorkoutStrengthMin">Musculação (min)</label>
-                  <input type="number" id="dashWorkoutStrengthMin" class="input input-xs" min="10" max="240" step="5" placeholder="60" />
+                  <input type="number" id="dashWorkoutStrengthMin" class="input soc-ch-input mono dash-wt-min-inp" min="10" max="240" step="5" placeholder="60" />
                 </div>
               </div>
 
-              <!-- Frequência Real da Semana -->
-              <div class="workout-week-bars mt-12">
-                <div class="workout-week-row">
-                  <div class="workout-week-head">
-                    <span class="small">Musculação na semana</span>
-                    <strong class="small" id="dashWeekStrengthText">0 / 4</strong>
+              <div class="dash-wt-week-v2">
+                <div class="dash-wt-week-col">
+                  <div class="dash-wt-week-head">
+                    <span>Musculação na semana</span>
+                    <strong class="volt" id="dashWeekStrengthText">0 / 4</strong>
                   </div>
-                  <div class="progress-track progress-sm"><div class="progress-fill fill-protein" id="dashWeekStrengthBar" style="width:0%"></div></div>
+                  <div class="dash-bar-track-v2 sm"><div class="dash-bar-fill-v2 volt" id="dashWeekStrengthBar" style="width:0%"></div></div>
                 </div>
-                <div class="workout-week-row">
-                  <div class="workout-week-head">
-                    <span class="small">Cardio / Corrida na semana</span>
-                    <strong class="small" id="dashWeekCardioText">0 / 3</strong>
+                <div class="dash-wt-week-col">
+                  <div class="dash-wt-week-head">
+                    <span>Cardio / Corrida na semana</span>
+                    <strong class="cyan" id="dashWeekCardioText">0 / 3</strong>
                   </div>
-                  <div class="progress-track progress-sm"><div class="progress-fill fill-water" id="dashWeekCardioBar" style="width:0%"></div></div>
+                  <div class="dash-bar-track-v2 sm"><div class="dash-bar-fill-v2 cyan" id="dashWeekCardioBar" style="width:0%"></div></div>
                 </div>
               </div>
             </div>
 
-            <!-- 🔥 Sequência de Consistência (Streak) -->
-            <div class="card streak-card">
+            <!-- Sequência de Consistência (Streak) -->
+            <div class="card streak-card dash-card-v2">
               <div class="card-header-inline compact">
                 <div>
                   <span class="eyebrow">Consistência Diária</span>
-                  <h2>🔥 Sequência (Streak)</h2>
+                  <h2>Sequência</h2>
                 </div>
-                <span class="badge badge-neutral" id="dashStreakBestBadge">Últimos 7 dias</span>
+                <span class="dash-streak-best-v2" id="dashStreakBestBadge">Últimos 7 dias</span>
               </div>
 
-              <div class="streak-metrics-grid">
-                <div class="streak-pill">
-                  <span class="streak-emoji">🍽️</span>
+              <div class="dash-streak-metrics-v2">
+                <div class="dash-streak-tile-v2">
                   <strong id="streakLoggingCount">0</strong>
                   <small>dias registrando</small>
                 </div>
-                <div class="streak-pill">
-                  <span class="streak-emoji">🥩</span>
+                <div class="dash-streak-tile-v2">
                   <strong id="streakProteinCount">0</strong>
                   <small>dias batendo prot.</small>
                 </div>
-                <div class="streak-pill">
-                  <span class="streak-emoji">💧</span>
+                <div class="dash-streak-tile-v2">
                   <strong id="streakWaterCount">0</strong>
                   <small>dias batendo água</small>
                 </div>
               </div>
 
-              <div class="streak-7day-wrap mt-12">
-                <div class="streak-7day-grid" id="dashStreak7DayGrid"></div>
-                <p class="muted small mt-8" id="dashStreakHint">Complete registros, ≥90% da proteína e ≥90% da água para aumentar sua sequência.</p>
-              </div>
+              <div class="dash-streak-7d-v2" id="dashStreak7DayGrid"></div>
+              <p class="hidden" id="dashStreakHint">Complete registros, ≥90% da proteína e ≥90% da água para aumentar sua sequência.</p>
             </div>
           </div>
 
-          <!-- 📉 Balanço Calórico Semanal (7 dias) -->
-          <div class="card weekly-balance-card mb-20">
+          <!-- Row 5: Balanço Calórico Semanal (7 dias) -->
+          <div class="card weekly-balance-card dash-card-v2">
             <div class="card-header-inline compact">
               <div>
-                <span class="eyebrow">Saldo Acumulado (Últimos 7 dias)</span>
-                <h2>📉 Balanço Calórico Semanal</h2>
+                <span class="eyebrow">Saldo Acumulado (Últimos 7 Dias)</span>
+                <h2>Balanço Calórico Semanal</h2>
               </div>
               <span class="badge badge-accent" id="dashWeeklyBalanceBadge">Sem dados</span>
             </div>
-            <div class="weekly-balance-summary" id="dashWeeklyBalanceSummary"></div>
-            <div class="weekly-bars-grid mt-12" id="dashWeeklyBarsGrid"></div>
+            <div class="dash-wb-summary-v2" id="dashWeeklyBalanceSummary"></div>
+            <div class="dash-wb-bars-v2" id="dashWeeklyBarsGrid"></div>
           </div>
 
-          <!-- 📊 Metas Semanais de Macros & Fibras (Compensação Seg–Dom) -->
-          <div class="card weekly-macros-card mb-20">
+          <!-- Row 6: Metas Semanais de Macros & Fibras (Compensação Seg–Dom) -->
+          <div class="card weekly-macros-card dash-card-v2">
             <div class="card-header-inline compact">
               <div>
                 <span class="eyebrow" id="dashWeeklyMacrosRange">Semana (Seg–Dom)</span>
-                <h2>📊 Metas Semanais de Macros &amp; Fibras</h2>
+                <h2>Metas Semanais de Macros &amp; Fibras</h2>
               </div>
               <span class="badge badge-neutral" id="dashWeeklyMacrosBadge">—</span>
             </div>
-            <div class="weekly-macros-chart-wrap mt-12">
+            <div class="dash-wm-chart-box-v2">
               <canvas id="dashWeeklyMacrosChart"></canvas>
             </div>
-            <div class="weekly-macros-grid mt-12" id="dashWeeklyMacrosCards"></div>
-            <p class="muted small mt-12">💡 Sua meta diária continua intacta. Use este saldo semanal para compensar nos próximos dias da semana o que ficou faltando em dias mais corridos.</p>
+            <div class="dash-wm-cards-v2" id="dashWeeklyMacrosCards"></div>
+            <div class="dash-wm-info-v2">
+              <span class="material-symbols-outlined text-volt" aria-hidden="true">info</span>
+              <span>Sua meta diária continua intacta. Use este saldo semanal para compensar nos próximos dias da semana o que ficou faltando em dias mais corridos.</span>
+            </div>
           </div>
 
-          <!-- Lista de Refeições do Dia -->
-          <div class="card">
+          <!-- Row 7: Diário do Dia Selecionado / Refeições Registradas -->
+          <div class="card dash-card-v2">
             <div class="card-header-inline">
               <div>
                 <span class="eyebrow">Diário do Dia Selecionado</span>
                 <h2>Refeições Registradas</h2>
               </div>
-              <button class="btn btn-secondary btn-sm" data-nav-goto="meals">Gerenciar Refeições</button>
+              <button class="dash-outline-btn-v2" data-nav-goto="meals">Gerenciar Refeições</button>
             </div>
             <div id="dashMealsList" class="meals-list"></div>
           </div>
@@ -4170,19 +4203,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=101"></script>
-  <script src="exercises-db.js?v=101"></script>
-  <script src="data.js?v=101"></script>
-  <script src="api.js?v=101"></script>
-  <script src="parser.js?v=101"></script>
-  <script src="assessment.js?v=101"></script>
-  <script src="exercises.js?v=101"></script>
-  <script src="gps-tracker.js?v=101"></script>
-  <script src="run-stickers.js?v=101"></script>
-  <script src="calisthenics.js?v=101"></script>
-  <script src="cloud.js?v=101"></script>
-  <script src="assistant.js?v=101"></script>
-  <script src="social.js?v=101"></script>
-  <script src="app.js?v=101"></script>
+  <script src="taco-db.js?v=102"></script>
+  <script src="exercises-db.js?v=102"></script>
+  <script src="data.js?v=102"></script>
+  <script src="api.js?v=102"></script>
+  <script src="parser.js?v=102"></script>
+  <script src="assessment.js?v=102"></script>
+  <script src="exercises.js?v=102"></script>
+  <script src="gps-tracker.js?v=102"></script>
+  <script src="run-stickers.js?v=102"></script>
+  <script src="calisthenics.js?v=102"></script>
+  <script src="cloud.js?v=102"></script>
+  <script src="assistant.js?v=102"></script>
+  <script src="social.js?v=102"></script>
+  <script src="app.js?v=102"></script>
 </body>
 </html>
