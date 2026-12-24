@@ -9091,18 +9091,20 @@ html, body {
 }
 .soc-ch-server-note .material-symbols-outlined { font-size: 15px; flex-shrink: 0; }
 .soc-ch-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
 }
 .soc-ch-card {
+  min-width: 0;
   background: var(--bg-elevated);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 16px;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   font-size: 12px;
 }
 .soc-ch-card-head {
@@ -9110,18 +9112,25 @@ html, body {
   flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
 }
 .soc-ch-card-head h3 {
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 16.5px;
   font-weight: 700;
   text-transform: uppercase;
   margin: 0 0 2px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--text-primary);
+  line-height: 1.15;
+}
+@media (max-width: 1120px) {
+  .soc-ch-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .soc-ch-list { grid-template-columns: 1fr; }
 }
 .soc-ch-card-head h3 .material-symbols-outlined { font-size: 17px; }
 .soc-ch-card-dates {
@@ -9343,10 +9352,11 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 .soc-ch-card-footer {
+  margin-top: auto;
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   flex-wrap: wrap;
   padding-top: 8px;
   border-top: 1px solid rgba(38, 48, 66, 0.55);
