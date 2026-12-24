@@ -171,3 +171,9 @@ test('Cardio manual: cálculo bidirecional automático entre distância, ritmo e
   assert.equal(r3.computedField, 'dist');
   assert.equal(r3.distanceKm, 5);
 });
+
+test('Navegação de abas: .dash-pa-view não sobrescreve .view { display: none } quando inativa', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+  assert.doesNotMatch(css, /\.dash-pa-view\s*\{[^}]*display\s*:/, '.dash-pa-view sem .active não pode definir display');
+  assert.match(css, /\.dash-pa-view\.active\s*\{[^}]*display\s*:\s*flex/, '.dash-pa-view.active deve aplicar display: flex');
+});

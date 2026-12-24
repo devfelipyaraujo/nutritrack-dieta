@@ -355,6 +355,8 @@
 
     if (calPctRaw > 110) {
       ringEl.style.stroke = '#FB7185';
+    } else if (totals.mealCount > 0 && calPctRaw < 68) {
+      ringEl.style.stroke = '#f59e0b';
     } else {
       ringEl.style.stroke = '#A3E635';
     }
@@ -486,8 +488,8 @@
     renderDashboardStreaks(date);
     renderDashboardWeeklyBalance(date);
 
-    // Lista de refeições do dia
-    renderMealsListContainer($('dashMealsList'), meals, { emptyDate: date });
+    // Lista de refeições do dia (padrão Performance Atlética com ícones Material)
+    renderMealsListContainer($('dashMealsList'), meals, { emptyDate: date, variant: 'athletic' });
   }
 
   function renderDashboardDailyWeight(date) {

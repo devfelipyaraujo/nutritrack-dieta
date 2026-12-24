@@ -11061,12 +11061,13 @@ html, body {
 /* ==========================================================================
    DASHBOARD — PERFORMANCE ATLÉTICA (v102)
    ========================================================================== */
-.dash-pa-view {
+.dash-pa-view.active {
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
 .dash-card-v2 {
+  min-width: 0;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -11093,9 +11094,12 @@ html, body {
 .dash-h2-ico-v2 .material-symbols-outlined { font-size: 21px; }
 .dash-row-1-v2 {
   display: grid;
-  grid-template-columns: 4fr 5fr 3fr;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr);
   gap: 20px;
   align-items: stretch;
+}
+.dash-row-1-v2 .daily-weight-card {
+  grid-column: auto;
 }
 .dash-quick-meal-btn {
   display: inline-flex;
@@ -11476,7 +11480,7 @@ html, body {
 /* Row 4: Check-in de Treino (7) + Sequência (5) */
 .dash-row-4-v2 {
   display: grid;
-  grid-template-columns: 7fr 5fr;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
   gap: 20px;
   align-items: stretch;
 }
