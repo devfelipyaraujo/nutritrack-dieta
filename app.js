@@ -1902,7 +1902,7 @@
 
   function switchFoodTab(tabName) {
     UI.activeFoodTab = tabName;
-    document.querySelectorAll('.tab-btn').forEach((b) => {
+    document.querySelectorAll('[data-food-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.foodTab === tabName);
     });
     document.querySelectorAll('.food-tab-panel').forEach((p) => {
@@ -1910,14 +1910,38 @@
     });
   }
 
+  function syncFoodsCategoryChips() {
+    const sel = $('bankCategoryFilter');
+    const wrap = $('foodsCatChips');
+    if (!sel || !wrap) return;
+    const val = sel.value || '';
+    wrap.querySelectorAll('[data-food-cat]').forEach((btn) => {
+      btn.classList.toggle('active', (btn.dataset.foodCat || '') === val);
+    });
+  }
+
+  function getFoodSourcePaBadgeClass(sourceType) {
+    const s = String(sourceType || '').toLowerCase();
+    if (s === 'manual') return 'is-violet';
+    if (s.includes('api_') || s.includes('usda') || s.includes('openfood')) return 'is-cyan';
+    return 'is-volt';
+  }
+
   function renderFoodsView() {
     const all = Store.getAllFoods();
     $('foodsCountBadge').textContent = String(all.length);
 
     const tacoMeta = Store.getTacoMeta();
+    const tacoTotal = tacoMeta.totalFoods || 0;
+    const customTotal = Store.state.foods.length;
+    if ($('foodsKpiTotal')) $('foodsKpiTotal').textContent = formatInt(all.length);
+    if ($('foodsKpiTacoVersion')) $('foodsKpiTacoVersion').textContent = `Base TACO v${tacoMeta.version || '1.12.0'}`;
+    if ($('foodsKpiTacoCount')) $('foodsKpiTacoCount').textContent = formatInt(tacoTotal);
+    if ($('foodsKpiCustomCount')) $('foodsKpiCustomCount').textContent = formatInt(customTotal);
+
     const metaLabel = $('tacoDbMetaLabel');
     if (metaLabel) {
-      metaLabel.innerHTML = `✅ <strong>${tacoMeta.totalFoods || 0} alimentos oficiais TACO (v${escapeHtml(tacoMeta.version || '1.12.0')})</strong> integrados offline + <strong>${Store.state.foods.length}</strong> itens do usuário/API.`;
+      metaLabel.innerHTML = `Base TACO (v${escapeHtml(tacoMeta.version || '1.12.0')}): ${tacoTotal} oficiais offline + ${customTotal} itens do usuário/API.`;
     }
 
     // Garante que o filtro de categorias inclui também as categorias oficiais da TACO
@@ -1928,6 +1952,7 @@
       catSelect.innerHTML = `<option value="">Todas as categorias</option>` + uniqueCats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
       catSelect.value = prevCat;
     }
+    syncFoodsCategoryChips();
 
     const rawQ = $('bankSearchInput').value.trim();
     const prepFilter = $('bankPrepFilter') ? $('bankPrepFilter').value : '';
@@ -1951,8 +1976,8 @@
     const tbody = $('foodsTableBody');
     const noteEl = $('foodsShowingNote');
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="10" class="empty-state">Nenhum alimento encontrado com os filtros atuais.</td></tr>`;
-      if (noteEl) noteEl.textContent = '';
+      tbody.innerHTML = `<tr><td colspan="10" class="foods-empty-row">Nenhum alimento encontrado com os filtros atuais.</td></tr>`;
+      if (noteEl) noteEl.textContent = `Exibindo 0 de ${all.length} alimentos`;
       return;
     }
 
@@ -1960,38 +1985,55 @@
     const visible = filtered.slice(0, MAX_ROWS);
     if (noteEl) {
       noteEl.textContent = filtered.length > MAX_ROWS
-        ? `Exibindo os primeiros ${MAX_ROWS} de ${filtered.length} alimentos. Digite no campo de busca acima para localizar instantaneamente.`
-        : `Exibindo ${filtered.length} ${filtered.length === 1 ? 'alimento' : 'alimentos'}.`;
+        ? `Exibindo ${MAX_ROWS} de ${filtered.length} alimentos (total: ${all.length})`
+        : `Exibindo ${filtered.length} de ${all.length} alimentos`;
     }
 
-    tbody.innerHTML = visible.map((f) => `
-      <tr>
-        <td>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <strong>${escapeHtml(f.name)}</strong>
-            ${renderPrepBadge(f.preparation)}
-          </div>
-          <div class="small muted">${escapeHtml(f.category)}${f.brand ? ` • ${escapeHtml(f.brand)}` : ''}${f.barcode ? ` • EAN ${escapeHtml(f.barcode)}` : ''}${f.sodium !== null && f.sodium !== undefined ? ` • Sódio: ${formatInt(f.sodium)} mg` : ''}</div>
-        </td>
-        <td>${formatNumber(f.refQty, 1)} ${escapeHtml(f.unit)}</td>
-        <td><strong>${formatNumber(f.calories, 1)}</strong></td>
-        <td>${formatNumber(f.protein, 1)}</td>
-        <td>${formatNumber(f.carbs, 1)}</td>
-        <td>${formatNumber(f.fat, 1)}</td>
-        <td>${f.saturatedFat !== null && f.saturatedFat !== undefined ? formatNumber(f.saturatedFat, 1) : '<span class="muted">N/D</span>'}</td>
-        <td>${f.fiber !== null && f.fiber !== undefined ? formatNumber(f.fiber, 1) : '<span class="muted">N/D</span>'}</td>
-        <td>
-          <span class="badge ${getSourceBadgeClass(f.sourceType)}" title="${escapeHtml(f.sourceDetail || '')}">
-            ${escapeHtml(SOURCE_LABELS[f.sourceType] || f.sourceType)}
-          </span>
-        </td>
-        <td class="text-right">
-          <button class="icon-btn sm" data-use-food="${f.id}" title="Usar em uma refeição">➕</button>
-          <button class="icon-btn sm" data-edit-food="${f.id}" title="Editar alimento">✏️</button>
-          <button class="icon-btn sm danger" data-delete-food="${f.id}" title="Excluir/ocultar alimento">🗑️</button>
-        </td>
-      </tr>
-    `).join('');
+    tbody.innerHTML = visible.map((f) => {
+      const subParts = [
+        escapeHtml(f.category || 'Outros'),
+        f.brand ? escapeHtml(f.brand) : '',
+        f.barcode ? `EAN ${escapeHtml(f.barcode)}` : '',
+        f.sodium !== null && f.sodium !== undefined ? `Sódio: ${formatInt(f.sodium)} mg` : ''
+      ].filter(Boolean).join(' · ');
+
+      return `
+        <tr>
+          <td>
+            <div class="foods-name-cell">
+              <strong>${escapeHtml(f.name)}</strong>
+              ${renderPrepBadge(f.preparation)}
+            </div>
+            <div class="foods-sub-cell">${subParts}</div>
+          </td>
+          <td class="foods-mono-muted">${formatNumber(f.refQty, 1)} ${escapeHtml(f.unit)}</td>
+          <td class="num foods-kcal-cell">${formatNumber(f.calories, 1)}</td>
+          <td class="num foods-prot-cell">${formatNumber(f.protein, 1)}</td>
+          <td class="num foods-mono-cell">${formatNumber(f.carbs, 1)}</td>
+          <td class="num foods-mono-cell">${formatNumber(f.fat, 1)}</td>
+          <td class="num ${f.saturatedFat !== null && f.saturatedFat !== undefined ? 'foods-mono-cell' : 'foods-mono-muted'}">${f.saturatedFat !== null && f.saturatedFat !== undefined ? formatNumber(f.saturatedFat, 1) : 'N/D'}</td>
+          <td class="num ${f.fiber !== null && f.fiber !== undefined ? 'foods-mono-cell' : 'foods-mono-muted'}">${f.fiber !== null && f.fiber !== undefined ? formatNumber(f.fiber, 1) : 'N/D'}</td>
+          <td>
+            <span class="foods-src-pill ${getFoodSourcePaBadgeClass(f.sourceType)}" title="${escapeHtml(f.sourceDetail || '')}">
+              ${escapeHtml(SOURCE_LABELS[f.sourceType] || f.sourceType)}
+            </span>
+          </td>
+          <td class="num">
+            <div class="foods-row-actions">
+              <button type="button" class="foods-act-btn is-add" data-use-food="${f.id}" title="Usar em uma refeição" aria-label="Adicionar ${escapeHtml(f.name)}">
+                <span class="material-symbols-outlined" aria-hidden="true">add</span>
+              </button>
+              <button type="button" class="foods-act-btn" data-edit-food="${f.id}" title="Editar alimento" aria-label="Editar ${escapeHtml(f.name)}">
+                <span class="material-symbols-outlined" aria-hidden="true">edit</span>
+              </button>
+              <button type="button" class="foods-act-btn is-danger" data-delete-food="${f.id}" title="Excluir/ocultar alimento" aria-label="Excluir ${escapeHtml(f.name)}">
+                <span class="material-symbols-outlined" aria-hidden="true">delete</span>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
   }
 
   function resetFoodForm() {
@@ -7545,14 +7587,23 @@
     $('bankCategoryFilter').addEventListener('change', renderFoodsView);
     $('bankSourceFilter').addEventListener('change', renderFoodsView);
 
+    if ($('foodsCatChips')) {
+      $('foodsCatChips').addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-food-cat]');
+        if (!chip) return;
+        $('bankCategoryFilter').value = chip.dataset.foodCat || '';
+        renderFoodsView();
+      });
+    }
+
     if ($('syncTacoBtn')) {
       $('syncTacoBtn').addEventListener('click', async () => {
         const btn = $('syncTacoBtn');
         btn.disabled = true;
-        btn.textContent = '⏳ Atualizando TACO...';
+        btn.classList.add('is-syncing');
         try {
           const { meta, foods } = await API.syncTacoFromRemote((done, total) => {
-            btn.textContent = `⏳ ${done}/${total}...`;
+            btn.title = `Atualizando TACO (${done}/${total})...`;
           });
           Store.saveTacoOverride(meta, foods);
           showToast(`Base TACO atualizada (${foods.length} alimentos, v${meta.version})!`);
@@ -7561,7 +7612,8 @@
           showToast(`Falha ao atualizar TACO: ${err.message}`, 'error');
         } finally {
           btn.disabled = false;
-          btn.textContent = '🔄 Atualizar base TACO';
+          btn.classList.remove('is-syncing');
+          btn.title = 'Atualizar base TACO';
         }
       });
     }

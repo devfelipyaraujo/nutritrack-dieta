@@ -12,16 +12,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NutriTrack" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=120" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=120" />
-  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=120" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=120" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=121" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=121" />
+  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=121" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=121" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=120" />
+  <link rel="stylesheet" href="style.css?v=121" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -39,7 +39,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v120</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v121</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -901,63 +901,140 @@
         <!-- =============================================================== -->
         <!-- 3. VIEW: BANCO DE ALIMENTOS & CADASTRO + API                    -->
         <!-- =============================================================== -->
-        <section class="view" id="view-foods">
-          <div class="tabs-bar" id="foodsTabsBar">
-            <button class="tab-btn active" data-food-tab="bank">📚 Banco de Alimentos (<span id="foodsCountBadge">0</span>)</button>
-            <button class="tab-btn" data-food-tab="manual">➕ Cadastrar / Editar Alimento</button>
-            <button class="tab-btn" data-food-tab="api">🌐 Buscar em API Nutricional</button>
+        <section class="view foods-pa-view" id="view-foods">
+          <!-- Top Navigation Tabs + Primary CTA -->
+          <div class="foods-pa-topbar">
+            <div class="foods-pa-tabs" id="foodsTabsBar">
+              <button type="button" class="foods-tab-btn active" data-food-tab="bank">
+                <span class="material-symbols-outlined" aria-hidden="true">database</span>
+                <span>Banco de Alimentos (<span id="foodsCountBadge">0</span>)</span>
+              </button>
+              <button type="button" class="foods-tab-btn" data-food-tab="manual">
+                <span class="material-symbols-outlined" aria-hidden="true">add_circle</span>
+                <span>Cadastrar / Editar Alimento</span>
+              </button>
+              <button type="button" class="foods-tab-btn is-api-tab" data-food-tab="api">
+                <span class="material-symbols-outlined" aria-hidden="true">public</span>
+                <span>Buscar em API Nutricional</span>
+              </button>
+            </div>
+
+            <button type="button" class="foods-new-btn" id="btnGoToNewFood">
+              <span class="material-symbols-outlined" aria-hidden="true">add</span>
+              <span>Novo Alimento</span>
+            </button>
           </div>
 
           <!-- Sub-aba 1: Lista do Banco -->
           <div class="food-tab-panel active" id="food-tab-bank">
-            <div class="card">
-              <div class="source-meta-strip mb-12">
-                <span class="small muted" id="tacoDbMetaLabel">Base TACO (NEPA/UNICAMP) carregada offline.</span>
-                <button type="button" class="btn btn-ghost btn-sm" id="syncTacoBtn">🔄 Atualizar base TACO</button>
-              </div>
-              <div class="toolbar-row">
-                <input type="text" id="bankSearchInput" class="input flex-1" placeholder="Buscar alimento por nome, marca, preparo ou código de barras..." />
-                <select id="bankPrepFilter" class="input select-auto">
-                  <option value="">Todos os preparos</option>
-                  <option value="prepared">🍽️ Preparados (cozido/grelhado/assado/frito)</option>
-                  <option value="raw">🥩 Crus / In natura</option>
-                </select>
-                <select id="bankCategoryFilter" class="input select-auto">
-                  <option value="">Todas as categorias</option>
-                </select>
-                <select id="bankSourceFilter" class="input select-auto">
-                  <option value="">Todas as fontes</option>
-                  <option value="taco">TACO (NEPA/UNICAMP)</option>
-                  <option value="manual">Cadastro Manual</option>
-                  <option value="api_openfoodfacts">Open Food Facts</option>
-                  <option value="api_usda">USDA FoodData</option>
-                  <option value="reference_taco">Referência TACO</option>
-                </select>
-                <button class="btn btn-primary" id="btnGoToNewFood">+ Novo Alimento</button>
+            <!-- Database Telemetry Strip -->
+            <div class="foods-telemetry-grid">
+              <div class="foods-kpi-card">
+                <div>
+                  <span class="foods-kpi-label">Total no Banco</span>
+                  <div class="foods-kpi-val"><strong id="foodsKpiTotal">0</strong> <span>itens</span></div>
+                </div>
+                <span class="foods-kpi-ico is-volt">
+                  <span class="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+                </span>
               </div>
 
-              <div class="table-responsive">
-                <table class="data-table">
+              <div class="foods-kpi-card">
+                <div>
+                  <span class="foods-kpi-label is-volt" id="foodsKpiTacoVersion">Base TACO v1.12.0</span>
+                  <div class="foods-kpi-val is-volt"><strong id="foodsKpiTacoCount">0</strong> <span>oficiais offline</span></div>
+                </div>
+                <button type="button" class="foods-kpi-ico is-volt is-btn" id="syncTacoBtn" title="Atualizar base TACO" aria-label="Atualizar base TACO">
+                  <span class="material-symbols-outlined" aria-hidden="true">sync</span>
+                </button>
+              </div>
+
+              <div class="foods-kpi-card">
+                <div>
+                  <span class="foods-kpi-label is-violet">Usuário / API</span>
+                  <div class="foods-kpi-val is-violet"><strong id="foodsKpiCustomCount">0</strong> <span>personalizados</span></div>
+                </div>
+                <span class="foods-kpi-ico is-violet">
+                  <span class="material-symbols-outlined" aria-hidden="true">edit_note</span>
+                </span>
+              </div>
+
+              <div class="foods-kpi-card">
+                <div>
+                  <span class="foods-kpi-label is-cyan">APIs Conectadas</span>
+                  <div class="foods-kpi-apis">TACO · USDA · OpenFood</div>
+                </div>
+                <span class="foods-kpi-ico is-cyan">
+                  <span class="material-symbols-outlined" aria-hidden="true">cloud_done</span>
+                </span>
+              </div>
+            </div>
+            <span class="hidden" id="tacoDbMetaLabel"></span>
+
+            <!-- Search, Category Chips & Table Container -->
+            <div class="foods-pa-panel">
+              <div class="foods-filters-block">
+                <div class="foods-filters-grid">
+                  <div class="foods-search-wrap">
+                    <span class="material-symbols-outlined foods-search-ico" aria-hidden="true">search</span>
+                    <input type="text" id="bankSearchInput" class="foods-pa-input foods-search-input" placeholder="Buscar alimento por nome, marca, preparo ou código de barras..." />
+                  </div>
+                  <select id="bankPrepFilter" class="foods-pa-select" aria-label="Filtrar por preparo">
+                    <option value="">Todos os preparos</option>
+                    <option value="prepared">Preparados (cozido/grelhado/assado/frito)</option>
+                    <option value="raw">Crus / In natura</option>
+                  </select>
+                  <select id="bankSourceFilter" class="foods-pa-select" aria-label="Filtrar por fonte">
+                    <option value="">Todas as fontes</option>
+                    <option value="taco">TACO (NEPA/UNICAMP)</option>
+                    <option value="manual">Cadastro Manual</option>
+                    <option value="api_openfoodfacts">Open Food Facts</option>
+                    <option value="api_usda">USDA FoodData</option>
+                    <option value="reference_taco">Referência TACO</option>
+                  </select>
+                </div>
+
+                <!-- Category Quick Chips + Select auxiliar -->
+                <div class="foods-cat-bar">
+                  <div class="foods-cat-chips" id="foodsCatChips" role="group" aria-label="Filtrar por categoria">
+                    <button type="button" class="foods-cat-chip active" data-food-cat="">Todas as categorias</button>
+                    <button type="button" class="foods-cat-chip" data-food-cat="Proteínas e Carnes">Proteínas e Carnes</button>
+                    <button type="button" class="foods-cat-chip" data-food-cat="Ovos e Laticínios">Ovos e Laticínios</button>
+                    <button type="button" class="foods-cat-chip" data-food-cat="Suplementos">Suplementos</button>
+                    <button type="button" class="foods-cat-chip" data-food-cat="Pães e Cereais">Pães e Cereais</button>
+                  </div>
+                  <select id="bankCategoryFilter" class="foods-pa-select foods-cat-select" aria-label="Mais categorias">
+                    <option value="">Todas as categorias</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="foods-pa-table-wrap">
+                <table class="foods-pa-table">
                   <thead>
                     <tr>
                       <th>Alimento</th>
                       <th>Porção Ref.</th>
-                      <th>Kcal</th>
-                      <th>Prot (g)</th>
-                      <th>Carb (g)</th>
-                      <th>Gord (g)</th>
-                      <th>Sat. (g)</th>
-                      <th>Fibras (g)</th>
+                      <th class="num">Kcal</th>
+                      <th class="num is-volt">Prot (g)</th>
+                      <th class="num is-cyan">Carb (g)</th>
+                      <th class="num is-coral">Gord (g)</th>
+                      <th class="num">Sat. (g)</th>
+                      <th class="num is-violet">Fibras (g)</th>
                       <th>Fonte</th>
-                      <th class="text-right">Ações</th>
+                      <th class="num">Ações</th>
                     </tr>
                   </thead>
                   <tbody id="foodsTableBody"></tbody>
                 </table>
               </div>
-              <p class="small muted mt-8" id="foodsShowingNote"></p>
-              <p class="small muted mt-4">
-                <strong>Fontes e licenças:</strong> TACO 4ª ed. NEPA/UNICAMP via <code>brolesi.github.io/taco</code> (MIT) · Open Food Facts (ODbL) · USDA FoodData Central (CC0). Dados ausentes nas fontes oficiais são exibidos como <code>N/D</code> (nunca convertidos em 0). A TBCA/USP é utilizada apenas como referência externa em respeito aos seus termos de reprodução.
+
+              <div class="foods-table-footer">
+                <span id="foodsShowingNote"></span>
+                <span>Valores nutricionais referentes à porção indicada</span>
+              </div>
+              <p class="foods-license-note">
+                <strong>Fontes e licenças:</strong> TACO 4ª ed. NEPA/UNICAMP via <code>brolesi.github.io/taco</code> (MIT) · Open Food Facts (ODbL) · USDA FoodData Central (CC0). Dados ausentes nas fontes oficiais são exibidos como <code>N/D</code>.
               </p>
             </div>
           </div>
@@ -4482,19 +4559,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=120"></script>
-  <script src="exercises-db.js?v=120"></script>
-  <script src="data.js?v=120"></script>
-  <script src="api.js?v=120"></script>
-  <script src="parser.js?v=120"></script>
-  <script src="assessment.js?v=120"></script>
-  <script src="exercises.js?v=120"></script>
-  <script src="gps-tracker.js?v=120"></script>
-  <script src="run-stickers.js?v=120"></script>
-  <script src="calisthenics.js?v=120"></script>
-  <script src="cloud.js?v=120"></script>
-  <script src="assistant.js?v=120"></script>
-  <script src="social.js?v=120"></script>
-  <script src="app.js?v=120"></script>
+  <script src="taco-db.js?v=121"></script>
+  <script src="exercises-db.js?v=121"></script>
+  <script src="data.js?v=121"></script>
+  <script src="api.js?v=121"></script>
+  <script src="parser.js?v=121"></script>
+  <script src="assessment.js?v=121"></script>
+  <script src="exercises.js?v=121"></script>
+  <script src="gps-tracker.js?v=121"></script>
+  <script src="run-stickers.js?v=121"></script>
+  <script src="calisthenics.js?v=121"></script>
+  <script src="cloud.js?v=121"></script>
+  <script src="assistant.js?v=121"></script>
+  <script src="social.js?v=121"></script>
+  <script src="app.js?v=121"></script>
 </body>
 </html>
