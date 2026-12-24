@@ -2513,7 +2513,9 @@
       toast('Conecte sua conta na nuvem para ver notificações sociais.', 'warn');
       return;
     }
+    State.notifFilter = State.notifFilter || 'all';
     title.textContent = 'Notificações Sociais';
+    modal.classList.add('social-notif-mode');
     modal.classList.remove('hidden');
     renderNotificationsModalContent();
     refreshNotifications();
@@ -2522,14 +2524,44 @@
   function getNotificationTargetLabel(n) {
     switch (n?.notification_type) {
       case 'friend_request': return 'Ver solicitação';
-      case 'friend_accepted': return 'Ver amigo';
+      case 'friend_accepted': return 'Ver perfil';
       case 'challenge_invite': return 'Abrir convite';
       case 'challenge_checkin':
       case 'challenge_ending': return 'Ver desafio';
-      case 'encouragement':
+      case 'encouragement': return 'Responder';
       case 'reaction': return 'Ver amigo';
       default: return 'Abrir';
     }
+  }
+
+  function getNotificationMeta(n) {
+    const type = n?.notification_type || '';
+    const isRead = Boolean(n?.read_at);
+    if (type === 'reaction') {
+      return { label: 'Reação', tone: 'volt', ctaTone: 'volt', isChallenge: false, group: 'friends' };
+    }
+    if (type === 'encouragement') {
+      return { label: 'Incentivo', tone: isRead ? 'muted' : 'cyan', ctaTone: isRead ? 'volt' : 'cyan', isChallenge: false, group: 'friends' };
+    }
+    if (type === 'friend_accepted') {
+      return { label: 'Amizade', tone: 'violet', ctaTone: 'volt', isChallenge: false, group: 'friends' };
+    }
+    if (type === 'friend_request') {
+      return { label: 'Solicitação', tone: 'violet', avatarTone: 'volt', ctaTone: 'volt', isChallenge: false, group: 'friends' };
+    }
+    if (type === 'challenge_invite' || type === 'challenge_checkin' || type === 'challenge_ending') {
+      return { label: 'Desafio', tone: 'coral', ctaTone: 'volt', isChallenge: true, group: 'challenges' };
+    }
+    return { label: 'Social', tone: 'muted', ctaTone: 'volt', isChallenge: false, group: 'friends' };
+  }
+
+  function extractNotifInitials(n) {
+    const friend = n?.actor_id ? (State.friends || []).find((f) => f.id === n.actor_id) : null;
+    const rawName = friend?.display_name || String(n?.message || '').split(/[:]|curtiu|aceitou|enviou|convidou/i)[0].trim();
+    const parts = rawName.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    if (parts.length === 1 && parts[0].length >= 2) return parts[0].slice(0, 2).toUpperCase();
+    return 'NT';
   }
 
   async function handleNotificationClick(notifId) {
@@ -2613,44 +2645,120 @@
     const title = $('socialModalTitle');
     if (!modal || modal.classList.contains('hidden') || !body || title?.textContent !== 'Notificações Sociais') return;
 
-    const items = State.notifications.items || [];
+    const allItems = State.notifications.items || [];
+    const unreadTotal = State.notifications.unread_count ?? allItems.filter((i) => !i.read_at).length;
+    const activeFilter = State.notifFilter || 'all';
+
+    const filtered = allItems.filter((n) => {
+      if (activeFilter === 'unread') return !n.read_at;
+      if (activeFilter === 'friends') return getNotificationMeta(n).group === 'friends';
+      if (activeFilter === 'challenges') return getNotificationMeta(n).group === 'challenges';
+      return true;
+    });
+
+    const nowMs = Date.now();
+    const todayIso = getLocalISODate();
+    const isTodayNotif = (n) => {
+      if (!n?.created_at) return false;
+      const d = new Date(n.created_at);
+      if (Number.isNaN(d.getTime())) return false;
+      const localIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      return localIso === todayIso || (nowMs - d.getTime()) < (24 * 60 * 60 * 1000);
+    };
+
+    const todayItems = filtered.filter(isTodayNotif);
+    const olderItems = filtered.filter((n) => !isTodayNotif(n));
+    const todayUnread = todayItems.filter((n) => !n.read_at).length;
+
+    const renderNotifCard = (n, isOlder) => {
+      const meta = getNotificationMeta(n);
+      const isUnread = !n.read_at;
+      const avatarTone = meta.avatarTone || meta.tone;
+      const avatarHtml = meta.isChallenge
+        ? `<span class="snotif-avatar ${avatarTone}"><span class="material-symbols-outlined" aria-hidden="true">emoji_events</span></span>`
+        : `<span class="snotif-avatar ${avatarTone}">${esc(extractNotifInitials(n))}</span>`;
+      const pillClass = isOlder ? `snotif-tag-plain ${meta.tone}` : `snotif-tag-pill ${meta.tone}`;
+      return `
+        <article class="snotif-card ${isUnread ? 'unread' : 'read'} ${isOlder ? 'older' : ''}" data-notif-open="${esc(n.id)}" role="button" tabindex="0">
+          ${avatarHtml}
+          <div class="snotif-card-body">
+            <div class="snotif-card-top">
+              <span class="${pillClass}">${esc(meta.label)}</span>
+              <span class="snotif-time">${esc(fmtTimeAgo(n.created_at))}</span>
+            </div>
+            <p class="snotif-msg">${esc(n.message)}</p>
+            <span class="snotif-cta ${meta.ctaTone}">
+              <span>${esc(getNotificationTargetLabel(n))}</span>
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+            </span>
+          </div>
+        </article>
+      `;
+    };
+
     body.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-        <span class="muted small">${State.notifications.unread_count || 0} não lidas</span>
-        ${items.length > 0 ? `<button type="button" class="btn btn-secondary btn-xs" id="socialMarkAllReadBtn">✓ Marcar todas como lidas</button>` : ''}
+      <div class="snotif-shell">
+        <header class="snotif-header">
+          <div>
+            <span class="snotif-eyebrow">Central Social</span>
+            <h2 class="snotif-title">Notificações</h2>
+          </div>
+          <div class="snotif-header-actions">
+            ${allItems.length > 0 ? `
+              <button type="button" class="snotif-readall-btn" id="socialMarkAllReadBtn">
+                <span class="material-symbols-outlined" aria-hidden="true">done_all</span>
+                <span>Ler todas</span>
+              </button>
+            ` : ''}
+            <button type="button" class="snotif-close-btn" id="socialNotifCloseBtn" aria-label="Fechar">
+              <span class="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="snotif-filters" role="tablist" aria-label="Filtrar notificações">
+          <button type="button" class="snotif-filter-btn ${activeFilter === 'all' ? 'active' : ''}" data-notif-filter="all">Todas (${allItems.length})</button>
+          <button type="button" class="snotif-filter-btn ${activeFilter === 'unread' ? 'active' : ''}" data-notif-filter="unread">Não lidas (${unreadTotal})</button>
+          <button type="button" class="snotif-filter-btn ${activeFilter === 'friends' ? 'active' : ''}" data-notif-filter="friends">Amizades</button>
+          <button type="button" class="snotif-filter-btn ${activeFilter === 'challenges' ? 'active' : ''}" data-notif-filter="challenges">Desafios</button>
+        </div>
+
+        <div class="snotif-scroll">
+          ${filtered.length === 0
+            ? `<div class="snotif-empty">
+                <span class="material-symbols-outlined" aria-hidden="true">notifications_off</span>
+                <p>Nenhuma notificação nesta categoria.</p>
+              </div>`
+            : `
+              ${todayItems.length > 0 ? `
+                <section class="snotif-group">
+                  <span class="snotif-group-lbl volt">Hoje${todayUnread > 0 ? ` · ${todayUnread} não ${todayUnread === 1 ? 'lida' : 'lidas'}` : ''}</span>
+                  <div class="snotif-list">${todayItems.map((n) => renderNotifCard(n, false)).join('')}</div>
+                </section>
+              ` : ''}
+              ${olderItems.length > 0 ? `
+                <section class="snotif-group">
+                  <span class="snotif-group-lbl muted">Anteriores</span>
+                  <div class="snotif-list">${olderItems.map((n) => renderNotifCard(n, true)).join('')}</div>
+                </section>
+              ` : ''}
+            `
+          }
+        </div>
       </div>
-      ${items.length === 0
-        ? `<p class="muted small">Nenhuma notificação por enquanto.</p>`
-        : `<div class="social-notif-list">
-            ${items.map((n) => `
-              <div class="social-notif-item clickable ${n.read_at ? '' : 'unread'}" data-notif-open="${esc(n.id)}" role="button" tabindex="0">
-                <div class="social-notif-body">
-                  <span>${esc(n.message)}</span>
-                  <div class="social-notif-meta">
-                    <small class="muted">${fmtTimeAgo(n.created_at)}</small>
-                    <small class="social-notif-cta">${esc(getNotificationTargetLabel(n))} →</small>
-                  </div>
-                </div>
-                ${!n.read_at ? `<button type="button" class="btn btn-ghost btn-xs" data-mark-one="${esc(n.id)}" title="Marcar como lida">✓</button>` : ''}
-              </div>
-            `).join('')}
-          </div>`
-      }
     `;
 
+    $('socialNotifCloseBtn')?.addEventListener('click', closeSocialModal);
     $('socialMarkAllReadBtn')?.addEventListener('click', async () => {
       try {
         await rpc('social_mark_notifications_read', { p_ids: null });
         await refreshNotifications();
       } catch (err) { toast(err.message, 'error'); }
     });
-    body.querySelectorAll('[data-mark-one]').forEach((btn) => {
-      btn.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        try {
-          await rpc('social_mark_notifications_read', { p_ids: [btn.dataset.markOne] });
-          await refreshNotifications();
-        } catch (err) { toast(err.message, 'error'); }
+    body.querySelectorAll('[data-notif-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        State.notifFilter = btn.dataset.notifFilter || 'all';
+        renderNotificationsModalContent();
       });
     });
     body.querySelectorAll('[data-notif-open]').forEach((el) => {
@@ -2663,7 +2771,10 @@
   }
 
   function closeSocialModal() {
-    $('socialModal')?.classList.add('hidden');
+    const modal = $('socialModal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('social-notif-mode');
   }
 
   function switchTab(tabId) {
