@@ -645,15 +645,18 @@
                 <span class="soc-goal-pill">${esc(GOAL_LABELS[p.fitness_goal] || p.fitness_goal)}</span>
               </div>
               <div class="soc-handle-line">
-                <span>@${esc(p.username)}</span>
-                <span>·</span>
-                <span>Código: <strong class="soc-code-val">${esc(p.public_code)}</strong></span>
-                <button type="button" class="soc-copy-btn" id="socialCopyCodeBtn" title="Copiar código público">
-                  <span class="material-symbols-outlined text-cyan" aria-hidden="true">content_copy</span>
-                  <span>Copiar</span>
-                </button>
+                <span class="soc-handle-user">@${esc(p.username)}</span>
+                <span class="soc-handle-dot">·</span>
+                ${p.bio ? `<p class="small social-bio soc-bio-mobile">${esc(p.bio)}</p>` : ''}
+                <div class="soc-code-box">
+                  <span>Código: <strong class="soc-code-val">${esc(p.public_code)}</strong></span>
+                  <button type="button" class="soc-copy-btn" id="socialCopyCodeBtn" title="Copiar código público">
+                    <span class="material-symbols-outlined text-cyan" aria-hidden="true">content_copy</span>
+                    <span>Copiar</span>
+                  </button>
+                </div>
               </div>
-              ${p.bio ? `<p class="small social-bio">${esc(p.bio)}</p>` : ''}
+              ${p.bio ? `<p class="small social-bio soc-bio-desktop">${esc(p.bio)}</p>` : ''}
               <span class="soc-since-line">No app desde ${fmtDateShort(p.created_at)} · ${p.searchable ? 'Visível na busca' : 'Oculto na busca'}</span>
             </div>
           </div>

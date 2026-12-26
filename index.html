@@ -11,17 +11,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NutriTrack" />
-  <link rel="manifest" href="manifest.json?v=128" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=128" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=128" />
-  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=128" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=128" />
+  <link rel="manifest" href="manifest.json?v=129" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=129" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=129" />
+  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=129" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=129" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=128" />
+  <link rel="stylesheet" href="style.css?v=129" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -39,7 +39,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v128</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v129</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -600,13 +600,17 @@
           <div class="meals-macro-bar" id="mealsMacroBar">
             <div class="meals-macro-bar-left">
               <div class="meals-macro-bar-kcal">
-                <span class="meals-pa-eyebrow" id="mealsBarDateLabel">SALDO DO DIA</span>
+                <div class="meals-macro-bar-toprow">
+                  <span class="meals-pa-eyebrow" id="mealsBarDateLabel">SALDO DO DIA</span>
+                  <span class="meals-macro-remain-pill is-mobile-pill" id="mealsBarKcalRemainMobile">Restam 2.000 kcal</span>
+                </div>
                 <div class="meals-macro-bar-nums">
                   <strong id="mealsBarKcalValue">0</strong>
                   <span id="mealsBarKcalMeta">/ 2.000 kcal (0%)</span>
                 </div>
+                <div class="meals-kcal-mobile-track"><div class="meals-kcal-mobile-fill" id="mealsBarKcalFill" style="width:0%"></div></div>
               </div>
-              <span class="meals-macro-remain-pill" id="mealsBarKcalRemain">Restam 2.000 kcal</span>
+              <span class="meals-macro-remain-pill is-desktop-pill" id="mealsBarKcalRemain">Restam 2.000 kcal</span>
             </div>
 
             <div class="meals-macro-bar-grid">
@@ -653,7 +657,7 @@
             </button>
             <button type="button" class="meals-mode-btn is-voice-tab" data-meal-mode="text">
               <span class="material-symbols-outlined" aria-hidden="true">mic</span>
-              <span>Colar Texto / Ditar por Voz</span>
+              <span><span class="hide-on-mobile">Colar </span>Texto / Ditar por Voz</span>
             </button>
           </div>
 
@@ -809,7 +813,7 @@
                 <!-- Busca e Seleção de Alimento -->
                 <div class="meals-search-box">
                   <div class="meals-search-box-head">
-                    <span class="meals-search-box-label">Pesquisa Inteligente (TACO + Industrializados)</span>
+                    <span class="meals-search-box-label">Pesquisa Inteligente<span class="hide-on-mobile"> (TACO + Industrializados)</span></span>
                     <span class="meals-search-box-tag">EAN · Medidas</span>
                   </div>
 
@@ -1476,6 +1480,50 @@
         <section class="view" id="view-running">
           <!-- Estado 1: Launcher de Treinos Estilo Strava (oculto enquanto AO VIVO) -->
           <div id="gpsIdleCard" class="mb-20">
+            <!-- Grade 2x2 exclusiva Mobile (v129) -->
+            <div class="run-mobile-grid-2x2">
+              <div class="run-mob-tile">
+                <div class="run-mob-tile-head">
+                  <span class="material-symbols-outlined" aria-hidden="true">directions_run</span>
+                  <h2>Corrida</h2>
+                </div>
+                <button type="button" class="btn btn-primary run-mob-start-btn" data-quick-start-sport="corrida_ar_livre">
+                  <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                  <span>Início</span>
+                </button>
+              </div>
+              <div class="run-mob-tile">
+                <div class="run-mob-tile-head">
+                  <span class="material-symbols-outlined" aria-hidden="true">directions_walk</span>
+                  <h2>Caminhada</h2>
+                </div>
+                <button type="button" class="btn btn-primary run-mob-start-btn" data-quick-start-sport="caminhada_ar_livre">
+                  <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                  <span>Início</span>
+                </button>
+              </div>
+              <div class="run-mob-tile">
+                <div class="run-mob-tile-head">
+                  <span class="material-symbols-outlined" aria-hidden="true">directions_bike</span>
+                  <h2>Ciclismo livre</h2>
+                </div>
+                <button type="button" class="btn btn-primary run-mob-start-btn" data-quick-start-sport="bicicleta">
+                  <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                  <span>Início</span>
+                </button>
+              </div>
+              <div class="run-mob-tile">
+                <div class="run-mob-tile-head">
+                  <span class="material-symbols-outlined" aria-hidden="true">sprint</span>
+                  <h2>Esteira<br /><small>Registro Manual</small></h2>
+                </div>
+                <button type="button" class="btn btn-primary run-mob-start-btn" id="runGoTreadmillMobileBtn">
+                  <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>
+                  <span>Início</span>
+                </button>
+              </div>
+            </div>
+
             <div class="run-launcher-stack">
               <div class="run-sport-card">
                 <div class="run-sport-card-top">
@@ -4572,19 +4620,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=128"></script>
-  <script src="exercises-db.js?v=128"></script>
-  <script src="data.js?v=128"></script>
-  <script src="api.js?v=128"></script>
-  <script src="parser.js?v=128"></script>
-  <script src="assessment.js?v=128"></script>
-  <script src="exercises.js?v=128"></script>
-  <script src="gps-tracker.js?v=128"></script>
-  <script src="run-stickers.js?v=128"></script>
-  <script src="calisthenics.js?v=128"></script>
-  <script src="cloud.js?v=128"></script>
-  <script src="assistant.js?v=128"></script>
-  <script src="social.js?v=128"></script>
-  <script src="app.js?v=128"></script>
+  <script src="taco-db.js?v=129"></script>
+  <script src="exercises-db.js?v=129"></script>
+  <script src="data.js?v=129"></script>
+  <script src="api.js?v=129"></script>
+  <script src="parser.js?v=129"></script>
+  <script src="assessment.js?v=129"></script>
+  <script src="exercises.js?v=129"></script>
+  <script src="gps-tracker.js?v=129"></script>
+  <script src="run-stickers.js?v=129"></script>
+  <script src="calisthenics.js?v=129"></script>
+  <script src="cloud.js?v=129"></script>
+  <script src="assistant.js?v=129"></script>
+  <script src="social.js?v=129"></script>
+  <script src="app.js?v=129"></script>
 </body>
 </html>

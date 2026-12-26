@@ -296,6 +296,7 @@
       pushNavHistorySnapshot();
     }
     UI.activeView = viewId;
+    document.body.dataset.activeView = viewId;
 
     document.querySelectorAll('.view').forEach((sec) => {
       sec.classList.toggle('active', sec.id === `view-${viewId}`);
@@ -1518,8 +1519,10 @@
     }
     if ($('mealsBarKcalValue')) $('mealsBarKcalValue').textContent = formatInt(kcalCur);
     if ($('mealsBarKcalMeta')) $('mealsBarKcalMeta').textContent = `/ ${formatInt(kcalGoal)} kcal (${kcalPct}%)`;
-    if ($('mealsBarKcalRemain')) {
-      const remEl = $('mealsBarKcalRemain');
+    if ($('mealsBarKcalFill')) $('mealsBarKcalFill').style.width = `${Math.min(100, Math.max(0, kcalPct))}%`;
+    ['mealsBarKcalRemain', 'mealsBarKcalRemainMobile'].forEach((id) => {
+      const remEl = $(id);
+      if (!remEl) return;
       if (remain >= 0) {
         remEl.textContent = `Restam ${formatInt(remain)} kcal`;
         remEl.classList.remove('is-over');
@@ -1527,7 +1530,7 @@
         remEl.textContent = `+${formatInt(Math.abs(remain))} kcal acima`;
         remEl.classList.add('is-over');
       }
-    }
+    });
 
     const updateTile = (prefix, cur, goal) => {
       const g = Math.max(1, Number(goal) || 1);
@@ -7444,6 +7447,18 @@
     });
 
     $('mealDate').addEventListener('change', () => renderMealsView());
+    $('mealTime').addEventListener('change', (e) => {
+      if (!UI.editingMealId && global.innerWidth <= 820 && e.target.value) {
+        const [hh, mm] = e.target.value.split(':').map(Number);
+        const mins = (Number(hh) || 0) * 60 + (Number(mm) || 0);
+        let autoCat = 'jantar';
+        if (mins <= 11 * 60) autoCat = 'cafe_manha';
+        else if (mins <= 14 * 60) autoCat = 'almoco';
+        else if (mins <= 17 * 60 + 30) autoCat = 'lanche_tarde';
+        $('mealCategory').value = autoCat;
+        syncMealCategoryChips();
+      }
+    });
     $('mealCategory').addEventListener('change', (e) => {
       syncMealCategoryChips();
       if (!UI.editingMealId) {
@@ -8889,10 +8904,18 @@
         $('runMoreSportsBtn')?.setAttribute('aria-expanded', String(willOpen));
       });
 
-      $('runGoTreadmillBtn')?.addEventListener('click', () => {
+      const openTreadmillManual = () => {
         navigateTo('exercises');
-        setTimeout(() => document.querySelector('[data-ex-tab="cardio"]')?.click(), 60);
-      });
+        setTimeout(() => {
+          document.querySelector('[data-ex-tab="cardio"]')?.click();
+          if ($('cardioModality')) {
+            $('cardioModality').value = 'esteira';
+            $('cardioModality').dispatchEvent(new Event('change'));
+          }
+        }, 60);
+      };
+      $('runGoTreadmillBtn')?.addEventListener('click', openTreadmillManual);
+      $('runGoTreadmillMobileBtn')?.addEventListener('click', openTreadmillManual);
 
       $('runStrengthPromoBtn')?.addEventListener('click', () => {
         navigateTo('calisthenics');
