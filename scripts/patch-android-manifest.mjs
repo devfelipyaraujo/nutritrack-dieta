@@ -1,18 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 
-const androidMain = path.join(process.cwd(), 'android', 'app', 'src', 'main');
-const manifestPath = path.join(androidMain, 'AndroidManifest.xml');
-const javaPkgDir = path.join(androidMain, 'java', 'com', 'nutritrack', 'pro');
-
-if (!fs.existsSync(manifestPath)) {
-  throw new Error('AndroidManifest.xml não encontrado em ' + manifestPath);
-}
-
-// 1) Permissões + Foreground Service com foregroundServiceType="location" no AndroidManifest.xml
-let xml = fs.readFileSync(manifestPath, 'utf8');
-
-const permissions = [
+export const ALLOWED_PERMISSIONS = [
   'android.permission.INTERNET',
   'android.permission.ACCESS_NETWORK_STATE',
   'android.permission.ACCESS_COARSE_LOCATION',
@@ -28,38 +18,84 @@ const permissions = [
   'android.permission.RECORD_AUDIO'
 ];
 
-for (const perm of permissions) {
-  if (!xml.includes(perm)) {
+export const FORBIDDEN_PERMISSIONS = [
+  'android.permission.ACCESS_BACKGROUND_LOCATION',
+  'android.permission.USE_EXACT_ALARM'
+];
+
+/**
+ * Transforma o AndroidManifest.xml de forma idempotente:
+ * 1) Remove explicitamente permissões proibidas mesmo em pastas android/ reaproveitadas
+ * 2) Adiciona permissões permitidas que faltem
+ * 3) Define android:allowBackup="false" (decisão consciente de privacidade para dados de saúde/alarmes locais)
+ * 4) Registra NutriGpsForegroundService, NutriAlarmReceiver e NutriBootReceiver
+ */
+export function patchManifestXmlContent(rawXml) {
+  let xml = String(rawXml || '');
+
+  // 1) Remove permissões proibidas existentes (suporta self-closing e tags fechadas)
+  for (const forbidden of FORBIDDEN_PERMISSIONS) {
+    const escaped = forbidden.replace(/\./g, '\\.');
+    const re = new RegExp(`\\s*<uses-permission[^>]*android:name="${escaped}"[^>]*(?:\\/>|>\\s*<\\/uses-permission>)`, 'g');
+    xml = xml.replace(re, '');
+  }
+
+  // 2) Adiciona permissões permitidas que faltem
+  for (const perm of ALLOWED_PERMISSIONS) {
+    if (!xml.includes(`"${perm}"`)) {
+      xml = xml.replace(
+        '<application',
+        `    <uses-permission android:name="${perm}" />\n    <application`
+      );
+    }
+  }
+
+  // 3) Decisão consciente de privacidade (Item 5 v131): desativa Auto Backup / ADB Backup do sistema Android
+  // para impedir cópia automática não solicitada de dados de saúde (WebView localStorage + SharedPreferences de alarmes).
+  if (/android:allowBackup\s*=\s*"[^"]*"/.test(xml)) {
+    xml = xml.replace(/android:allowBackup\s*=\s*"[^"]*"/g, 'android:allowBackup="false"');
+  } else {
+    xml = xml.replace('<application', '<application\n        android:allowBackup="false"');
+  }
+
+  if (!xml.includes('android.hardware.location.gps')) {
     xml = xml.replace(
       '<application',
-      `    <uses-permission android:name="${perm}" />\n    <application`
+      `    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <application`
     );
   }
+
+  if (!xml.includes('NutriGpsForegroundService')) {
+    xml = xml.replace(
+      '</application>',
+      `        <service\n            android:name=".NutriGpsForegroundService"\n            android:enabled="true"\n            android:exported="false"\n            android:foregroundServiceType="location" />\n    </application>`
+    );
+  }
+
+  if (!xml.includes('NutriAlarmReceiver')) {
+    xml = xml.replace(
+      '</application>',
+      `        <receiver\n            android:name=".NutriAlarmReceiver"\n            android:enabled="true"\n            android:exported="false" />\n        <receiver\n            android:name=".NutriBootReceiver"\n            android:enabled="true"\n            android:exported="true">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED" />\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n            </intent-filter>\n        </receiver>\n    </application>`
+    );
+  }
+
+  return xml;
 }
 
-if (!xml.includes('android.hardware.location.gps')) {
-  xml = xml.replace(
-    '<application',
-    `    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <application`
-  );
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectRun) {
+const androidMain = path.join(process.cwd(), 'android', 'app', 'src', 'main');
+const manifestPath = path.join(androidMain, 'AndroidManifest.xml');
+const javaPkgDir = path.join(androidMain, 'java', 'com', 'nutritrack', 'pro');
+
+if (!fs.existsSync(manifestPath)) {
+  throw new Error('AndroidManifest.xml não encontrado em ' + manifestPath);
 }
 
-if (!xml.includes('NutriGpsForegroundService')) {
-  xml = xml.replace(
-    '</application>',
-    `        <service\n            android:name=".NutriGpsForegroundService"\n            android:enabled="true"\n            android:exported="false"\n            android:foregroundServiceType="location" />\n    </application>`
-  );
-}
-
-if (!xml.includes('NutriAlarmReceiver')) {
-  xml = xml.replace(
-    '</application>',
-    `        <receiver\n            android:name=".NutriAlarmReceiver"\n            android:enabled="true"\n            android:exported="false" />\n        <receiver\n            android:name=".NutriBootReceiver"\n            android:enabled="true"\n            android:exported="true">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED" />\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n            </intent-filter>\n        </receiver>\n    </application>`
-  );
-}
-
+const xml = patchManifestXmlContent(fs.readFileSync(manifestPath, 'utf8'));
 fs.writeFileSync(manifestPath, xml, 'utf8');
-console.log('AndroidManifest.xml atualizado com NutriGpsForegroundService + NutriAlarmReceiver + NutriBootReceiver.');
+console.log('AndroidManifest.xml atualizado com allowBackup=false, remoção de permissões legadas + NutriGpsForegroundService + NutriAlarmReceiver + NutriBootReceiver.');
 
 // 2) Criar NutriGpsForegroundService.java (roda em 2º plano com tela bloqueada + PARTIAL_WAKE_LOCK + buffer nativo)
 fs.mkdirSync(javaPkgDir, { recursive: true });
@@ -1242,4 +1278,5 @@ if (fs.existsSync(appGradlePath)) {
 
   fs.writeFileSync(appGradlePath, gradle, 'utf8');
   console.log(`android/app/build.gradle atualizado: versionCode=${verCode}, versionName=${semver}, signingConfigs.release pronto.`);
+}
 }

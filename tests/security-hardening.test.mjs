@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { prepareWeb } from '../scripts/prepare-web.mjs';
+import { ALLOWED_PERMISSIONS, FORBIDDEN_PERMISSIONS, patchManifestXmlContent } from '../scripts/patch-android-manifest.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -114,9 +115,11 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
   assert.equal(cap.android.allowMixedContent, false, 'allowMixedContent deve ser false');
 
   const manifestScript = fs.readFileSync(path.join(ROOT, 'scripts/patch-android-manifest.mjs'), 'utf8');
-  assert.equal(manifestScript.includes('USE_EXACT_ALARM'), false, 'USE_EXACT_ALARM deve ser removido para Play Store');
-  assert.equal(manifestScript.includes('ACCESS_BACKGROUND_LOCATION'), false, 'ACCESS_BACKGROUND_LOCATION não usada deve ser removida do manifesto');
-  assert.equal(manifestScript.includes('SCHEDULE_EXACT_ALARM'), true, 'SCHEDULE_EXACT_ALARM deve permanecer');
+  assert.equal(ALLOWED_PERMISSIONS.includes('android.permission.USE_EXACT_ALARM'), false, 'USE_EXACT_ALARM deve ser proibido para Play Store');
+  assert.equal(ALLOWED_PERMISSIONS.includes('android.permission.ACCESS_BACKGROUND_LOCATION'), false, 'ACCESS_BACKGROUND_LOCATION não usada não deve constar nas permitidas');
+  assert.equal(FORBIDDEN_PERMISSIONS.includes('android.permission.ACCESS_BACKGROUND_LOCATION'), true);
+  assert.equal(FORBIDDEN_PERMISSIONS.includes('android.permission.USE_EXACT_ALARM'), true);
+  assert.equal(ALLOWED_PERMISSIONS.includes('android.permission.SCHEDULE_EXACT_ALARM'), true, 'SCHEDULE_EXACT_ALARM deve permanecer');
   assert.equal(manifestScript.includes('public synchronized void clearAll(PluginCall call)'), true, 'NutriNotifyPlugin deve expor clearAll');
   assert.equal(manifestScript.includes('public void openExactAlarmSettings(PluginCall call)'), true, 'NutriNotifyPlugin deve expor openExactAlarmSettings');
 
@@ -131,7 +134,8 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
   assert.equal(appJs.includes('onclick="window.print()"'), false, 'Relatório PDF não deve usar handler inline onclick');
 
   const privacy = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
-  assert.match(privacy, /v130/, 'privacy.html deve estar atualizado para a versão atual');
+  assert.match(privacy, /v131/, 'privacy.html deve estar atualizado para a versão atual');
+  assert.match(privacy, /allowBackup="false"/, 'privacy.html deve registrar allowBackup="false"');
   assert.match(privacy, /Strava/);
   assert.match(privacy, /activity:read_all/);
   assert.match(privacy, /nutritrack_native_alarms_v1/);
@@ -161,6 +165,27 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
   assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/usda-search/index.ts')), true);
   assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/strava-import/index.ts')), true);
   assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/delete-account/index.ts')), true);
+});
+
+test('v131 Item 5: patchManifestXmlContent remove permissões proibidas de manifesto legado reaproveitado e força android:allowBackup="false"', () => {
+  const dirtyLegacyManifest = `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM"></uses-permission>
+    <application
+        android:allowBackup="true"
+        android:label="NutriTrack Pro">
+    </application>
+</manifest>`;
+
+  const patched = patchManifestXmlContent(dirtyLegacyManifest);
+  assert.equal(patched.includes('ACCESS_BACKGROUND_LOCATION'), false, 'Deve remover ACCESS_BACKGROUND_LOCATION preexistente');
+  assert.equal(patched.includes('USE_EXACT_ALARM'), false, 'Deve remover USE_EXACT_ALARM preexistente');
+  assert.equal(patched.includes('android:allowBackup="true"'), false, 'Deve substituir allowBackup="true"');
+  assert.equal(patched.includes('android:allowBackup="false"'), true, 'Deve impor android:allowBackup="false"');
+  assert.equal(patched.includes('android.permission.FOREGROUND_SERVICE_LOCATION'), true);
+  assert.equal(patched.includes('android.permission.SCHEDULE_EXACT_ALARM'), true);
 });
 
 test('3.2 api.js exige login (ou chave pessoal) para consultar proxy USDA e envia Bearer JWT quando logado', async () => {

@@ -1752,8 +1752,26 @@
       };
     },
 
-    cancelAllNativeAlarms() {
-      const results = { nativeCleared: false, prefixesCancelled: [], errors: [] };
+    cancelAllNativeAlarms(options = {}) {
+      const timeoutMs = Math.max(200, Number(options.timeoutMs) || 2500);
+      const results = { nativeCleared: false, prefixesCancelled: [], errors: [], timedOut: false };
+      const pendingTasks = [];
+
+      const runGuarded = (label, fn) => {
+        try {
+          const p = Promise.resolve(fn()).catch((err) => {
+            const msg = err?.message || String(err);
+            results.errors.push(`${label}: ${msg}`);
+            console.warn(`[NutriNotify] Falha em ${label}:`, err);
+          });
+          pendingTasks.push(p);
+        } catch (err) {
+          const msg = err?.message || String(err);
+          results.errors.push(`${label}: ${msg}`);
+          console.warn(`[NutriNotify] Erro síncrono em ${label}:`, err);
+        }
+      };
+
       try {
         const cap = global.Capacitor;
         const plugin = (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform())
@@ -1762,24 +1780,18 @@
 
         if (plugin) {
           if (typeof plugin.clearAll === 'function') {
-            Promise.resolve(plugin.clearAll()).catch((err) => {
-              console.warn('[NutriNotify] Falha ao executar clearAll nativo:', err);
-            });
             results.nativeCleared = true;
+            runGuarded('clearAll', () => plugin.clearAll());
           }
           if (typeof plugin.cancelByPrefix === 'function') {
             for (const prefix of ['med_', 'water_', 'rest_']) {
               results.prefixesCancelled.push(prefix);
-              Promise.resolve(plugin.cancelByPrefix({ prefix })).catch((err) => {
-                console.warn(`[NutriNotify] Falha ao cancelar prefixo ${prefix}:`, err);
-              });
+              runGuarded(`cancelByPrefix(${prefix})`, () => plugin.cancelByPrefix({ prefix }));
             }
           } else if (typeof plugin.syncAlarms === 'function') {
             for (const prefix of ['med_', 'water_', 'rest_']) {
               results.prefixesCancelled.push(prefix);
-              Promise.resolve(plugin.syncAlarms({ prefix, alarms: [] })).catch((err) => {
-                console.warn(`[NutriNotify] Falha ao zerar alarmes ${prefix}:`, err);
-              });
+              runGuarded(`syncAlarms(${prefix})`, () => plugin.syncAlarms({ prefix, alarms: [] }));
             }
           }
         }
@@ -1791,26 +1803,50 @@
       // Fecha também eventuais notificações Web entregues pelo Service Worker
       try {
         if (global.navigator?.serviceWorker && typeof global.navigator.serviceWorker.getRegistration === 'function') {
-          global.navigator.serviceWorker.getRegistration().then((reg) => {
-            if (reg && typeof reg.getNotifications === 'function') {
-              return reg.getNotifications().then((list) => {
-                (list || []).forEach((n) => { try { n.close(); } catch {} });
-              });
-            }
-          }).catch((err) => {
-            console.warn('[SW] Falha ao limpar notificações Web entregues:', err);
-          });
+          runGuarded('sw.getNotifications', () =>
+            global.navigator.serviceWorker.getRegistration().then((reg) => {
+              if (reg && typeof reg.getNotifications === 'function') {
+                return reg.getNotifications().then((list) => {
+                  (list || []).forEach((n) => { try { n.close(); } catch {} });
+                });
+              }
+            })
+          );
         }
       } catch (err) {
         console.warn('[SW] Erro ao acessar notificações Web:', err);
       }
 
-      return results;
+      if (pendingTasks.length === 0) {
+        return Promise.resolve(results);
+      }
+
+      return new Promise((resolve) => {
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            results.timedOut = true;
+            console.warn(`[NutriNotify] Timeout (${timeoutMs}ms) aguardando cancelamento de alarmes nativos.`);
+            resolve(results);
+          }
+        }, timeoutMs);
+
+        Promise.allSettled(pendingTasks).then(() => {
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve(results);
+          }
+        });
+      });
     },
 
     clearAllUserLocalData(options = {}) {
       const includeQuarantines = options.includeQuarantines !== undefined ? Boolean(options.includeQuarantines) : true;
-      this.cancelAllNativeAlarms();
+      const alarmPromise = options.skipAlarmCancel
+        ? Promise.resolve({ skipped: true })
+        : this.cancelAllNativeAlarms({ timeoutMs: options.timeoutMs });
       for (const entry of STORAGE_INVENTORY) {
         if (entry.area === 'nativeSharedPreferences') continue;
         if (entry.key === QUARANTINE_INDEX_KEY && !includeQuarantines) continue;
@@ -1838,6 +1874,7 @@
         this.lastCorruptionRaw = null;
         this.corruptionBannerDismissed = false;
       }
+      return alarmPromise;
     },
 
     getUsdaApiKey() {
@@ -4092,13 +4129,24 @@
     },
 
     resetAllToFreshStart(options = {}) {
-      if (!options.skipAlarmCancel) {
-        this.cancelAllNativeAlarms();
-      }
+      // Decisão consciente declarada (v131 Item 2): preserva apenas a preferência visual de tema (dark/light),
+      // limpando 100% dos satélites (calistenia, GPS, TACO override), cofre local de segredos, quarentenas,
+      // estados transitórios, caches e alarmes nativos.
       const prevTheme = this.state?.settings?.theme || 'dark';
+      let alarmPromise = Promise.resolve({ skipped: true });
+      if (!options.skipStorageClear) {
+        alarmPromise = this.clearAllUserLocalData({
+          includeQuarantines: true,
+          skipAlarmCancel: Boolean(options.skipAlarmCancel),
+          timeoutMs: options.timeoutMs
+        });
+      } else if (!options.skipAlarmCancel) {
+        alarmPromise = this.cancelAllNativeAlarms({ timeoutMs: options.timeoutMs });
+      }
       this.state = createInitialState();
       this.state.settings.theme = prevTheme;
       this.save();
+      return alarmPromise;
     }
   };
 

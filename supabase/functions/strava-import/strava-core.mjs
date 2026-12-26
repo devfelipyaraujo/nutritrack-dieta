@@ -2,15 +2,6 @@
 // Contém validação de OAuth (redirectUri allowlist + state), paginação estrita
 // da API Strava (sem engolir falhas HTTP/rede) e mapeamento de atividades.
 
-export const ALLOWED_REDIRECT_PREFIXES = [
-  'https://devfelipyaraujo.github.io/nutritrack-dieta/',
-  'https://devfelipyaraujo.github.io/nutritrack-dieta',
-  'https://localhost/',
-  'https://localhost',
-  'http://localhost:',
-  'http://127.0.0.1:'
-];
-
 // Justificativa documentada do escopo read,activity:read_all:
 // Atletas que configuram privacidade padrão "Somente você" (visibility = only_me)
 // no Strava têm suas corridas omitidas sob activity:read. Nenhum token é persistido.
@@ -25,12 +16,29 @@ export function validateRedirectUri(rawUri) {
   } catch {
     return { ok: false, error: 'redirect_uri malformado.' };
   }
-  const normalized = parsed.href;
-  const allowed = ALLOWED_REDIRECT_PREFIXES.some((prefix) => normalized.startsWith(prefix));
-  if (!allowed) {
-    return { ok: false, error: 'redirect_uri não autorizado para este aplicativo.' };
+
+  const protocol = parsed.protocol.toLowerCase();
+  const hostname = parsed.hostname.toLowerCase();
+  const pathname = parsed.pathname || '/';
+
+  // 1) Produção oficial (GitHub Pages): host exato + caminho exato /nutritrack-dieta ou /nutritrack-dieta/*
+  if (protocol === 'https:' && hostname === 'devfelipyaraujo.github.io' && parsed.port === '') {
+    const validProdPath = pathname === '/nutritrack-dieta' || pathname.startsWith('/nutritrack-dieta/');
+    if (validProdPath) {
+      return { ok: true, redirectUri: parsed.href };
+    }
+    return { ok: false, error: 'Caminho de redirect_uri não autorizado no domínio de produção.' };
   }
-  return { ok: true, redirectUri: normalized };
+
+  // 2) Ambiente local de desenvolvimento / WebView local (host exato localhost ou 127.0.0.1, porta opcional)
+  if (
+    (protocol === 'http:' || protocol === 'https:') &&
+    (hostname === 'localhost' || hostname === '127.0.0.1')
+  ) {
+    return { ok: true, redirectUri: parsed.href };
+  }
+
+  return { ok: false, error: 'redirect_uri não autorizado para este aplicativo.' };
 }
 
 export function validateOAuthState(rawState) {

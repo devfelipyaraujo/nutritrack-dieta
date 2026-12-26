@@ -1,6 +1,6 @@
 # NutriTrack Pro
 
-Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v130)** para acompanhamento alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso, avaliação física, medicações com alarmes nativos, musculação (catálogo RepDB), calistenia, corridas com GPS (Foreground Service + importação OAuth do Strava) e módulo social com desafios.
+Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v131)** para acompanhamento alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso, avaliação física, medicações com alarmes nativos, musculação (catálogo RepDB), calistenia, corridas com GPS (Foreground Service + importação OAuth do Strava) e módulo social com desafios.
 
 - **Web / PWA:** https://devfelipyaraujo.github.io/nutritrack-dieta/
 - **Política de Privacidade e Exclusão Web:** https://devfelipyaraujo.github.io/nutritrack-dieta/privacy.html
@@ -31,7 +31,7 @@ Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v13
 | `nutritrack_taco_override_v1` | `localStorage` | Dado do usuário (TACO atualizada) | Sim | Não | Sim |
 | `nutritrack_local_secrets_v1` | `localStorage` | Armazenamento local separado (`usdaApiKey`, texto puro na origem) | Nunca | Nunca | Sim |
 | `nutritrack_pre_import_backup_v1` | `localStorage` | Rede de segurança pré-importação | Não | Não | Sim |
-| `nutritrack_quarantine_index_v1` / `nutritrack_quarantine_*` | `localStorage` | Quarentena de corrupção | Exportável sob demanda | Não | Sim (logout voluntário, troca de conta e exclusão) |
+| `nutritrack_quarantine_index_v1` / `nutritrack_quarantine_*` | `localStorage` | Quarentena de corrupção | Exportável sob demanda | Não | Sim (logout voluntário, troca de conta, reset em branco e exclusão) |
 | `nutritrack_active_workout_v1` | `localStorage` | Estado transitório (treino ativo) | Não | Não | Sim |
 | `nutritrack_active_gps_run_v1` | `localStorage` | Estado transitório (corrida ativa) | Não | Não | Sim |
 | `nutritrack_med_alert_state_v1` | `localStorage` | Estado transitório diário (medicação) | Não | Não | Sim |
@@ -86,7 +86,7 @@ Todo o histórico do banco e das funções está versionado no repositório em `
 ## Segurança e Concessões Conscientes
 
 - **CSP + SRI:** `index.html` aplica CSP sem `'unsafe-inline'` em `script-src` e com hashes SRI SHA-384 nas 6 bibliotecas de CDN + `tesseract.js@5.1.1`. `style-src 'unsafe-inline'` permanece como concessão consciente devido aos estilos dinâmicos da UI.
-- **Armazenamento local separado:** o suporte legado à chave opcional `usdaApiKey` permanece isolado em `nutritrack_local_secrets_v1` para não vazar em backups JSON nem na nuvem (a interface de Perfil Corporal usa por padrão o proxy autenticado do servidor, e backups importados têm `usdaApiKey` higienizada antes da migração).
+- **Armazenamento local separado e `allowBackup="false"` no Android:** o suporte legado à chave opcional `usdaApiKey` permanece isolado em `nutritrack_local_secrets_v1` para não vazar em backups JSON nem na nuvem (a interface de Perfil Corporal usa por padrão o proxy autenticado do servidor, e backups importados têm `usdaApiKey` higienizada antes da migração). No manifesto Android, `android:allowBackup="false"` é aplicado explicitamente para impedir que o Auto Backup / ADB Backup do sistema operacional copie dados locais de saúde ou `SharedPreferences` de alarmes sem ação explícita do usuário. O botão "Reiniciar em branco" apaga 100% dos satélites, cofre, quarentenas e alarmes nativos, preservando apenas o tema visual (`dark`/`light`).
 - **Strava OAuth e APK Android:** o escopo `read,activity:read_all` é usado exclusivamente para permitir que atletas cujas corridas têm visibilidade padrão "Somente você" (`only_me`) no Strava importem seu histórico completo; nenhum token do Strava é persistido após a requisição. No APK Android (WebView local sem App Link de domínio), clicar em "Importar do Strava" orienta o usuário de forma explícita a realizar a autorização pela versão Web com o mesmo login, sincronizando as corridas automaticamente via nuvem.
 - **Dívidas conhecidas planejadas para a Fase 1:**
   - **Merge multi-dispositivo sem perda na nuvem (Item 8 da auditoria):** adicionar `updatedAt` por item e *tombstones* no módulo satélite `calisthenics` (evitando sobrescrita de `unlockedLevels` ou ressurreição de sessão apagada), merge granular por registro nos mapas indexados por data (`hydration`, `workouts`, `medicationLogs`, `dailyWeights`) e controle de concorrência otimista (CAS por versão/timestamp no `upsert` de `user_app_state` com retry de merge, incluindo edições simultâneas com diferença ≤ 1s).

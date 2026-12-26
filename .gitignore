@@ -8,9 +8,11 @@ android/
 .keys/
 /*.mp4
 AUDITORIA-*.md
+REAUDITORIA-*.md
 BRIEFING-*.md
 CONTRA-AVALIACAO-*.md
 RELATORIO-FECHAMENTO-*.md
+PLAY-CONSOLE-*.md
 flyer-*.png
 sherex/
 SHEREX/

@@ -723,3 +723,157 @@ test('v130 Item 3 & 4.8: saveCardioSessionsBatch grava uma única vez e importJS
   assert.equal(Store.getUsdaApiKey(), '', 'importJSON não pode plantar usdaApiKey de arquivo externo no cofre local');
   assert.equal('usdaApiKey' in Store.state.settings, false);
 });
+
+test('v131 Item 2: resetAllToFreshStart limpa 100% dos satélites, cofre local, quarentenas e sessionStorage (preservando apenas o tema)', async () => {
+  const sessionMap = new Map([
+    ['nutritrack_ai_chat_v1', '[{"role":"user","text":"oi"}]'],
+    ['nt_strava_oauth_state', 'state1234567890abcdef'],
+    ['nt_strava_oauth_pending', '1']
+  ]);
+  const storage = createMockStorage({
+    nutritrack_calisthenics_v1: JSON.stringify({ level: 5, history: [{ id: 'cal_1', date: '2026-12-24' }] }),
+    nutritrack_gps_settings_v1: JSON.stringify({ autoPause: true, voiceSplits: false }),
+    nutritrack_taco_override_v1: JSON.stringify({ version: '1.12.0' }),
+    nutritrack_local_secrets_v1: JSON.stringify({ usdaApiKey: 'SEGREDO_ANTIGO' }),
+    nutritrack_pre_import_backup_v1: JSON.stringify({ savedAt: '2026-12-24' }),
+    nutritrack_quarantine_index_v1: JSON.stringify([{ key: 'nutritrack_quarantine_999' }]),
+    nutritrack_quarantine_999: '{"corrompido":1}',
+    nutritrack_active_workout_v1: '{"started":1}',
+    nutritrack_active_gps_run_v1: '{"active":1}',
+    nutritrack_api_cache_v1: '{"k":1}'
+  });
+
+  const env = loadAppModules({}, { localStorage: storage });
+  env.window.sessionStorage = {
+    getItem: (k) => sessionMap.get(k) ?? null,
+    removeItem: (k) => sessionMap.delete(k)
+  };
+  let clearAllCalled = 0;
+  env.window.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      NutriNotify: {
+        async clearAll() { clearAllCalled++; return { cleared: true }; },
+        async cancelByPrefix() { return { cancelled: 1 }; }
+      }
+    }
+  };
+
+  env.Store.init();
+  env.Store.state.profile.name = 'Usuário Antes do Reset';
+  env.Store.state.settings.theme = 'light';
+  env.Store.save();
+
+  await env.Store.resetAllToFreshStart();
+
+  assert.equal(clearAllCalled, 1, 'resetAllToFreshStart deve cancelar alarmes nativos');
+  assert.equal(storage.getItem('nutritrack_calisthenics_v1'), null, 'calistenia deve ser apagada');
+  assert.equal(storage.getItem('nutritrack_gps_settings_v1'), null, 'gpsSettings deve ser apagado');
+  assert.equal(storage.getItem('nutritrack_taco_override_v1'), null, 'tacoOverride deve ser apagado');
+  assert.equal(storage.getItem('nutritrack_local_secrets_v1'), null, 'cofre local de segredos deve ser apagado');
+  assert.equal(storage.getItem('nutritrack_pre_import_backup_v1'), null, 'pré-backup deve ser apagado');
+  assert.equal(storage.getItem('nutritrack_quarantine_index_v1'), null, 'índice de quarentena deve ser apagado');
+  assert.equal(storage.getItem('nutritrack_quarantine_999'), null, 'item em quarentena deve ser apagado');
+  assert.equal(storage.getItem('nutritrack_active_workout_v1'), null);
+  assert.equal(storage.getItem('nutritrack_active_gps_run_v1'), null);
+  assert.equal(storage.getItem('nutritrack_api_cache_v1'), null);
+  assert.equal(sessionMap.size, 0, 'chaves transitórias de sessionStorage devem ser apagadas');
+  assert.equal(env.Store.state.profile.name, '');
+  assert.equal(env.Store.state.settings.theme, 'light', 'apenas o tema visual deve ser preservado');
+});
+
+test('v131 Item 3: deleteAccountAndData e syncWithCloud (troca de conta) aguardam efetivamente a resolução assíncrona de NutriNotify.clearAll', async () => {
+  const env = loadAppModules();
+  let clearAllFinished = false;
+  env.window.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      NutriNotify: {
+        clearAll() {
+          return new Promise((resolve) => {
+            setTimeout(() => {
+              clearAllFinished = true;
+              resolve({ cleared: true });
+            }, 60);
+          });
+        },
+        cancelByPrefix() {
+          return new Promise((resolve) => setTimeout(() => resolve({ cancelled: 1 }), 40));
+        }
+      }
+    }
+  };
+  env.window.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async json() { return { deleted: true }; }
+  });
+
+  env.Store.init();
+  env.Cloud._store = env.Store;
+  env.Cloud.user = { id: 'u-del', email: 'del@teste.com' };
+  env.Cloud.client = {
+    auth: {
+      async getSession() { return { data: { session: { access_token: 'tok-del' } } }; },
+      async signOut() { return {}; }
+    }
+  };
+
+  const deletePromise = env.Cloud.deleteAccountAndData();
+  assert.equal(clearAllFinished, false, 'Antes do await concluir, clearAll atrasado ainda está em andamento');
+  await deletePromise;
+  assert.equal(clearAllFinished, true, 'deleteAccountAndData só pode concluir DEPOIS que clearAll nativo terminou');
+});
+
+test('v131 Item 4: signOut não descarta alterações locais não sincronizadas em silêncio (bloqueia com UNSYNCED_LOCAL_CHANGES offline, sincroniza se online, ou permite com confirmação explícita)', async () => {
+  const env = loadAppModules();
+  env.Store.init();
+  env.Store.state.onboardingCompleted = true;
+  env.Store.state.profile.name = 'Felipe Offline';
+  env.Store.state.meals = [{ id: 'm_offline', date: '2026-12-26', items: [{ name: 'Aveia', calories: 200 }] }];
+  env.Store.save();
+
+  let authSignedOut = 0;
+  env.window.navigator.onLine = false;
+  env.Cloud._store = env.Store;
+  env.Cloud.user = { id: 'u1', email: 'felipe@teste.com' };
+  env.Cloud.pendingPush = true;
+  env.Cloud.client = {
+    auth: {
+      async signOut() { authSignedOut++; return {}; }
+    }
+  };
+
+  // 1) Sem confirmação explícita e offline com pendingPush: recusa apagar dados locais!
+  await assert.rejects(
+    () => env.Cloud.signOut(true),
+    (err) => err && err.code === 'UNSYNCED_LOCAL_CHANGES'
+  );
+  assert.equal(authSignedOut, 0, 'Não deve deslogar nem apagar refeições offline sem confirmação explícita');
+  assert.equal(env.Store.state.meals.length, 1, 'Refeição offline permanece preservada');
+
+  // 2) Se voltar a ficar online antes do signOut: sincroniza automaticamente e conclui logout limpo!
+  let pushedPayloads = 0;
+  env.window.navigator.onLine = true;
+  env.Cloud.client.from = () => ({
+    select() { return this; },
+    eq() { return this; },
+    async maybeSingle() { return { data: null, error: null }; },
+    async upsert() { pushedPayloads++; return { error: null }; }
+  });
+  await env.Cloud.signOut(true);
+  assert.equal(pushedPayloads, 1, 'Quando online, signOut envia alterações pendentes antes de limpar');
+  assert.equal(authSignedOut, 1);
+  assert.equal(env.Store.state.meals.length, 0);
+
+  // 3) Com forceDiscardUnsynced: true (usuário confirmou explicitamente o descarte offline): sai e limpa
+  env.Store.state.onboardingCompleted = true;
+  env.Store.state.meals = [{ id: 'm_offline_2', date: '2026-12-26', items: [] }];
+  env.Store.save();
+  env.window.navigator.onLine = false;
+  env.Cloud.user = { id: 'u1', email: 'felipe@teste.com' };
+  env.Cloud.pendingPush = true;
+  await env.Cloud.signOut(true, { forceDiscardUnsynced: true });
+  assert.equal(authSignedOut, 2);
+  assert.equal(env.Store.state.meals.length, 0);
+});

@@ -9841,9 +9841,9 @@
       renderActiveView();
     });
 
-    $('resetFreshAppBtn').addEventListener('click', () => {
-      if (!confirm('Reiniciar completamente o aplicativo em branco e abrir uma nova anamnese? Esta ação apaga todos os dados salvos neste navegador.')) return;
-      Store.resetAllToFreshStart();
+    $('resetFreshAppBtn').addEventListener('click', async () => {
+      if (!confirm('Reiniciar completamente o aplicativo em branco e abrir uma nova anamnese? Esta ação apaga todos os dados salvos neste navegador (mantendo apenas o tema visual).')) return;
+      await Store.resetAllToFreshStart();
       renderActiveView();
       openOnboarding(false);
     });
@@ -9873,10 +9873,7 @@
           Store.init();
           showToast('Conta e todos os dados na nuvem e no aparelho foram excluídos.', 'success');
         } else {
-          if (typeof Store.clearAllUserLocalData === 'function') {
-            Store.clearAllUserLocalData({ includeQuarantines: true });
-          }
-          Store.resetAllToFreshStart();
+          await Store.resetAllToFreshStart();
           showToast('Todos os dados locais foram excluídos permanentemente.', 'success');
         }
         renderActiveView();
@@ -10069,7 +10066,36 @@
 
   async function handleCloudLogout() {
     if (!Cloud) return;
-    if (!confirm('Deseja sair desta conta?\n\nSeus dados já estão seguros na nuvem. Ao sair, os dados serão limpos deste navegador para permitir entrar com outra conta.')) {
+    const hasUnsynced = typeof Cloud.hasUnsyncedLocalChanges === 'function' && Cloud.hasUnsyncedLocalChanges();
+
+    if (hasUnsynced && navigator.onLine) {
+      showToast('☁️ Sincronizando suas últimas alterações antes de sair...', 'info');
+      try {
+        await Cloud.pushToCloud({ silent: true });
+      } catch { /* reavalia abaixo */ }
+    }
+
+    const stillUnsynced = typeof Cloud.hasUnsyncedLocalChanges === 'function' && Cloud.hasUnsyncedLocalChanges();
+    if (stillUnsynced) {
+      const discardOk = confirm(
+        '⚠️ ATENÇÃO: Há alterações locais registradas neste aparelho que AINDA NÃO FORAM ENVIADAS para a nuvem (modo offline ou falha de conexão).\n\n' +
+        'Se você sair agora, essas alterações não sincronizadas serão APAGADAS deste aparelho.\n\n' +
+        'Recomendação: cancele, conecte-se à internet (ou baixe um Backup JSON) antes de sair.\n\n' +
+        'Deseja sair mesmo assim e descartar as alterações não sincronizadas?'
+      );
+      if (!discardOk) return;
+      try {
+        await Cloud.signOut(true, { forceDiscardUnsynced: true });
+        showToast('Você saiu da conta (alterações locais não sincronizadas foram descartadas).', 'warn');
+        renderActiveView();
+        openOnboarding(false);
+      } catch (err) {
+        showToast(err.message || 'Erro ao sair da conta.', 'error');
+      }
+      return;
+    }
+
+    if (!confirm('Deseja sair desta conta?\n\nSeus dados sincronizados permanecem salvos na nuvem. Ao sair, os dados serão limpos deste aparelho para permitir entrar com outra conta.')) {
       return;
     }
     try {
@@ -10078,6 +10104,18 @@
       renderActiveView();
       openOnboarding(false);
     } catch (err) {
+      if (err?.code === 'UNSYNCED_LOCAL_CHANGES') {
+        const forceOk = confirm(
+          '⚠️ Não foi possível enviar suas últimas alterações locais para a nuvem agora.\n\n' +
+          'Deseja sair mesmo assim e apagar as alterações locais não sincronizadas?'
+        );
+        if (!forceOk) return;
+        await Cloud.signOut(true, { forceDiscardUnsynced: true });
+        showToast('Você saiu da conta.', 'warn');
+        renderActiveView();
+        openOnboarding(false);
+        return;
+      }
       showToast(err.message || 'Erro ao sair da conta.', 'error');
     }
   }

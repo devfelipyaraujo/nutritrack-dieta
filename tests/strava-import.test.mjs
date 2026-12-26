@@ -7,11 +7,21 @@ import {
   mapStravaActivities
 } from '../supabase/functions/strava-import/strava-core.mjs';
 
-test('Strava OAuth: validateRedirectUri aceita apenas origens oficiais na allowlist e rejeita domínios externos', () => {
+test('Strava OAuth: validateRedirectUri aceita apenas origens e caminhos exatos na allowlist e rejeita bypass por prefixo de host ou caminho', () => {
   assert.equal(validateRedirectUri('https://devfelipyaraujo.github.io/nutritrack-dieta/').ok, true);
+  assert.equal(validateRedirectUri('https://devfelipyaraujo.github.io/nutritrack-dieta').ok, true);
   assert.equal(validateRedirectUri('https://devfelipyaraujo.github.io/nutritrack-dieta/index.html').ok, true);
   assert.equal(validateRedirectUri('http://localhost:8080/index.html').ok, true);
+  assert.equal(validateRedirectUri('https://localhost/').ok, true);
+  assert.equal(validateRedirectUri('http://127.0.0.1:5173/').ok, true);
 
+  // Sondas de bypass por prefixo de host ou caminho (Item 1 v131)
+  assert.equal(validateRedirectUri('https://localhost.evil.com/').ok, false);
+  assert.equal(validateRedirectUri('http://127.0.0.1.evil.com:8080/').ok, false);
+  assert.equal(validateRedirectUri('https://devfelipyaraujo.github.io/nutritrack-dieta.evil/').ok, false);
+  assert.equal(validateRedirectUri('https://devfelipyaraujo.github.io/outro-repo/').ok, false);
+  assert.equal(validateRedirectUri('https://sub.devfelipyaraujo.github.io/nutritrack-dieta/').ok, false);
+  assert.equal(validateRedirectUri('http://devfelipyaraujo.github.io/nutritrack-dieta/').ok, false);
   assert.equal(validateRedirectUri('https://evil.attacker.com/nutritrack-dieta/').ok, false);
   assert.equal(validateRedirectUri('javascript:alert(1)').ok, false);
   assert.equal(validateRedirectUri('').ok, false);

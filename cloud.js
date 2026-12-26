@@ -364,7 +364,7 @@
       this.pendingPush = false;
       this.setStatus('disconnected');
       if (this._store && typeof this._store.clearAllUserLocalData === 'function') {
-        this._store.clearAllUserLocalData({ includeQuarantines: true });
+        await this._store.clearAllUserLocalData({ includeQuarantines: true });
       } else {
         try {
           ['nutritrack_pro_db_v2', 'nutritrack_calisthenics_v1', 'nutritrack_gps_settings_v1',
@@ -379,7 +379,39 @@
       return data;
     },
 
-    async signOut(clearLocalForNextUser = false) {
+    hasUnsyncedLocalChanges() {
+      if (!this.user || !this._store?.state) return false;
+      if (this.pendingPush || this._pushTimer) return true;
+      const localHasData = this._hasMeaningfulLocalData(this._store.state);
+      if (!localHasData) return false;
+      if (!this.lastSyncedAt) return true;
+      const localTs = Date.parse(this._store.state.updatedAt || 0) || 0;
+      const syncedTs = Date.parse(this.lastSyncedAt || 0) || 0;
+      return localTs > syncedTs + 500;
+    },
+
+    async signOut(clearLocalForNextUser = false, options = {}) {
+      if (clearLocalForNextUser && this.user && this.hasUnsyncedLocalChanges()) {
+        // Tenta sincronizar automaticamente antes de apagar dados locais caso haja conexão
+        if (global.navigator?.onLine !== false && this.client) {
+          try {
+            if (this._pushTimer) {
+              clearTimeout(this._pushTimer);
+              this._pushTimer = null;
+            }
+            const pushed = await this.pushToCloud({ silent: true });
+            if (pushed) {
+              this.pendingPush = false;
+            }
+          } catch { /* avalia novamente abaixo */ }
+        }
+        if (this.hasUnsyncedLocalChanges() && !options.forceDiscardUnsynced) {
+          const err = new Error('Existem alterações locais ainda não sincronizadas com a nuvem.');
+          err.code = 'UNSYNCED_LOCAL_CHANGES';
+          throw err;
+        }
+      }
+
       if (this._pushTimer) {
         clearTimeout(this._pushTimer);
         this._pushTimer = null;
@@ -392,11 +424,11 @@
       this.pendingPush = false;
       if (clearLocalForNextUser && this._store) {
         if (typeof this._store.clearAllUserLocalData === 'function') {
-          this._store.clearAllUserLocalData({ includeQuarantines: true });
+          await this._store.clearAllUserLocalData({ includeQuarantines: true });
         }
-        this._store.resetAllToFreshStart({ skipAlarmCancel: true });
+        await this._store.resetAllToFreshStart({ skipAlarmCancel: true, skipStorageClear: true });
       } else if (this._store && typeof this._store.cancelAllNativeAlarms === 'function') {
-        this._store.cancelAllNativeAlarms();
+        await this._store.cancelAllNativeAlarms();
       }
       this.setStatus('disconnected');
       this._emit('signed_out');
@@ -749,7 +781,7 @@
         // Troca de conta detectada (dados locais pertenciam a outro e-mail): NUNCA funde nem sobe dados da conta anterior!
         if (hasDifferentLocalOwner) {
           if (typeof this._store.clearAllUserLocalData === 'function') {
-            this._store.clearAllUserLocalData({ includeQuarantines: true });
+            await this._store.clearAllUserLocalData({ includeQuarantines: true });
           }
           if (row && remoteHasData) {
             this._applyRemoteRowToStore(row);
@@ -760,7 +792,7 @@
           }
           // Conta nova/vazia na nuvem: inicia estado limpo vinculado apenas ao novo usuário
           this._isApplyingRemote = true;
-          this._store.resetAllToFreshStart({ skipAlarmCancel: true });
+          await this._store.resetAllToFreshStart({ skipAlarmCancel: true, skipStorageClear: true });
           if (this.user.email && this._store.state?.profile) {
             this._store.state.profile.email = this.user.email;
             this._store._write(this._store.state, true);
