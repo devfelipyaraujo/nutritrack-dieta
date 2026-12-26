@@ -177,3 +177,16 @@ test('Navegação de abas: .dash-pa-view não sobrescreve .view { display: none 
   assert.doesNotMatch(css, /\.dash-pa-view\s*\{[^}]*display\s*:/, '.dash-pa-view sem .active não pode definir display');
   assert.match(css, /\.dash-pa-view\.active\s*\{[^}]*display\s*:\s*flex/, '.dash-pa-view.active deve aplicar display: flex');
 });
+
+test('Botão Voltar Android/PWA & Layout Mobile Exercícios: intercepta histórico sem fechar app no 1º toque', () => {
+  const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  const patchJs = fs.readFileSync(path.join(ROOT, 'scripts', 'patch-android-manifest.mjs'), 'utf8');
+  const css = fs.readFileSync(path.join(ROOT, 'style.css'), 'utf8');
+
+  assert.match(appJs, /global\.__nutriHandleBackButton\s*=\s*function/);
+  assert.match(appJs, /Pressione Voltar novamente para sair do aplicativo/);
+  assert.match(patchJs, /OnBackPressedCallback\(true\)/);
+  assert.match(patchJs, /window\.__nutriHandleBackButton/);
+  assert.match(appJs, /exercises:\s*\{\s*title:\s*'Exercícios',\s*subtitle:\s*''\s*\}/);
+  assert.match(css, /#exerciseSubTabs\s+\[data-ex-tab="catalog"\]\s*\{\s*order:\s*2;\s*\}/);
+});

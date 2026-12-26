@@ -702,10 +702,20 @@
 
   loadStorage();
 
+  function handleBack() {
+    if (State.subTab && State.subTab !== 'routines') {
+      State.subTab = 'routines';
+      render();
+      return true;
+    }
+    return false;
+  }
+
   global.NutriCalisthenics = {
     SKILL_TREES,
     ROUTINES,
     onViewEnter: render,
-    render
+    render,
+    handleBack
   };
 })(window);

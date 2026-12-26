@@ -79,6 +79,8 @@
 
   const State = {
     activeTab: 'overview', // overview | find | requests | friends | compare | challenges
+    tabHistory: [],
+    isRestoringBack: false,
     profile: null,
     privacy: { body: false, nutrition: false, training: false, consistency: false },
     friends: [],
@@ -2796,9 +2798,43 @@
   }
 
   function switchTab(tabId) {
+    if (!State.isRestoringBack && State.activeTab && State.activeTab !== tabId) {
+      State.tabHistory.push(State.activeTab);
+      if (State.tabHistory.length > 20) State.tabHistory.shift();
+    }
     State.activeTab = tabId;
     if (tabId !== 'friends') State.selectedFriendId = null;
     render();
+  }
+
+  function handleBack() {
+    if (State.activeTab === 'friends' && State.selectedFriendId) {
+      State.selectedFriendId = null;
+      State.friendStats = null;
+      render();
+      return true;
+    }
+    if (State.showGymForm) {
+      State.showGymForm = false;
+      render();
+      return true;
+    }
+    while (State.tabHistory.length > 0) {
+      const prev = State.tabHistory.pop();
+      if (prev && prev !== State.activeTab) {
+        State.isRestoringBack = true;
+        switchTab(prev);
+        State.isRestoringBack = false;
+        return true;
+      }
+    }
+    if (State.activeTab !== 'overview') {
+      State.isRestoringBack = true;
+      switchTab('overview');
+      State.isRestoringBack = false;
+      return true;
+    }
+    return false;
   }
 
   // =========================================================================
@@ -2853,6 +2889,7 @@
     onViewEnter,
     refreshAll,
     refreshNotifications,
-    switchTab
+    switchTab,
+    handleBack
   };
 })(window);

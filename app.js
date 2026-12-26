@@ -46,6 +46,12 @@
     weightChartMode: 'daily', // daily | weekly | monthly
     reportDays: '7', // 7 | 14 | 30 | all
 
+    // Histórico de navegação (botão Voltar Android / PWA)
+    navHistory: [],
+    isRestoringBack: false,
+    lastBackExitPromptMs: 0,
+    allowNextPopstateExit: false,
+
     // Construtor de refeição
     activeMealMode: 'manual', // manual (pesquisa inteligente) | text (colar texto)
     mealSearchFilter: 'all', // all | prepared | raw | packaged | manual
@@ -124,7 +130,7 @@
     foods: { title: 'Alimentos', subtitle: 'Banco local, cadastro manual e API nutricional' },
     history: { title: 'Histórico Alimentar', subtitle: 'Consulte refeições e metas por data' },
     evolution: { title: 'Evolução e Hidratação', subtitle: 'Peso corporal, tendências e ingestão de água' },
-    exercises: { title: 'Exercícios', subtitle: 'Cardio e Musculação com catálogo RepDB, treinos e cargas' },
+    exercises: { title: 'Exercícios', subtitle: '' },
     running: { title: 'Corrida', subtitle: '' },
     calisthenics: { title: 'Calistenia', subtitle: 'Rotinas estilo FitLoop, foco em Core/Abdômen, progressões por nível e timers' },
     assessment: { title: 'Avaliação Física', subtitle: 'Importe PDF/DOCX e acompanhe IMC, composição, circunferências e dobras' },
@@ -239,8 +245,56 @@
     if (UI.activeView === 'reports') renderReports();
   }
 
+  function captureCurrentNavSnapshot() {
+    return {
+      view: UI.activeView || 'dashboard',
+      mealMode: UI.activeMealMode || 'manual',
+      foodTab: UI.activeFoodTab || 'bank',
+      exTab: UI.activeExerciseTab || 'cardio',
+      appTab: UI.activeAppTab || 'records'
+    };
+  }
+
+  function isSameNavSnapshot(a, b) {
+    if (!a || !b) return false;
+    if (a.view !== b.view) return false;
+    if (a.view === 'meals' && a.mealMode !== b.mealMode) return false;
+    if (a.view === 'foods' && a.foodTab !== b.foodTab) return false;
+    if (a.view === 'exercises' && a.exTab !== b.exTab) return false;
+    if (a.view === 'applications' && a.appTab !== b.appTab) return false;
+    return true;
+  }
+
+  function ensureBackHistorySentinel() {
+    try {
+      if (!global.history || typeof global.history.pushState !== 'function') return;
+      const st = global.history.state;
+      if (!st || !st.__nutriGuard) {
+        if (!st || !st.__nutriRoot) {
+          global.history.replaceState({ ...(st || {}), __nutriRoot: true }, '');
+        }
+        global.history.pushState({ __nutriGuard: true, ts: Date.now() }, '');
+      }
+    } catch { /* file:// fallback */ }
+  }
+
+  function pushNavHistorySnapshot() {
+    if (UI.isRestoringBack) return;
+    const snap = captureCurrentNavSnapshot();
+    const last = UI.navHistory[UI.navHistory.length - 1];
+    if (!isSameNavSnapshot(last, snap)) {
+      UI.navHistory.push(snap);
+      if (UI.navHistory.length > 40) UI.navHistory.shift();
+    }
+    UI.lastBackExitPromptMs = 0;
+    ensureBackHistorySentinel();
+  }
+
   function navigateTo(viewId) {
     if (!VIEW_META[viewId]) return;
+    if (UI.activeView && UI.activeView !== viewId) {
+      pushNavHistorySnapshot();
+    }
     UI.activeView = viewId;
 
     document.querySelectorAll('.view').forEach((sec) => {
@@ -1182,7 +1236,11 @@
   // =========================================================================
 
   function switchMealMode(mode) {
-    UI.activeMealMode = mode === 'manual' ? 'manual' : 'text';
+    const nextMode = mode === 'manual' ? 'manual' : 'text';
+    if (UI.activeView === 'meals' && UI.activeMealMode !== nextMode) {
+      pushNavHistorySnapshot();
+    }
+    UI.activeMealMode = nextMode;
     document.querySelectorAll('[data-meal-mode]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mealMode === UI.activeMealMode);
     });
@@ -1910,6 +1968,9 @@
   // =========================================================================
 
   function switchFoodTab(tabName) {
+    if (UI.activeView === 'foods' && UI.activeFoodTab !== tabName) {
+      pushNavHistorySnapshot();
+    }
     UI.activeFoodTab = tabName;
     document.querySelectorAll('[data-food-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.foodTab === tabName);
@@ -4192,7 +4253,11 @@
   }
 
   function switchApplicationTab(tab = 'records') {
-    UI.activeAppTab = tab === 'calc' ? 'calc' : 'records';
+    const nextTab = tab === 'calc' ? 'calc' : 'records';
+    if (UI.activeView === 'applications' && UI.activeAppTab !== nextTab) {
+      pushNavHistorySnapshot();
+    }
+    UI.activeAppTab = nextTab;
     $('appSubTabs')?.querySelectorAll('[data-app-tab]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.appTab === UI.activeAppTab);
     });
@@ -5601,7 +5666,11 @@
 
   function switchExerciseTab(tab = 'cardio') {
     const valid = ['cardio', 'templates', 'catalog', 'history'];
-    UI.activeExerciseTab = valid.includes(tab) ? tab : 'cardio';
+    const nextTab = valid.includes(tab) ? tab : 'cardio';
+    if (UI.activeView === 'exercises' && UI.activeExerciseTab !== nextTab) {
+      pushNavHistorySnapshot();
+    }
+    UI.activeExerciseTab = nextTab;
     $('exerciseSubTabs')?.querySelectorAll('[data-ex-tab]').forEach((b) => {
       b.classList.toggle('active', b.dataset.exTab === UI.activeExerciseTab);
     });
@@ -10578,8 +10647,181 @@
     }
   }
 
+  function handleAppBackNavigation() {
+    const isVisible = (id) => {
+      const el = $(id);
+      return Boolean(el && !el.classList.contains('hidden'));
+    };
+
+    // 1. Overlays, modais, menus flutuantes e drawers abertos (do topo para baixo)
+    if (isVisible('gpsPocketOverlay')) {
+      if ($('gpsPocketExitBtn')) $('gpsPocketExitBtn').click();
+      else $('gpsPocketOverlay').classList.add('hidden');
+      return 'CONSUMED';
+    }
+    if (isVisible('runStickerStudioModal')) {
+      $('runStickerStudioCloseBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('runGearModal')) {
+      $('runGearModalCloseBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('gpsFinishNameModal')) {
+      $('gpsFinishNameCloseBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('cardioRouteModal')) {
+      $('cardioRouteModalCloseBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('gpsLiveTelemetryWrap')) {
+      $('gpsMinimizeBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('socialModal')) {
+      $('socialModalCloseBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('aiAssistantModal')) {
+      $('aiCloseBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('quickFoodModal')) {
+      $('closeQuickFoodModalBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('quickLoadModal')) {
+      $('closeQuickLoadModalBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('exerciseDetailModal')) {
+      $('closeExDetailModalBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('appVideoModal')) {
+      $('closeAppVideoModalBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (isVisible('cloudAuthModal')) {
+      $('closeCloudAuthModalBtn')?.click();
+      return 'CONSUMED';
+    }
+    if ($('sidebar')?.classList.contains('open')) {
+      closeMobileDrawer();
+      return 'CONSUMED';
+    }
+    if (isVisible('quickFabMenu')) {
+      $('quickFabMenu').classList.add('hidden');
+      $('quickFabToggleBtn')?.classList.remove('open');
+      $('quickFabToggleBtn')?.setAttribute('aria-expanded', 'false');
+      return 'CONSUMED';
+    }
+    if (isVisible('mealFoodSuggestions')) {
+      $('mealFoodSuggestions').classList.add('hidden');
+      return 'CONSUMED';
+    }
+    if (isVisible('onboardingOverlay') && UI.obIsReEdit) {
+      $('onboardingOverlay').classList.add('hidden');
+      UI.obIsReEdit = false;
+      return 'CONSUMED';
+    }
+
+    // 2. Estados de edição, prévia ou sub-telas ativas dentro da aba atual
+    if (UI.activeView === 'meals') {
+      if (isVisible('textParsePreviewWrap')) {
+        $('cancelParsedPreviewBtn')?.click();
+        return 'CONSUMED';
+      }
+      if (isVisible('selectedFoodPanel')) {
+        $('clearSelectedFoodBtn')?.click();
+        return 'CONSUMED';
+      }
+      if (UI.editingMealId) {
+        $('cancelEditMealBtn')?.click();
+        return 'CONSUMED';
+      }
+    }
+    if (UI.activeView === 'foods' && UI.activeFoodTab === 'manual' && UI.editingFoodId) {
+      $('cancelEditFoodBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (UI.activeView === 'exercises' && isVisible('activeWorkoutRunnerCard')) {
+      $('awBackToListBtn')?.click();
+      return 'CONSUMED';
+    }
+    if (UI.activeView === 'social' && global.NutriSocial?.handleBack?.()) {
+      return 'CONSUMED';
+    }
+    if (UI.activeView === 'calisthenics' && global.NutriCalisthenics?.handleBack?.()) {
+      return 'CONSUMED';
+    }
+
+    // 3. Desempilha histórico de navegação (abas e sub-abas visitadas)
+    const curSnap = captureCurrentNavSnapshot();
+    while (UI.navHistory.length > 0) {
+      const prev = UI.navHistory.pop();
+      if (prev && !isSameNavSnapshot(prev, curSnap)) {
+        UI.isRestoringBack = true;
+        try {
+          if (prev.view === 'meals') switchMealMode(prev.mealMode);
+          if (prev.view === 'foods') switchFoodTab(prev.foodTab);
+          if (prev.view === 'exercises') UI.activeExerciseTab = prev.exTab;
+          if (prev.view === 'applications') UI.activeAppTab = prev.appTab;
+          navigateTo(prev.view);
+          if (prev.view === 'applications') switchApplicationTab(prev.appTab);
+        } finally {
+          UI.isRestoringBack = false;
+        }
+        return 'CONSUMED';
+      }
+    }
+
+    // 4. Se não houver histórico na pilha, mas não estiver no Dashboard, volta para o Dashboard
+    if (UI.activeView !== 'dashboard') {
+      UI.isRestoringBack = true;
+      try {
+        navigateTo('dashboard');
+      } finally {
+        UI.isRestoringBack = false;
+      }
+      return 'CONSUMED';
+    }
+
+    // 5. Já está na raiz (Dashboard): exige 2 toques rápidos para sair
+    const now = Date.now();
+    if (now - (UI.lastBackExitPromptMs || 0) < 2200) {
+      UI.lastBackExitPromptMs = 0;
+      return 'ALLOW_EXIT';
+    }
+    UI.lastBackExitPromptMs = now;
+    showToast('Pressione Voltar novamente para sair do aplicativo.');
+    return 'PROMPT_EXIT';
+  }
+
+  global.__nutriHandleBackButton = function (fromPopstate = false) {
+    const outcome = handleAppBackNavigation();
+    if (fromPopstate && outcome !== 'ALLOW_EXIT') {
+      ensureBackHistorySentinel();
+    }
+    return outcome;
+  };
+
+  global.addEventListener('popstate', () => {
+    if (UI.allowNextPopstateExit) {
+      UI.allowNextPopstateExit = false;
+      return;
+    }
+    const outcome = global.__nutriHandleBackButton(true);
+    if (outcome === 'ALLOW_EXIT') {
+      UI.allowNextPopstateExit = true;
+      try { global.history.back(); } catch { /* ignore */ }
+    }
+  });
+
   document.addEventListener('DOMContentLoaded', () => {
     bootstrap();
+    ensureBackHistorySentinel();
     $('stravaImportBtn')?.addEventListener('click', startStravaOAuthImport);
     setTimeout(checkStravaOAuthReturn, 600);
   });
