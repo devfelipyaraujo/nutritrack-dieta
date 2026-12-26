@@ -17,7 +17,6 @@ const permissions = [
   'android.permission.ACCESS_NETWORK_STATE',
   'android.permission.ACCESS_COARSE_LOCATION',
   'android.permission.ACCESS_FINE_LOCATION',
-  'android.permission.ACCESS_BACKGROUND_LOCATION',
   'android.permission.FOREGROUND_SERVICE',
   'android.permission.FOREGROUND_SERVICE_LOCATION',
   'android.permission.WAKE_LOCK',
@@ -329,7 +328,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
-  import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
@@ -595,8 +593,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
-  import androidx.activity.OnBackPressedCallback;
+import android.provider.Settings;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.JSArray;
@@ -928,6 +927,52 @@ public class NutriNotifyPlugin extends Plugin {
         res.put("cancelled", cancelled);
         call.resolve(res);
     }
+
+    @PluginMethod
+    public synchronized void clearAll(PluginCall call) {
+        Context ctx = getContext();
+        List<JSONObject> existing = loadSavedAlarms(ctx);
+        int cancelled = 0;
+        for (JSONObject obj : existing) {
+            int id = obj.optInt("id", 0);
+            cancelSingleAlarm(ctx, id);
+            cancelled++;
+        }
+        SharedPreferences prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().clear().apply();
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.cancelAll();
+        }
+        JSObject res = new JSObject();
+        res.put("cleared", true);
+        res.put("cancelled", cancelled);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void openExactAlarmSettings(PluginCall call) {
+        Context ctx = getContext();
+        boolean opened = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.getPackageName()));
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                ctx.startActivity(intent);
+                opened = true;
+            } catch (Exception ignored) {
+                try {
+                    Intent fallback = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.getPackageName()));
+                    fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    ctx.startActivity(fallback);
+                    opened = true;
+                } catch (Exception ignored2) {}
+            }
+        }
+        JSObject res = new JSObject();
+        res.put("opened", opened);
+        call.resolve(res);
+    }
 }
 `;
 
@@ -1091,12 +1136,7 @@ public class MainActivity extends BridgeActivity {
 
         NutriAlarmReceiver.ensureChannels(this);
 
-        // No Android 13+, solicita permissão de notificação logo ao abrir o app para os lembretes funcionarem em 2º plano
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9044);
-            }
-        }
+        // Permissão POST_NOTIFICATIONS solicitada apenas em contexto (ao ativar lembretes ou GPS)
 
         Window window = getWindow();
         int bgColor = Color.parseColor("#0B0E14");
@@ -1129,7 +1169,7 @@ public class MainActivity extends BridgeActivity {
                     getBridge().getWebView().evaluateJavascript(
                         "(window.__nutriHandleBackButton ? window.__nutriHandleBackButton(false) : 'ALLOW_EXIT')",
                         result -> {
-                            if (result != null && result.contains("ALLOW_EXIT")) {
+                            if (result == null || "null".equals(result) || result.contains("ALLOW_EXIT")) {
                                 runOnUiThread(() -> finish());
                             }
                         }

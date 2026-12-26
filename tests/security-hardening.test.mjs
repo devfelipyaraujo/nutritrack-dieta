@@ -115,28 +115,51 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
 
   const manifestScript = fs.readFileSync(path.join(ROOT, 'scripts/patch-android-manifest.mjs'), 'utf8');
   assert.equal(manifestScript.includes('USE_EXACT_ALARM'), false, 'USE_EXACT_ALARM deve ser removido para Play Store');
+  assert.equal(manifestScript.includes('ACCESS_BACKGROUND_LOCATION'), false, 'ACCESS_BACKGROUND_LOCATION não usada deve ser removida do manifesto');
   assert.equal(manifestScript.includes('SCHEDULE_EXACT_ALARM'), true, 'SCHEDULE_EXACT_ALARM deve permanecer');
+  assert.equal(manifestScript.includes('public synchronized void clearAll(PluginCall call)'), true, 'NutriNotifyPlugin deve expor clearAll');
+  assert.equal(manifestScript.includes('public void openExactAlarmSettings(PluginCall call)'), true, 'NutriNotifyPlugin deve expor openExactAlarmSettings');
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.match(html, /id="deleteAccountBtn"/);
   assert.match(html, /href="privacy\.html"/);
+  assert.match(html, /id="runManageGearMobileBtn"/, 'Atalho mobile Meus Tênis deve existir');
+  assert.match(html, /id="runStrengthPromoMobileBtn"/, 'Atalho mobile Força p/ Corrida deve existir');
+  assert.match(html, /id="openExactAlarmSettingsBtn"/, 'Botão de orientação de Alarme Exato deve existir');
+
+  const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
+  assert.equal(appJs.includes('onclick="window.print()"'), false, 'Relatório PDF não deve usar handler inline onclick');
 
   const privacy = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
+  assert.match(privacy, /v130/, 'privacy.html deve estar atualizado para a versão atual');
+  assert.match(privacy, /Strava/);
+  assert.match(privacy, /activity:read_all/);
+  assert.match(privacy, /nutritrack_native_alarms_v1/);
   assert.match(privacy, /Open Food Facts/);
+  assert.match(privacy, /USDA/);
+  assert.match(privacy, /Gemini/);
   assert.match(privacy, /Nominatim/);
   assert.match(privacy, /Open-Meteo/);
   assert.match(privacy, /Supabase/);
+
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  assert.match(readme, /19 migrations/);
+  assert.match(readme, /4 Edge Functions/);
+  assert.match(readme, /STRAVA_CLIENT_SECRET/);
+  assert.match(readme, /nutritrack_native_alarms_v1/);
+  assert.match(readme, /nt_strava_oauth_state/);
 
   const netlify = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8');
   assert.match(netlify, /publish = "www"/);
   assert.match(netlify, /X-Content-Type-Options = "nosniff"/);
   assert.match(netlify, /X-Frame-Options = "DENY"/);
 
-  // Todas as 18 migrations reais do banco + 3 Edge Functions versionadas
+  // Todas as 19 migrations reais do banco + 4 Edge Functions versionadas
   const migrations = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql'));
-  assert.ok(migrations.length >= 18, `Esperadas >= 18 migrations completas (encontradas ${migrations.length})`);
+  assert.ok(migrations.length >= 19, `Esperadas >= 19 migrations completas (encontradas ${migrations.length})`);
   assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/gemini-assistant/index.ts')), true);
   assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/usda-search/index.ts')), true);
+  assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/strava-import/index.ts')), true);
   assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/delete-account/index.ts')), true);
 });
 

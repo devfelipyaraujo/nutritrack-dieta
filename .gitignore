@@ -6,10 +6,12 @@ android/
 *.jks
 *.keystore
 .keys/
-*.mp4
+/*.mp4
+AUDITORIA-*.md
 BRIEFING-*.md
 CONTRA-AVALIACAO-*.md
 RELATORIO-FECHAMENTO-*.md
 flyer-*.png
 sherex/
+SHEREX/
 .DS_Store

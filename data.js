@@ -1568,14 +1568,17 @@
     { key: TACO_OVERRIDE_KEY, area: 'localStorage', kind: 'user_data', backup: true, cloud: false, clearOnLogout: true },
     { key: LOCAL_SECRETS_KEY, area: 'localStorage', kind: 'local_secret', backup: false, cloud: false, clearOnLogout: true },
     { key: PRE_IMPORT_BACKUP_KEY, area: 'localStorage', kind: 'safety', backup: false, cloud: false, clearOnLogout: true },
-    { key: QUARANTINE_INDEX_KEY, area: 'localStorage', kind: 'safety', backup: false, cloud: false, clearOnLogout: false },
+    { key: QUARANTINE_INDEX_KEY, area: 'localStorage', kind: 'safety', backup: false, cloud: false, clearOnLogout: true },
     { key: 'nutritrack_active_workout_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
     { key: 'nutritrack_active_gps_run_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
     { key: 'nutritrack_med_alert_state_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
     { key: 'nutritrack_water_rem_last_ms_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
     { key: 'nutritrack_dismissed_dash_alerts_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
     { key: 'nutritrack_api_cache_v1', area: 'localStorage', kind: 'cache', backup: false, cloud: false, clearOnLogout: true },
-    { key: 'nutritrack_ai_chat_v1', area: 'sessionStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true }
+    { key: 'nutritrack_ai_chat_v1', area: 'sessionStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
+    { key: 'nt_strava_oauth_pending', area: 'sessionStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
+    { key: 'nt_strava_oauth_state', area: 'sessionStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
+    { key: 'nutritrack_native_alarms_v1', area: 'nativeSharedPreferences', kind: 'native_alarms', backup: false, cloud: false, clearOnLogout: true }
   ]);
 
   const ROOT_ARRAY_FIELDS = ['foods', 'meals', 'weights', 'assessments', 'applications', 'medications', 'cardioSessions', 'workoutTemplates', 'strengthSessions'];
@@ -1749,9 +1752,68 @@
       };
     },
 
+    cancelAllNativeAlarms() {
+      const results = { nativeCleared: false, prefixesCancelled: [], errors: [] };
+      try {
+        const cap = global.Capacitor;
+        const plugin = (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform())
+          ? (cap.Plugins?.NutriNotify || null)
+          : (cap?.Plugins?.NutriNotify || null);
+
+        if (plugin) {
+          if (typeof plugin.clearAll === 'function') {
+            Promise.resolve(plugin.clearAll()).catch((err) => {
+              console.warn('[NutriNotify] Falha ao executar clearAll nativo:', err);
+            });
+            results.nativeCleared = true;
+          }
+          if (typeof plugin.cancelByPrefix === 'function') {
+            for (const prefix of ['med_', 'water_', 'rest_']) {
+              results.prefixesCancelled.push(prefix);
+              Promise.resolve(plugin.cancelByPrefix({ prefix })).catch((err) => {
+                console.warn(`[NutriNotify] Falha ao cancelar prefixo ${prefix}:`, err);
+              });
+            }
+          } else if (typeof plugin.syncAlarms === 'function') {
+            for (const prefix of ['med_', 'water_', 'rest_']) {
+              results.prefixesCancelled.push(prefix);
+              Promise.resolve(plugin.syncAlarms({ prefix, alarms: [] })).catch((err) => {
+                console.warn(`[NutriNotify] Falha ao zerar alarmes ${prefix}:`, err);
+              });
+            }
+          }
+        }
+      } catch (err) {
+        results.errors.push(err?.message || String(err));
+        console.warn('[NutriNotify] Erro ao cancelar alarmes nativos:', err);
+      }
+
+      // Fecha também eventuais notificações Web entregues pelo Service Worker
+      try {
+        if (global.navigator?.serviceWorker && typeof global.navigator.serviceWorker.getRegistration === 'function') {
+          global.navigator.serviceWorker.getRegistration().then((reg) => {
+            if (reg && typeof reg.getNotifications === 'function') {
+              return reg.getNotifications().then((list) => {
+                (list || []).forEach((n) => { try { n.close(); } catch {} });
+              });
+            }
+          }).catch((err) => {
+            console.warn('[SW] Falha ao limpar notificações Web entregues:', err);
+          });
+        }
+      } catch (err) {
+        console.warn('[SW] Erro ao acessar notificações Web:', err);
+      }
+
+      return results;
+    },
+
     clearAllUserLocalData(options = {}) {
-      const includeQuarantines = Boolean(options.includeQuarantines);
+      const includeQuarantines = options.includeQuarantines !== undefined ? Boolean(options.includeQuarantines) : true;
+      this.cancelAllNativeAlarms();
       for (const entry of STORAGE_INVENTORY) {
+        if (entry.area === 'nativeSharedPreferences') continue;
+        if (entry.key === QUARANTINE_INDEX_KEY && !includeQuarantines) continue;
         if (!entry.clearOnLogout && !includeQuarantines) continue;
         try {
           if (entry.area === 'sessionStorage') {
@@ -1772,6 +1834,9 @@
           }
           toRemove.forEach((k) => { try { global.localStorage.removeItem(k); } catch {} });
         } catch { /* ignore */ }
+        this.lastCorruptionEvent = null;
+        this.lastCorruptionRaw = null;
+        this.corruptionBannerDismissed = false;
       }
     },
 
@@ -2963,7 +3028,7 @@
       return this.estimateCardioKcalDetail(params || {}).calories;
     },
 
-    saveCardioSession(entry) {
+    saveCardioSession(entry, options = {}) {
       if (!Array.isArray(this.state.cardioSessions)) this.state.cardioSessions = [];
       const date = entry.date || getTodayISO();
       const time = (entry.time || '').trim() || '07:00';
@@ -3109,12 +3174,34 @@
       // Sincroniza automaticamente o Check-in de Cardio no Dashboard para essa data
       const daySessions = this.state.cardioSessions.filter((c) => c.date === date);
       const totalDayKm = Number(daySessions.reduce((s, c) => s + (Number(c.distanceKm) || 0), 0).toFixed(2));
-      this.saveWorkout(date, {
-        cardio: true,
-        cardioKm: totalDayKm || record.distanceKm,
-        cardioPace: record.pace || ''
-      });
+      if (options && options.skipSave) {
+        if (!this.state.workouts || typeof this.state.workouts !== 'object') this.state.workouts = {};
+        const prevW = this.state.workouts[date] || {};
+        this.state.workouts[date] = {
+          ...prevW,
+          cardio: true,
+          cardioKm: totalDayKm || record.distanceKm,
+          cardioPace: record.pace || '',
+          updatedAt: new Date().toISOString()
+        };
+      } else {
+        this.saveWorkout(date, {
+          cardio: true,
+          cardioKm: totalDayKm || record.distanceKm,
+          cardioPace: record.pace || ''
+        });
+      }
       return record;
+    },
+
+    saveCardioSessionsBatch(entries) {
+      if (!Array.isArray(entries) || entries.length === 0) return [];
+      const saved = [];
+      for (const item of entries) {
+        saved.push(this.saveCardioSession(item, { skipSave: true }));
+      }
+      this.save();
+      return saved;
     },
 
     deleteCardioSession(id) {
@@ -3899,7 +3986,14 @@
         }
       }
 
-      this.state = this.migrateIfNeeded(parsed);
+      // Nunca planta usdaApiKey vinda de arquivo de backup externo no cofre local
+      const sanitizedParsed = {
+        ...parsed,
+        settings: parsed.settings && typeof parsed.settings === 'object'
+          ? sanitizeSettingsForExport(parsed.settings)
+          : parsed.settings
+      };
+      this.state = this.migrateIfNeeded(sanitizedParsed);
       this.state.onboardingCompleted = true;
       this.lastCorruptionEvent = null;
       this.lastCorruptionRaw = null;
@@ -3997,7 +4091,10 @@
       this.save();
     },
 
-    resetAllToFreshStart() {
+    resetAllToFreshStart(options = {}) {
+      if (!options.skipAlarmCancel) {
+        this.cancelAllNativeAlarms();
+      }
       const prevTheme = this.state?.settings?.theme || 'dark';
       this.state = createInitialState();
       this.state.settings.theme = prevTheme;

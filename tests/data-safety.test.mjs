@@ -509,3 +509,217 @@ test('3.4 & 3.5 Merge inteligente de Calistenia e limpeza unificada de todas as 
   env.Store.clearAllUserLocalData({ includeQuarantines: true });
   assert.equal(storage.getItem('nutritrack_quarantine_2026'), null);
 });
+
+test('v130 Item 1 [Bloqueante]: Troca de conta (Alice -> Bob) NUNCA funde nem envia dados locais de Alice para a conta de Bob', async () => {
+  // Cenário A: Bob já possui dados remotos na nuvem
+  const envA = loadAppModules({
+    nutritrack_calisthenics_v1: JSON.stringify({ level: 4, history: [{ id: 'cal_alice', date: '2026-12-20' }] })
+  });
+  envA.Store.init();
+  envA.Store.state.onboardingCompleted = true;
+  envA.Store.state.profile.name = 'Alice';
+  envA.Store.state.profile.email = 'alice@teste.com';
+  envA.Store.state.meals = [{ id: 'meal_alice_1', date: '2026-12-25', items: [{ name: 'Frango Alice', calories: 400 }] }];
+  envA.Store.state.medications = [{ id: 'med_alice_1', name: 'Medicação Secreta Alice', dosage: '50mg', active: true }];
+  envA.Store.state.cardioSessions = [{ id: 'run_alice_1', title: 'Corrida Alice', date: '2026-12-25', distanceKm: 5 }];
+  envA.Store.save();
+
+  const upsertedPayloadsA = [];
+  const bobRemoteRow = {
+    user_id: 'uid-bob',
+    onboarding_completed: true,
+    profile: { name: 'Bob', email: 'bob@teste.com', caloriesGoal: 2400 },
+    foods: [],
+    meals: [{ id: 'meal_bob_1', date: '2026-12-26', items: [{ name: 'Arroz Bob', calories: 300 }] }],
+    hydration: {},
+    weights: [],
+    workouts: {},
+    assessments: [],
+    applications: [],
+    medications: [{ id: 'med_bob_1', name: 'Vitamina D Bob', dosage: '2000UI', active: true }],
+    medication_logs: {},
+    daily_weights: {},
+    cardio_sessions: [],
+    workout_templates: [],
+    strength_sessions: [],
+    settings: { theme: 'dark' },
+    client_updated_at: '2026-12-26T10:00:00Z'
+  };
+
+  envA.Cloud._store = envA.Store;
+  envA.Cloud.user = { id: 'uid-bob', email: 'bob@teste.com' };
+  envA.Cloud.client = {
+    from(table) {
+      assert.equal(table, 'user_app_state');
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() { return { data: bobRemoteRow, error: null }; },
+        async upsert(payload) {
+          upsertedPayloadsA.push(payload);
+          return { error: null };
+        }
+      };
+    }
+  };
+
+  const resA = await envA.Cloud.syncWithCloud();
+  assert.equal(resA.action, 'pulled', 'Troca de conta com dados remotos deve puxar Bob e substituir Alice');
+  assert.equal(upsertedPayloadsA.length, 0, 'Nenhum upsert para a conta de Bob pode ocorrer ao trocar de Alice para Bob');
+  assert.equal(envA.Store.state.profile.email, 'bob@teste.com');
+  assert.equal(envA.Store.state.profile.name, 'Bob');
+  assert.deepEqual(envA.Store.state.meals.map((m) => m.id), ['meal_bob_1']);
+  assert.deepEqual(envA.Store.state.medications.map((m) => m.id), ['med_bob_1']);
+  assert.equal(envA.Store.state.cardioSessions.length, 0);
+  assert.equal(envA.localStorage.getItem('nutritrack_calisthenics_v1'), null, 'Satélite de calistenia de Alice deve ser limpo');
+
+  // Cenário B: Bob acabou de criar uma conta nova/vazia (row === null na nuvem)
+  const envB = loadAppModules();
+  envB.Store.init();
+  envB.Store.state.onboardingCompleted = true;
+  envB.Store.state.profile.name = 'Alice';
+  envB.Store.state.profile.email = 'alice@teste.com';
+  envB.Store.state.meals = [{ id: 'meal_alice_2', date: '2026-12-25', items: [] }];
+  envB.Store.save();
+
+  const upsertedPayloadsB = [];
+  envB.Cloud._store = envB.Store;
+  envB.Cloud.user = { id: 'uid-bob-new', email: 'bob.novo@teste.com' };
+  envB.Cloud.client = {
+    from() {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() { return { data: null, error: null }; },
+        async upsert(payload) {
+          upsertedPayloadsB.push(payload);
+          return { error: null };
+        }
+      };
+    }
+  };
+
+  const resB = await envB.Cloud.syncWithCloud();
+  assert.equal(resB.action, 'new_account', 'Conta nova de Bob não pode herdar nem migrar dados locais de Alice');
+  assert.equal(upsertedPayloadsB.length, 0, 'Dados locais de Alice nunca devem ser enviados para conta nova de Bob');
+  assert.equal(envB.Store.state.profile.email, 'bob.novo@teste.com');
+  assert.equal(envB.Store.state.profile.name, '');
+  assert.equal(envB.Store.state.meals.length, 0);
+});
+
+test('v130 Item 2 [Bloqueante]: Alarmes nativos (nutritrack_native_alarms_v1) são cancelados em logout, exclusão de conta e reset em branco', async () => {
+  function createNativeAlarmTracker() {
+    const calls = { clearAll: 0, prefixes: [] };
+    const capacitorMock = {
+      isNativePlatform: () => true,
+      Plugins: {
+        NutriNotify: {
+          async clearAll() {
+            calls.clearAll++;
+            return { cleared: true };
+          },
+          async cancelByPrefix({ prefix }) {
+            calls.prefixes.push(prefix);
+            return { cancelled: 1 };
+          }
+        }
+      }
+    };
+    return { calls, capacitorMock };
+  }
+
+  // Confere presença no inventário oficial de chaves
+  const invEnv = loadAppModules();
+  const invKeys = invEnv.window.NutriData.STORAGE_INVENTORY.map((i) => i.key);
+  assert.ok(invKeys.includes('nutritrack_native_alarms_v1'), 'nutritrack_native_alarms_v1 deve constar em STORAGE_INVENTORY');
+  assert.ok(invKeys.includes('nt_strava_oauth_state'), 'nt_strava_oauth_state deve constar em STORAGE_INVENTORY');
+  assert.ok(invKeys.includes('nt_strava_oauth_pending'), 'nt_strava_oauth_pending deve constar em STORAGE_INVENTORY');
+
+  // 1) Caminho de Logout voluntário (Cloud.signOut(true)) — também limpa quarentenas em aparelho compartilhado
+  const envLogout = loadAppModules({ nutritrack_quarantine_2026: '{"raw":1}' });
+  const tracker1 = createNativeAlarmTracker();
+  envLogout.window.Capacitor = tracker1.capacitorMock;
+  envLogout.Store.init();
+  envLogout.Cloud._store = envLogout.Store;
+  envLogout.Cloud.user = { id: 'u1', email: 'u1@teste.com' };
+  envLogout.Cloud.client = { auth: { async signOut() { return {}; } } };
+  await envLogout.Cloud.signOut(true);
+
+  assert.equal(tracker1.calls.clearAll, 1, 'signOut deve chamar NutriNotify.clearAll()');
+  assert.deepEqual(tracker1.calls.prefixes, ['med_', 'water_', 'rest_'], 'signOut deve cancelar med_, water_ e rest_');
+  assert.equal(envLogout.localStorage.getItem('nutritrack_quarantine_2026'), null, 'signOut voluntário deve limpar quarentenas locais');
+
+  // 2) Caminho de Exclusão de Conta (Cloud.deleteAccountAndData())
+  const envDelete = loadAppModules({ nutritrack_quarantine_2026: '{"raw":1}' });
+  const tracker2 = createNativeAlarmTracker();
+  envDelete.window.Capacitor = tracker2.capacitorMock;
+  envDelete.window.fetch = async () => ({
+    ok: true,
+    status: 200,
+    async json() { return { deleted: true }; }
+  });
+  envDelete.Store.init();
+  envDelete.Cloud._store = envDelete.Store;
+  envDelete.Cloud.user = { id: 'u1', email: 'u1@teste.com' };
+  envDelete.Cloud.client = {
+    auth: {
+      async getSession() { return { data: { session: { access_token: 'tok-123' } } }; },
+      async signOut() { return {}; }
+    }
+  };
+  await envDelete.Cloud.deleteAccountAndData();
+
+  assert.equal(tracker2.calls.clearAll, 1, 'deleteAccountAndData deve chamar NutriNotify.clearAll()');
+  assert.deepEqual(tracker2.calls.prefixes, ['med_', 'water_', 'rest_'], 'deleteAccountAndData deve cancelar med_, water_ e rest_');
+  assert.equal(envDelete.localStorage.getItem('nutritrack_quarantine_2026'), null);
+
+  // 3) Caminho de Reiniciar em Branco (Store.resetAllToFreshStart())
+  const envReset = loadAppModules();
+  const tracker3 = createNativeAlarmTracker();
+  envReset.window.Capacitor = tracker3.capacitorMock;
+  envReset.Store.init();
+  envReset.Store.resetAllToFreshStart();
+
+  assert.equal(tracker3.calls.clearAll, 1, 'resetAllToFreshStart deve chamar NutriNotify.clearAll()');
+  assert.deepEqual(tracker3.calls.prefixes, ['med_', 'water_', 'rest_'], 'resetAllToFreshStart deve cancelar med_, water_ e rest_');
+});
+
+test('v130 Item 3 & 4.8: saveCardioSessionsBatch grava uma única vez e importJSON nunca planta usdaApiKey externa no cofre local', () => {
+  let dbWriteCount = 0;
+  const backing = new Map();
+  const trackedStorage = {
+    get length() { return backing.size; },
+    key: (i) => Array.from(backing.keys())[i] ?? null,
+    getItem: (k) => (backing.has(k) ? backing.get(k) : null),
+    removeItem: (k) => backing.delete(k),
+    setItem(k, v) {
+      if (k === DB_KEY) dbWriteCount++;
+      backing.set(String(k), String(v));
+    }
+  };
+
+  const { Store } = loadAppModules({}, { localStorage: trackedStorage });
+  Store.init();
+  dbWriteCount = 0;
+
+  const saved = Store.saveCardioSessionsBatch([
+    { stravaId: '101', title: 'Corrida 1', date: '2026-12-20', time: '07:00', distanceKm: 5, durationSec: 1500, source: 'strava_api' },
+    { stravaId: '102', title: 'Corrida 2', date: '2026-12-21', time: '07:00', distanceKm: 10, durationSec: 3100, source: 'strava_api' },
+    { stravaId: '103', title: 'Corrida 3', date: '2026-12-22', time: '07:00', distanceKm: 6, durationSec: 1800, source: 'strava_api' }
+  ]);
+
+  assert.equal(saved.length, 3);
+  assert.equal(dbWriteCount, 1, 'saveCardioSessionsBatch deve persistir todas as atividades em um único save()');
+  assert.equal(Store.getWorkout('2026-12-21').cardio, true);
+
+  // Importar backup legado contendo settings.usdaApiKey NÃO deve gravar chave alheia no cofre local
+  const maliciousBackup = JSON.stringify({
+    schemaVersion: 2,
+    profile: { name: 'Importado Limpo' },
+    settings: { theme: 'dark', usdaApiKey: 'CHAVE_EXTERNA_PLANTADA' },
+    meals: []
+  });
+  Store.importJSON(maliciousBackup);
+  assert.equal(Store.getUsdaApiKey(), '', 'importJSON não pode plantar usdaApiKey de arquivo externo no cofre local');
+  assert.equal('usdaApiKey' in Store.state.settings, false);
+});

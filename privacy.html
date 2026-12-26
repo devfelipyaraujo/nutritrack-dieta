@@ -61,7 +61,7 @@
   <main class="wrap">
     <a class="back-link" href="./index.html">← Voltar ao NutriTrack Pro</a>
     <h1>Política de Privacidade — NutriTrack Pro</h1>
-    <p class="muted">Última atualização: 23 de dezembro de 2026 · Versão do aplicativo: v85</p>
+    <p class="muted">Última atualização: 26 de dezembro de 2026 · Versão do aplicativo: v130</p>
 
     <p>
       O <strong>NutriTrack Pro</strong> é um aplicativo pessoal de acompanhamento alimentar, nutricional, de hidratação,
@@ -74,10 +74,11 @@
     <ul>
       <li><strong>Conta (opcional):</strong> endereço de e-mail para autenticação e sincronização entre dispositivos. O app funciona offline sem conta.</li>
       <li><strong>Dados de saúde, bem-estar e fitness:</strong> nome, idade, sexo, altura, peso, metas calóricas/macros, refeições, água, avaliações físicas, medicações, aplicações, musculação, calistenia e sessões de cardio.</li>
-      <li><strong>Localização (GPS em primeiro e segundo plano):</strong> acessada <em>exclusivamente</em> quando você inicia uma corrida na aba <strong>Corrida</strong> (mantendo notificação fixa ativa enquanto a gravação ocorre com a tela bloqueada) ou quando realiza voluntariamente um check-in de desafio na sua academia salva. Suas coordenadas exatas não são exibidas a outros usuários.</li>
+      <li><strong>Localização (GPS com Serviço em Primeiro Plano):</strong> acessada <em>exclusivamente</em> quando você inicia uma corrida/caminhada/ciclismo na aba <strong>Corrida</strong> (mantendo uma notificação visível de serviço em primeiro plano — <em>Foreground Service</em> — ativa enquanto você grava o treino, sem permissão de rastreamento oculto em segundo plano) ou quando realiza voluntariamente um check-in de desafio na sua academia salva. Suas coordenadas exatas não são exibidas a outros usuários.</li>
+      <li><strong>Integração opcional com Strava (OAuth 2.0):</strong> acionada apenas quando você clica em <strong>Importar do Strava</strong> e autoriza no site oficial do Strava. Utilizamos o escopo <code>read,activity:read_all</code> unicamente para importar seu histórico de corridas/cardio (incluindo treinos configurados como "Somente você" no Strava), distância, tempo, ritmo, elevação, calorias e polilinha resumida da rota GPS. O código OAuth (protegido por <code>state</code> de uso único) é trocado uma única vez na Edge Function autenticada e o token de acesso do Strava <strong>não é armazenado</strong> em banco de dados nem no navegador.</li>
       <li><strong>Perfil social e foto (avatar):</strong> nome de exibição, nome de usuário, bio, objetivo e foto de perfil enviados voluntariamente no módulo Social. A foto de avatar é armazenada em URL pública apenas para exibição aos usuários conforme suas configurações de privacidade.</li>
       <li><strong>Microfone (opcional):</strong> ativado apenas quando você toca para ditar uma refeição ou pergunta ao Assistente IA.</li>
-      <li><strong>Notificações e alarmes locais:</strong> usados apenas para disparar seus lembretes configurados de medicação, hidratação e tempo de descanso no treino.</li>
+      <li><strong>Notificações e alarmes locais/nativos:</strong> usados apenas para disparar seus lembretes configurados de medicação, hidratação e tempo de descanso no treino. No Android, a permissão de notificação é solicitada em contexto ao ativar lembretes ou gravação GPS, e todos os alarmes agendados em <code>nutritrack_native_alarms_v1</code> são cancelados e limpos imediatamente ao sair da conta, redefinir os dados ou excluir a conta.</li>
     </ul>
 
     <h2>2. Serviços externos e processadores de dados</h2>
@@ -105,6 +106,11 @@
           <td>Responder dúvidas sobre dieta/treinos e interpretar ditado por voz (exige login; armazenamento no provedor desativado via <code>store: false</code>).</td>
         </tr>
         <tr>
+          <td><strong>Strava API v3</strong> (via Edge Function autenticada <code>strava-import</code>)</td>
+          <td>Código temporário de autorização OAuth 2.0 (escopo <code>read,activity:read_all</code> com validação de <code>state</code>).</td>
+          <td>Importar sob demanda suas atividades de corrida/caminhada/ciclismo e polilinhas de rota para o seu histórico do NutriTrack. Nenhum token Strava é persistido após a importação.</td>
+        </tr>
+        <tr>
           <td><strong>Open Food Facts</strong> e <strong>USDA FoodData Central</strong></td>
           <td>Termo de busca ou código de barras do alimento.</td>
           <td>Consultar tabelas nutricionais externas sob demanda do usuário.</td>
@@ -129,7 +135,7 @@
 
     <h2>3. Armazenamento e prazos de retenção</h2>
     <ul>
-      <li><strong>No aparelho:</strong> os dados permanecem armazenados localmente até que você limpe os registros, saia da conta optando por limpar o aparelho, exclua a conta ou desinstale o aplicativo.</li>
+      <li><strong>No aparelho:</strong> os dados (incluindo backups locais de segurança, quarentenas e alarmes nativos agendados no Android em <code>nutritrack_native_alarms_v1</code>) permanecem armazenados localmente até que você limpe os registros, saia da conta, exclua a conta ou desinstale o aplicativo. Na troca de conta no mesmo dispositivo, os dados locais pertencentes a outro e-mail são isolados e limpos antes da sincronização para impedir qualquer mistura entre usuários.</li>
       <li><strong>Na nuvem (Supabase):</strong> mantidos enquanto sua conta estiver ativa. Ao solicitar a exclusão da conta, todos os dados nas tabelas, arquivos de avatar no Storage e o registro de autenticação são removidos imediatamente.</li>
       <li><strong>Contadores de limite de uso (rate limit):</strong> associados ao identificador da conta apenas para proteção contra abuso das funções de servidor e apagados junto com a exclusão da conta.</li>
     </ul>
@@ -150,8 +156,8 @@
       </ol>
       <p class="muted" style="margin:6px 0 0;">
         A exclusão remove imediatamente seu login, perfil, histórico alimentar, pesos, avaliações, treinos, corridas,
-        medicações, amizades, notificações, desafios criados, academia salva, foto de avatar no Storage e todas as chaves
-        locais do aparelho.
+        medicações, amizades, notificações, desafios criados, academia salva, foto de avatar no Storage, todas as chaves
+        locais do navegador/WebView e todos os alarmes nativos agendados no sistema Android.
       </p>
     </div>
 

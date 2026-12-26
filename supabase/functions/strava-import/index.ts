@@ -1,5 +1,12 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import {
+  STRAVA_OAUTH_SCOPE,
+  validateRedirectUri,
+  validateOAuthState,
+  fetchStravaActivitiesPages,
+  mapStravaActivities,
+} from "./strava-core.mjs";
 
 const ALLOWED_ORIGINS = new Set([
   "https://devfelipyaraujo.github.io",
@@ -24,72 +31,6 @@ function buildCorsHeaders(req: Request): Record<string, string> {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };
-}
-
-function decodePolyline(encoded: string, maxPoints = 220): Array<{ lat: number; lng: number }> {
-  if (!encoded || typeof encoded !== "string") return [];
-  const points: Array<{ lat: number; lng: number }> = [];
-  let index = 0;
-  let lat = 0;
-  let lng = 0;
-  while (index < encoded.length) {
-    let b = 0;
-    let shift = 0;
-    let result = 0;
-    do {
-      b = encoded.charCodeAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20 && index < encoded.length);
-    const dlat = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
-    lat += dlat;
-
-    shift = 0;
-    result = 0;
-    do {
-      b = encoded.charCodeAt(index++) - 63;
-      result |= (b & 0x1f) << shift;
-      shift += 5;
-    } while (b >= 0x20 && index < encoded.length);
-    const dlng = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
-    lng += dlng;
-
-    points.push({
-      lat: Number((lat / 1e5).toFixed(5)),
-      lng: Number((lng / 1e5).toFixed(5)),
-    });
-  }
-  if (points.length <= maxPoints) return points;
-  const step = (points.length - 1) / (maxPoints - 1);
-  const sampled: Array<{ lat: number; lng: number }> = [];
-  for (let i = 0; i < maxPoints; i++) {
-    sampled.push(points[Math.round(i * step)]);
-  }
-  return sampled;
-}
-
-const SUPPORTED_TYPES = new Set([
-  "Run",
-  "TrailRun",
-  "VirtualRun",
-  "Walk",
-  "Hike",
-  "Ride",
-  "VirtualRide",
-  "Elliptical",
-  "Workout",
-]);
-
-function mapModality(sportType: string, isTrainer: boolean): { modality: string; treadmillActivity: string | null } {
-  const t = String(sportType || "Run");
-  if (t === "VirtualRun" || (isTrainer && (t === "Run" || t === "Walk"))) {
-    return { modality: "esteira", treadmillActivity: t === "Walk" ? "caminhada" : "corrida" };
-  }
-  if (t === "Run" || t === "TrailRun") return { modality: "corrida_ar_livre", treadmillActivity: null };
-  if (t === "Walk" || t === "Hike") return { modality: "caminhada_ar_livre", treadmillActivity: null };
-  if (t === "Ride" || t === "VirtualRide") return { modality: "bicicleta", treadmillActivity: null };
-  if (t === "Elliptical") return { modality: "eliptico", treadmillActivity: null };
-  return { modality: "outro", treadmillActivity: null };
 }
 
 Deno.serve(async (req: Request) => {
@@ -179,16 +120,29 @@ Deno.serve(async (req: Request) => {
   const action = String(body.action || "");
 
   if (action === "auth_url") {
-    const redirectUri = String(body.redirectUri || "https://devfelipyaraujo.github.io/nutritrack-dieta/");
-    const state = String(body.state || "");
+    const redirCheck = validateRedirectUri(body.redirectUri || "https://devfelipyaraujo.github.io/nutritrack-dieta/");
+    if (!redirCheck.ok) {
+      return new Response(JSON.stringify({ error: redirCheck.error }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const stateCheck = validateOAuthState(body.state);
+    if (!stateCheck.ok) {
+      return new Response(JSON.stringify({ error: stateCheck.error }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const params = new URLSearchParams({
       client_id: clientId,
       response_type: "code",
-      redirect_uri: redirectUri,
+      redirect_uri: redirCheck.redirectUri!,
       approval_prompt: "auto",
-      scope: "read,activity:read_all",
+      scope: STRAVA_OAUTH_SCOPE,
+      state: stateCheck.state!,
     });
-    if (state) params.set("state", state);
     return new Response(
       JSON.stringify({
         url: `https://www.strava.com/oauth/authorize?${params.toString()}`,
@@ -213,22 +167,30 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const tokenRes = await fetch("https://www.strava.com/oauth/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client_id: clientId,
-        client_secret: clientSecret,
-        code,
-        grant_type: "authorization_code",
-      }),
-    });
+    let tokenRes: Response;
+    try {
+      tokenRes = await fetch("https://www.strava.com/oauth/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_id: clientId,
+          client_secret: clientSecret,
+          code,
+          grant_type: "authorization_code",
+        }),
+      });
+    } catch (err) {
+      return new Response(
+        JSON.stringify({ error: `Falha de conexão com o Strava ao validar autorização: ${(err as Error)?.message || "erro de rede"}.` }),
+        { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     const tokenJson = await tokenRes.json().catch(() => ({}));
     if (!tokenRes.ok || !tokenJson.access_token) {
       return new Response(
         JSON.stringify({
-          error: tokenJson.message || "Falha ao autorizar com o Strava. Tente conectar novamente.",
+          error: tokenJson.message || "Falha ao autorizar com o Strava (código inválido ou expirado). Tente conectar novamente.",
         }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
@@ -237,65 +199,16 @@ Deno.serve(async (req: Request) => {
     const accessToken = String(tokenJson.access_token);
     const athlete = tokenJson.athlete || {};
 
-    // Busca até 10 páginas (1.000 atividades) do histórico completo do atleta
-    const allActivities: Array<Record<string, unknown>> = [];
-    for (let page = 1; page <= 10; page++) {
-      const actRes = await fetch(
-        `https://www.strava.com/api/v3/athlete/activities?per_page=100&page=${page}`,
-        {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        }
+    const pagesResult = await fetchStravaActivitiesPages(accessToken, fetch, 10);
+    if (!pagesResult.ok) {
+      return new Response(
+        JSON.stringify({ error: pagesResult.error }),
+        { status: pagesResult.status || 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
-      if (!actRes.ok) break;
-      const chunk = await actRes.json().catch(() => []);
-      if (!Array.isArray(chunk) || chunk.length === 0) break;
-      allActivities.push(...chunk);
-      if (chunk.length < 100) break;
     }
 
-    const mapped = [];
-    for (const act of allActivities) {
-      const sportType = String(act.sport_type || act.type || "");
-      if (!SUPPORTED_TYPES.has(sportType)) continue;
-
-      const distMeters = Number(act.distance || 0);
-      const movingSec = Math.round(Number(act.moving_time || act.elapsed_time || 0));
-      if (distMeters <= 0 && movingSec <= 0) continue;
-
-      const startLocal = String(act.start_date_local || act.start_date || "");
-      const date = /^\d{4}-\d{2}-\d{2}/.test(startLocal) ? startLocal.slice(0, 10) : new Date().toISOString().slice(0, 10);
-      const time = startLocal.length >= 16 ? startLocal.slice(11, 16) : "07:00";
-
-      const distKm = Number((distMeters / 1000).toFixed(2));
-      let pace = "";
-      if (distKm > 0 && movingSec > 0) {
-        const secPerKm = Math.round(movingSec / distKm);
-        const pm = Math.floor(secPerKm / 60);
-        const ps = secPerKm % 60;
-        pace = `${pm}:${String(ps).padStart(2, "0")}`;
-      }
-
-      const { modality, treadmillActivity } = mapModality(sportType, Boolean(act.trainer));
-      const mapObj = (act.map && typeof act.map === "object") ? (act.map as Record<string, unknown>) : null;
-      const polyline = mapObj && typeof mapObj.summary_polyline === "string" ? mapObj.summary_polyline : "";
-      const routePoints = polyline ? decodePolyline(polyline) : [];
-
-      mapped.push({
-        stravaId: String(act.id),
-        title: String(act.name || "Corrida Strava").trim(),
-        date,
-        time,
-        modality,
-        treadmillActivity,
-        distanceKm: distKm,
-        durationSec: movingSec,
-        pace,
-        elevationGainM: Math.round(Number(act.total_elevation_gain || 0)),
-        caloriesKcal: Math.round(Number(act.calories || 0)),
-        routePoints,
-        source: "strava_api",
-      });
-    }
+    const allActivities = pagesResult.activities || [];
+    const mapped = mapStravaActivities(allActivities);
 
     return new Response(
       JSON.stringify({

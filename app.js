@@ -4861,12 +4861,20 @@
     const titleEl = $('medNotifStatusTitle');
     const descEl = $('medNotifStatusDesc');
     const btn = $('enableMedNotifBtn');
+    const exactBtn = $('openExactAlarmSettingsBtn');
     if (!titleEl || !btn) return;
+    exactBtn?.classList.add('hidden');
 
     const nativePlugin = getNativeNotifyPlugin();
     if (nativePlugin && typeof nativePlugin.checkPermission === 'function') {
       Promise.resolve(nativePlugin.checkPermission()).then((perm) => {
-        if (perm && perm.granted) {
+        if (perm && perm.granted && perm.canExact === false) {
+          titleEl.textContent = '⚠️ Ative "Alarmes e Lembretes" exatos para pontualidade total';
+          descEl.innerHTML = 'As notificações estão ativas, mas o Android 12/14+ está sem permissão de <strong>Alarme Exato</strong> (pode atrasar em modo economia). Toque em <strong>Liberar Alarme Exato</strong> para tocar no minuto exato.';
+          btn.textContent = '✅ Notificações Ativas';
+          btn.className = 'btn btn-secondary btn-sm';
+          exactBtn?.classList.remove('hidden');
+        } else if (perm && perm.granted) {
           titleEl.textContent = '✅ Notificações nativas Android ativas (mesmo com o app fechado)!';
           descEl.innerHTML = 'Os alertas de <strong>Medicação</strong>, <strong>Água</strong> e <strong>Treino</strong> estão agendados direto no sistema Android e tocam na tela mesmo com o app fechado ou tela bloqueada.';
           btn.textContent = '✅ Notificações Ativas';
@@ -5207,7 +5215,7 @@
 <body>
   <div class="print-toolbar no-print">
     <div><strong>NutriTrack Pro</strong> — Relatório pronto para salvar em PDF ou imprimir</div>
-    <button onclick="window.print()">🖨️ Salvar como PDF / Imprimir</button>
+    <button type="button" id="reportPrintBtn">🖨️ Salvar como PDF / Imprimir</button>
   </div>
 
   <div class="header">
@@ -5291,7 +5299,7 @@
   <table>
     <thead><tr><th>Data</th><th>Hora</th><th>Atividade</th><th>Distância</th><th>Ritmo</th><th>Tempo</th><th>Elevação</th><th>Calorias</th></tr></thead>
     <tbody>
-      ${periodCardio.map((c) => `<tr><td><strong>${formatDateBR(c.date)}</strong></td><td>${escapeHtml(c.time || '—')}</td><td>${escapeHtml(c.title || 'Corrida')}</td><td><strong>${formatNumber(c.distanceKm, 2)} km</strong></td><td>${c.pace ? `${escapeHtml(c.pace)} /km` : '—'}</td><td>${escapeHtml(c.durationText || (c.durationSec ? Exercises.formatDurationSec(c.durationSec) : '—'))}</td><td>${c.elevationGainM ? `+${c.elevationGainM} m` : '—'}</td><td><strong>${formatInt(c.caloriesKcal)} kcal</strong></td></tr>`).join('')}
+      ${periodCardio.map((c) => `<tr><td><strong>${formatDateBR(c.date)}</strong></td><td>${escapeHtml(c.time || '—')}</td><td>${escapeHtml(c.title || 'Corrida')}</td><td><strong>${formatNumber(c.distanceKm, 2)} km</strong></td><td>${c.pace ? `${escapeHtml(c.pace)} /km` : '—'}</td><td>${escapeHtml(c.durationText || (c.durationSec ? Exercises.formatDurationSec(c.durationSec) : '—'))}</td><td>${Number(c.elevationGainM) > 0 ? `+${formatInt(Number(c.elevationGainM))} m` : '—'}</td><td><strong>${formatInt(c.caloriesKcal)} kcal</strong></td></tr>`).join('')}
     </tbody>
   </table>` : '<p style="color:#64748b;margin:6px 0 0;">Nenhuma corrida/cardio detalhado registrado neste período.</p>'}
 
@@ -5351,6 +5359,9 @@
       win.document.open();
       win.document.write(reportHtml);
       win.document.close();
+      win.document.getElementById('reportPrintBtn')?.addEventListener('click', () => {
+        try { win.focus(); win.print(); } catch (e) {}
+      });
       setTimeout(() => { try { win.focus(); win.print(); } catch (e) {} }, 350);
     } else {
       // Fallback caso o navegador bloqueie pop-ups: baixa HTML imprimível
@@ -5831,7 +5842,7 @@
           : 'Preencha quaisquer dois campos entre distância, ritmo e tempo — o terceiro e o gasto calórico são calculados automaticamente.';
       }
     }
-    if ($('cardioKcal') && document.activeElement !== $('cardioKcal')) {
+    if ($('cardioKcal') && document.activeElement !== $('cardioKcal') && $('cardioKcal').dataset.manualEdited !== '1') {
       $('cardioKcal').value = est > 0 ? est : '';
     }
   }
@@ -5851,7 +5862,7 @@
     if ($('cardioPace')) { $('cardioPace').value = ''; $('cardioPace').dataset.autoFilled = ''; }
     if ($('cardioDuration')) { $('cardioDuration').value = ''; $('cardioDuration').dataset.autoFilled = ''; }
     if ($('cardioElevM')) $('cardioElevM').value = '';
-    if ($('cardioKcal')) $('cardioKcal').value = '';
+    if ($('cardioKcal')) { $('cardioKcal').value = ''; $('cardioKcal').dataset.manualEdited = ''; }
     if ($('cardioFormTitle')) $('cardioFormTitle').textContent = 'REGISTRAR CARDIO / CORRIDA';
     if ($('saveCardioBtn')) $('saveCardioBtn').innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">save</span><span>Salvar Corrida / Cardio</span>';
     $('cancelCardioEditBtn')?.classList.add('hidden');
@@ -5880,6 +5891,7 @@
     $('cardioDuration').dataset.autoFilled = '';
     $('cardioElevM').value = item.elevationGainM || '';
     $('cardioKcal').value = item.caloriesKcal || '';
+    $('cardioKcal').dataset.manualEdited = item.caloriesKcal ? '1' : '';
     $('cardioFormTitle').textContent = 'EDITAR CORRIDA / CARDIO';
     $('saveCardioBtn').innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">save</span><span>Atualizar Corrida</span>';
     $('cancelCardioEditBtn').classList.remove('hidden');
@@ -5914,8 +5926,13 @@
       if (parsed.pace && $('cardioPace')) $('cardioPace').value = parsed.pace;
       if (parsed.durationText && $('cardioDuration')) $('cardioDuration').value = parsed.durationText;
       if (parsed.elevationGainM !== null && $('cardioElevM')) $('cardioElevM').value = parsed.elevationGainM;
-      if (parsed.caloriesKcal !== null && $('cardioKcal')) $('cardioKcal').value = parsed.caloriesKcal;
-      else if ($('cardioKcal')) $('cardioKcal').value = '';
+      if (parsed.caloriesKcal !== null && $('cardioKcal')) {
+        $('cardioKcal').value = parsed.caloriesKcal;
+        $('cardioKcal').dataset.manualEdited = '1';
+      } else if ($('cardioKcal')) {
+        $('cardioKcal').value = '';
+        $('cardioKcal').dataset.manualEdited = '';
+      }
 
       updateCardioKcalLiveHint();
 
@@ -8543,10 +8560,14 @@
     $('medStartDate')?.addEventListener('change', updateMedicationProjectionPreview);
     $('medStartTime')?.addEventListener('input', updateMedicationProjectionPreview);
 
-    $('medicationForm')?.addEventListener('submit', (e) => {
+    $('medicationForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
         const editId = $('medEditId').value || null;
+        const nativePlugin = getNativeNotifyPlugin();
+        if (nativePlugin && typeof nativePlugin.requestPermission === 'function') {
+          try { await Promise.resolve(nativePlugin.requestPermission()); } catch {}
+        }
         Store.saveMedication({
           id: editId,
           name: $('medName').value,
@@ -8652,6 +8673,18 @@
         }, 1);
       }
       showToast('🔊 Alerta de teste disparado! É assim que você será avisado a cada 30 min até clicar em "Já tomei".');
+    });
+
+    $('openExactAlarmSettingsBtn')?.addEventListener('click', async () => {
+      const nativePlugin = getNativeNotifyPlugin();
+      if (nativePlugin && typeof nativePlugin.openExactAlarmSettings === 'function') {
+        try {
+          await Promise.resolve(nativePlugin.openExactAlarmSettings());
+          setTimeout(updateMedNotificationBannerUI, 1200);
+        } catch {
+          showToast('Abra Configurações do Android > Aplicativos > NutriTrack Pro > Alarmes e Lembretes.', 'warn');
+        }
+      }
     });
 
     $('exportMedIcsBtn')?.addEventListener('click', exportMedicationsICS);
@@ -8791,6 +8824,16 @@
     ['cardioElevM', 'cardioInclinePct'].forEach((id) => {
       $(id)?.addEventListener('input', updateCardioKcalLiveHint);
     });
+    $('cardioKcal')?.addEventListener('input', () => {
+      const el = $('cardioKcal');
+      if (!el) return;
+      if (String(el.value || '').trim() === '') {
+        el.dataset.manualEdited = '';
+        updateCardioKcalLiveHint();
+      } else {
+        el.dataset.manualEdited = '1';
+      }
+    });
 
     $('cardioSessionForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -8920,11 +8963,16 @@
       $('runStrengthPromoBtn')?.addEventListener('click', () => {
         navigateTo('calisthenics');
       });
+      $('runStrengthPromoMobileBtn')?.addEventListener('click', () => {
+        navigateTo('calisthenics');
+      });
 
-      $('runManageGearBtn')?.addEventListener('click', () => {
+      const openRunGearModal = () => {
         renderRunGearModalList();
         $('runGearModal')?.classList.remove('hidden');
-      });
+      };
+      $('runManageGearBtn')?.addEventListener('click', openRunGearModal);
+      $('runManageGearMobileBtn')?.addEventListener('click', openRunGearModal);
       $('gpsAddGearQuickBtn')?.addEventListener('click', () => {
         renderRunGearModalList();
         $('runGearModal')?.classList.remove('hidden');
@@ -10505,6 +10553,17 @@
   // =========================================================================
   const STRAVA_EDGE_URL = 'https://rugsekojmcmqcfxborlh.supabase.co/functions/v1/strava-import';
   const STRAVA_SUPABASE_ANON = 'sb_publishable_R3tq-YMGNdqBwmMQr5MDrg_KXpp6CTM';
+  const STRAVA_WEB_APP_URL = 'https://devfelipyaraujo.github.io/nutritrack-dieta/';
+
+  function generateStravaOAuthState() {
+    const bytes = new Uint8Array(16);
+    if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+      window.crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
 
   // Captura o retorno OAuth do Strava ANTES de o Supabase/Cloud inicializar
   let capturedStravaReturn = null;
@@ -10512,11 +10571,14 @@
     const initParams = new URLSearchParams(window.location.search || '');
     const initCode = initParams.get('code');
     const initErr = initParams.get('error');
+    const initState = initParams.get('state') || '';
     const initScope = initParams.get('scope') || '';
     const wasPending = sessionStorage.getItem('nt_strava_oauth_pending') === '1';
-    if ((initCode || initErr) && (wasPending || initScope.includes('activity'))) {
-      capturedStravaReturn = { code: initCode, error: initErr };
+    const expectedState = sessionStorage.getItem('nt_strava_oauth_state') || '';
+    if ((initCode || initErr) && (wasPending || expectedState || initScope.includes('activity'))) {
+      capturedStravaReturn = { code: initCode, error: initErr, state: initState, expectedState };
       sessionStorage.removeItem('nt_strava_oauth_pending');
+      sessionStorage.removeItem('nt_strava_oauth_state');
       const cleanUrl = `${window.location.origin}${window.location.pathname}${window.location.hash || ''}`;
       window.history.replaceState({}, document.title, cleanUrl);
     }
@@ -10533,6 +10595,22 @@
   }
 
   async function startStravaOAuthImport() {
+    // Item 4: No APK Android (Capacitor nativo), o callback HTTPS do Strava não retorna ao WebView local sem App Link verificado.
+    // Exibimos orientação honesta e copiamos o link da versão Web, que sincroniza automaticamente para o APK via nuvem.
+    if (window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform()) {
+      try { await navigator.clipboard?.writeText(STRAVA_WEB_APP_URL); } catch {}
+      showToast('📱 No Android, conecte o Strava pela versão Web (link copiado) usando o mesmo e-mail: suas corridas sincronizam automaticamente aqui no APK!', 'info');
+      alert(
+        'Importação do Strava no Android\n\n' +
+        'Por segurança do retorno OAuth do Strava, a autorização inicial deve ser feita no navegador:\n\n' +
+        '1. Abra ' + STRAVA_WEB_APP_URL + ' (link copiado para sua área de transferência)\n' +
+        '2. Entre com o mesmo e-mail da sua conta NutriTrack\n' +
+        '3. Clique em "Importar do Strava"\n\n' +
+        'Todas as suas corridas e rotas GPS serão sincronizadas automaticamente com este aplicativo!'
+      );
+      return;
+    }
+
     const btn = $('stravaImportBtn');
     const prevHtml = btn ? btn.innerHTML : '';
     try {
@@ -10547,6 +10625,7 @@
         btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">sync</span><span>Conectando...</span>';
       }
       const redirectUri = `${window.location.origin}${window.location.pathname}`;
+      const oauthState = generateStravaOAuthState();
       const resp = await fetch(STRAVA_EDGE_URL, {
         method: 'POST',
         headers: {
@@ -10554,13 +10633,16 @@
           'Authorization': `Bearer ${token}`,
           'apikey': STRAVA_SUPABASE_ANON
         },
-        body: JSON.stringify({ action: 'auth_url', redirectUri })
+        body: JSON.stringify({ action: 'auth_url', redirectUri, state: oauthState })
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok || !data.url) {
         throw new Error(data.error || 'Não foi possível iniciar a conexão com o Strava.');
       }
-      try { sessionStorage.setItem('nt_strava_oauth_pending', '1'); } catch {}
+      try {
+        sessionStorage.setItem('nt_strava_oauth_pending', '1');
+        sessionStorage.setItem('nt_strava_oauth_state', oauthState);
+      } catch {}
       window.location.href = data.url;
     } catch (err) {
       showToast(err?.message || 'Erro ao conectar com o Strava.', 'error');
@@ -10573,7 +10655,7 @@
 
   async function checkStravaOAuthReturn() {
     if (!capturedStravaReturn) return;
-    const { code, error: errParam } = capturedStravaReturn;
+    const { code, error: errParam, state, expectedState } = capturedStravaReturn;
     capturedStravaReturn = null;
 
     if (errParam) {
@@ -10581,6 +10663,11 @@
       return;
     }
     if (!code) return;
+
+    if (!state || !expectedState || state !== expectedState) {
+      showToast('Falha de segurança no retorno do Strava (state OAuth inválido ou expirado). Inicie a importação novamente pelo botão Importar do Strava.', 'error');
+      return;
+    }
 
     try { navigateTo('running'); } catch {}
     showToast('🔄 Importando suas corridas do Strava...', 'info');
@@ -10615,7 +10702,7 @@
       const existingStravaIds = new Set(existing.map((c) => c.stravaId).filter(Boolean));
       const existingKeys = new Set(existing.map((c) => `${c.date}|${c.time}|${Number(c.distanceKm || 0).toFixed(2)}`));
 
-      let added = 0;
+      const toAdd = [];
       let skipped = 0;
       for (const act of list) {
         const key = `${act.date}|${act.time}|${Number(act.distanceKm || 0).toFixed(2)}`;
@@ -10623,29 +10710,32 @@
           skipped++;
           continue;
         }
-        try {
-          Store.saveCardioSession({
-            stravaId: act.stravaId,
-            title: act.title,
-            date: act.date,
-            time: act.time,
-            modality: act.modality,
-            treadmillActivity: act.treadmillActivity,
-            distanceKm: act.distanceKm,
-            durationSec: act.durationSec,
-            durationText: Exercises ? Exercises.formatDurationSec(act.durationSec) : '',
-            pace: act.pace,
-            elevationGainM: act.elevationGainM,
-            caloriesKcal: act.caloriesKcal,
-            routePoints: act.routePoints || [],
-            source: 'strava_api'
-          });
-          if (act.stravaId) existingStravaIds.add(String(act.stravaId));
-          existingKeys.add(key);
-          added++;
-        } catch {
-          skipped++;
-        }
+        toAdd.push({
+          stravaId: act.stravaId,
+          title: act.title,
+          date: act.date,
+          time: act.time,
+          modality: act.modality,
+          treadmillActivity: act.treadmillActivity,
+          distanceKm: act.distanceKm,
+          durationSec: act.durationSec,
+          durationText: Exercises ? Exercises.formatDurationSec(act.durationSec) : '',
+          pace: act.pace,
+          elevationGainM: act.elevationGainM,
+          caloriesKcal: act.caloriesKcal,
+          routePoints: act.routePoints || [],
+          source: 'strava_api'
+        });
+        if (act.stravaId) existingStravaIds.add(String(act.stravaId));
+        existingKeys.add(key);
+      }
+
+      const savedBatch = toAdd.length > 0 && typeof Store.saveCardioSessionsBatch === 'function'
+        ? Store.saveCardioSessionsBatch(toAdd)
+        : toAdd.map((entry) => Store.saveCardioSession(entry));
+      const added = savedBatch.length;
+      if (toAdd.length > added) {
+        skipped += (toAdd.length - added);
       }
 
       renderActiveView();

@@ -5,6 +5,7 @@ const ROOT = process.cwd();
 const pkgPath = path.join(ROOT, 'package.json');
 const swPath = path.join(ROOT, 'sw.js');
 const htmlPath = path.join(ROOT, 'index.html');
+const manifestPath = path.join(ROOT, 'manifest.json');
 
 const arg = process.argv[2];
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
@@ -45,6 +46,15 @@ if (arg === '--check') {
   if (mismatchedQueries.length > 0) {
     errors.push(`index.html possui ?v= desalinhados: ${[...new Set(mismatchedQueries)].join(', ')} (esperado ${targetNum})`);
   }
+  if (fs.existsSync(manifestPath)) {
+    const manifestRaw = fs.readFileSync(manifestPath, 'utf8');
+    const mismatchedManifest = [...manifestRaw.matchAll(/\?v=(\d+)/g)]
+      .map((m) => Number(m[1]))
+      .filter((n) => n !== targetNum);
+    if (mismatchedManifest.length > 0) {
+      errors.push(`manifest.json possui ?v= desalinhados: ${[...new Set(mismatchedManifest)].join(', ')} (esperado ${targetNum})`);
+    }
+  }
 
   if (errors.length > 0) {
     console.error('Falha de alinhamento de versão:\n- ' + errors.join('\n- '));
@@ -72,4 +82,10 @@ html = html.replace(
 html = html.replace(/\?v=\d+/g, `?v=${targetNum}`);
 fs.writeFileSync(htmlPath, html, 'utf8');
 
-console.log(`Versão atualizada para v${targetNum} (${targetSemver}) em package.json, sw.js e index.html.`);
+if (fs.existsSync(manifestPath)) {
+  let manifestRaw = fs.readFileSync(manifestPath, 'utf8');
+  manifestRaw = manifestRaw.replace(/\?v=\d+/g, `?v=${targetNum}`);
+  fs.writeFileSync(manifestPath, manifestRaw, 'utf8');
+}
+
+console.log(`Versão atualizada para v${targetNum} (${targetSemver}) em package.json, sw.js, index.html e manifest.json.`);

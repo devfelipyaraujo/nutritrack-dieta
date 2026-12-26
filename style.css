@@ -14721,6 +14721,7 @@ html[data-theme="light"] .sb-tel-water { color: #0E7490; }
    Desktop (> 820px) permanece 100% inalterado!
    ============================================================================ */
 .run-mobile-grid-2x2,
+.run-mobile-extra-row,
 .meals-kcal-mobile-track,
 .meals-macro-remain-pill.is-mobile-pill,
 .soc-bio-mobile {
@@ -14834,8 +14835,9 @@ html[data-theme="light"] .sb-tel-water { color: #0E7490; }
     padding: 9px 8px;
     font-size: 12px;
   }
-  #view-medications #exportMedIcsBtn {
-    display: none;
+  #view-medications #exportMedIcsBtn,
+  #view-medications #openExactAlarmSettingsBtn {
+    grid-column: 1 / -1;
   }
   #view-medications .eval-kpi-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -15080,6 +15082,18 @@ html[data-theme="light"] .sb-tel-water { color: #0E7490; }
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+  }
+  #view-running .run-mobile-extra-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 10px;
+  }
+  #view-running .run-mob-extra-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 9px 10px;
+    font-size: 12.5px;
   }
   .run-mob-tile {
     background: var(--bg-card);

@@ -392,9 +392,11 @@
       this.pendingPush = false;
       if (clearLocalForNextUser && this._store) {
         if (typeof this._store.clearAllUserLocalData === 'function') {
-          this._store.clearAllUserLocalData({ includeQuarantines: false });
+          this._store.clearAllUserLocalData({ includeQuarantines: true });
         }
-        this._store.resetAllToFreshStart();
+        this._store.resetAllToFreshStart({ skipAlarmCancel: true });
+      } else if (this._store && typeof this._store.cancelAllNativeAlarms === 'function') {
+        this._store.cancelAllNativeAlarms();
       }
       this.setStatus('disconnected');
       this._emit('signed_out');
@@ -718,11 +720,60 @@
         const localState = this._store.state;
         const localHasData = this._hasMeaningfulLocalData(localState);
 
-        // Garante que o e-mail autenticado fique registrado no perfil local SEM alterar updatedAt
-        // (não sobrescreve STORAGE_KEY se o armazenamento local acabou de entrar em quarentena)
+        // IMPORTANTE (Isolamento entre contas): captura o dono dos dados locais ANTES de qualquer escrita em profile.email!
+        const prevLocalOwnerEmail = String(localState?.profile?.email || '').trim().toLowerCase();
+        const authUserEmail = String(this.user?.email || '').trim().toLowerCase();
+        const hasDifferentLocalOwner = Boolean(prevLocalOwnerEmail && authUserEmail && prevLocalOwnerEmail !== authUserEmail);
+        const sameOwnerEmail = !hasDifferentLocalOwner;
+
         const hasCorrupt = typeof this._store.hasUnresolvedCorruption === 'function'
           ? this._store.hasUnresolvedCorruption()
           : Boolean(this._store.lastCorruptionEvent);
+
+        const remoteHasData = Boolean(
+          row && (
+            row.onboarding_completed ||
+            (Array.isArray(row.meals) && row.meals.length > 0) ||
+            (Array.isArray(row.assessments) && row.assessments.length > 0) ||
+            (Array.isArray(row.applications) && row.applications.length > 0) ||
+            (Array.isArray(row.medications) && row.medications.length > 0) ||
+            (Array.isArray(row.cardio_sessions) && row.cardio_sessions.length > 0) ||
+            (Array.isArray(row.workout_templates) && row.workout_templates.length > 0) ||
+            (Array.isArray(row.strength_sessions) && row.strength_sessions.length > 0) ||
+            (row.daily_weights && Object.keys(row.daily_weights).length > 0) ||
+            (row.workouts && Object.keys(row.workouts).length > 0) ||
+            (Array.isArray(row.weights) && row.weights.length > 0)
+          )
+        );
+
+        // Troca de conta detectada (dados locais pertenciam a outro e-mail): NUNCA funde nem sobe dados da conta anterior!
+        if (hasDifferentLocalOwner) {
+          if (typeof this._store.clearAllUserLocalData === 'function') {
+            this._store.clearAllUserLocalData({ includeQuarantines: true });
+          }
+          if (row && remoteHasData) {
+            this._applyRemoteRowToStore(row);
+            this.lastSyncedAt = new Date().toISOString();
+            this.pendingPush = false;
+            this.setStatus('synced');
+            return { action: 'pulled' };
+          }
+          // Conta nova/vazia na nuvem: inicia estado limpo vinculado apenas ao novo usuário
+          this._isApplyingRemote = true;
+          this._store.resetAllToFreshStart({ skipAlarmCancel: true });
+          if (this.user.email && this._store.state?.profile) {
+            this._store.state.profile.email = this.user.email;
+            this._store._write(this._store.state, true);
+          }
+          this._isApplyingRemote = false;
+          this.lastSyncedAt = new Date().toISOString();
+          this.pendingPush = false;
+          this.setStatus('synced');
+          this._emit('synced_new_account');
+          return { action: 'new_account' };
+        }
+
+        // Mesmo dono (ou estado local anônimo sem dono anterior): vincula o e-mail autenticado ao perfil local
         if (!hasCorrupt && this.user.email && localState.profile && localState.profile.email !== this.user.email) {
           this._isApplyingRemote = true;
           localState.profile.email = this.user.email;
@@ -732,7 +783,7 @@
 
         if (!row) {
           this._isSyncing = false;
-          if (localHasData) {
+          if (localHasData && sameOwnerEmail) {
             await this.pushToCloud();
             this._emit('migrated_to_cloud');
             return { action: 'pushed_initial' };
@@ -743,23 +794,8 @@
           return { action: 'new_account' };
         }
 
-        const remoteHasData = Boolean(
-          row.onboarding_completed ||
-          (Array.isArray(row.meals) && row.meals.length > 0) ||
-          (Array.isArray(row.assessments) && row.assessments.length > 0) ||
-          (Array.isArray(row.applications) && row.applications.length > 0) ||
-          (Array.isArray(row.medications) && row.medications.length > 0) ||
-          (Array.isArray(row.cardio_sessions) && row.cardio_sessions.length > 0) ||
-          (Array.isArray(row.workout_templates) && row.workout_templates.length > 0) ||
-          (Array.isArray(row.strength_sessions) && row.strength_sessions.length > 0) ||
-          (row.daily_weights && Object.keys(row.daily_weights).length > 0) ||
-          (row.workouts && Object.keys(row.workouts).length > 0) ||
-          (Array.isArray(row.weights) && row.weights.length > 0)
-        );
-
         const localTs = Date.parse(localState.updatedAt || 0) || 0;
         const remoteTs = Date.parse(row.client_updated_at || row.updated_at || 0) || 0;
-        const sameOwnerEmail = !localState.profile?.email || localState.profile.email.toLowerCase() === (this.user.email || '').toLowerCase();
 
         if (remoteHasData && (!localHasData || !sameOwnerEmail)) {
           this._applyRemoteRowToStore(row);
