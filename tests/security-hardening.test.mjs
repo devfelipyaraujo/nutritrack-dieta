@@ -126,8 +126,6 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.match(html, /id="deleteAccountBtn"/);
   assert.match(html, /href="privacy\.html"/);
-  assert.match(html, /id="runManageGearMobileBtn"/, 'Atalho mobile Meus Tênis deve existir');
-  assert.match(html, /id="runStrengthPromoMobileBtn"/, 'Atalho mobile Força p/ Corrida deve existir');
   assert.match(html, /id="openExactAlarmSettingsBtn"/, 'Botão de orientação de Alarme Exato deve existir');
 
   const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');

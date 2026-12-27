@@ -14737,7 +14737,6 @@ html[data-theme="light"] .sb-tel-water { color: #0E7490; }
    Desktop (> 820px) permanece 100% inalterado!
    ============================================================================ */
 .run-mobile-grid-2x2,
-.run-mobile-extra-row,
 .meals-kcal-mobile-track,
 .meals-macro-remain-pill.is-mobile-pill,
 .soc-bio-mobile {
@@ -14772,15 +14771,32 @@ html[data-theme="light"] .sb-tel-water { color: #0E7490; }
   }
   #view-calisthenics .cal-routine-head {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
+    text-align: center;
     gap: 6px;
   }
   #view-calisthenics .cal-routine-head > div:first-child {
     width: 100%;
+    text-align: center;
   }
-  #view-calisthenics .cal-routine-head h2 {
+  #view-calisthenics .cal-routine-head h2,
+  #view-calisthenics .cal-tree-card h3 {
     text-align: center;
     width: 100%;
+  }
+  #view-calisthenics .cal-routine-desc,
+  #view-calisthenics .cal-tree-card > p {
+    text-align: center;
+  }
+  #view-calisthenics .cal-tree-card .card-header-inline {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+  }
+  #view-calisthenics .cal-tree-card .card-header-inline > div:first-child {
+    width: 100%;
+    text-align: center;
   }
 
   /* 2) APLICAÇÃO MOBILE */
@@ -15131,18 +15147,6 @@ html[data-theme="light"] .sb-tel-water { color: #0E7490; }
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
-  }
-  #view-running .run-mobile-extra-row {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    margin-top: 10px;
-  }
-  #view-running .run-mob-extra-btn {
-    width: 100%;
-    justify-content: center;
-    padding: 9px 10px;
-    font-size: 12.5px;
   }
   .run-mob-tile {
     background: var(--bg-card);
