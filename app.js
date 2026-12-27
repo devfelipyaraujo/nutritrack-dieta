@@ -4875,7 +4875,7 @@
           btn.className = 'btn btn-secondary btn-sm';
           exactBtn?.classList.remove('hidden');
         } else if (perm && perm.granted) {
-          titleEl.textContent = '✅ Notificações nativas Android ativas (mesmo com o app fechado)!';
+          titleEl.textContent = 'Notificações Nativas';
           descEl.innerHTML = 'Os alertas de <strong>Medicação</strong>, <strong>Água</strong> e <strong>Treino</strong> estão agendados direto no sistema Android e tocam na tela mesmo com o app fechado ou tela bloqueada.';
           btn.textContent = '✅ Notificações Ativas';
           btn.className = 'btn btn-secondary btn-sm';

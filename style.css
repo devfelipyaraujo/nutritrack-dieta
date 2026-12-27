@@ -14838,6 +14838,37 @@ html[data-theme="light"] .sb-tel-water { color: #0E7490; }
     gap: 14px;
     padding: 16px;
   }
+  #view-medications .app-video-left {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: center;
+    gap: 10px 12px;
+  }
+  #view-medications .app-video-left > div {
+    display: contents;
+  }
+  #view-medications .app-video-ico-box {
+    grid-column: 1;
+    grid-row: 1;
+    width: 44px;
+    height: 44px;
+  }
+  #view-medications .app-video-left .eyebrow {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+    line-height: 1.25;
+  }
+  #view-medications #medNotifStatusTitle {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    margin: 4px 0 0;
+  }
+  #view-medications #medNotifStatusDesc {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    margin: 0;
+  }
   #view-medications .med-banner-btns {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -14851,7 +14882,9 @@ html[data-theme="light"] .sb-tel-water { color: #0E7490; }
     padding: 9px 8px;
     font-size: 12px;
   }
-  #view-medications #exportMedIcsBtn,
+  #view-medications #exportMedIcsBtn {
+    display: none;
+  }
   #view-medications #openExactAlarmSettingsBtn {
     grid-column: 1 / -1;
   }
