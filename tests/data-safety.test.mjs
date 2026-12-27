@@ -632,8 +632,6 @@ test('v130 Item 2 [Bloqueante]: Alarmes nativos (nutritrack_native_alarms_v1) s�
   const invEnv = loadAppModules();
   const invKeys = invEnv.window.NutriData.STORAGE_INVENTORY.map((i) => i.key);
   assert.ok(invKeys.includes('nutritrack_native_alarms_v1'), 'nutritrack_native_alarms_v1 deve constar em STORAGE_INVENTORY');
-  assert.ok(invKeys.includes('nt_strava_oauth_state'), 'nt_strava_oauth_state deve constar em STORAGE_INVENTORY');
-  assert.ok(invKeys.includes('nt_strava_oauth_pending'), 'nt_strava_oauth_pending deve constar em STORAGE_INVENTORY');
 
   // 1) Caminho de Logout voluntário (Cloud.signOut(true)) — também limpa quarentenas em aparelho compartilhado
   const envLogout = loadAppModules({ nutritrack_quarantine_2026: '{"raw":1}' });
@@ -726,9 +724,7 @@ test('v130 Item 3 & 4.8: saveCardioSessionsBatch grava uma única vez e importJS
 
 test('v131 Item 2: resetAllToFreshStart limpa 100% dos satélites, cofre local, quarentenas e sessionStorage (preservando apenas o tema)', async () => {
   const sessionMap = new Map([
-    ['nutritrack_ai_chat_v1', '[{"role":"user","text":"oi"}]'],
-    ['nt_strava_oauth_state', 'state1234567890abcdef'],
-    ['nt_strava_oauth_pending', '1']
+    ['nutritrack_ai_chat_v1', '[{"role":"user","text":"oi"}]']
   ]);
   const storage = createMockStorage({
     nutritrack_calisthenics_v1: JSON.stringify({ level: 5, history: [{ id: 'cal_1', date: '2026-12-24' }] }),

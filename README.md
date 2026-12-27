@@ -1,6 +1,6 @@
 # NutriTrack Pro
 
-Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v131)** para acompanhamento alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso, avaliação física, medicações com alarmes nativos, musculação (catálogo RepDB), calistenia, corridas com GPS (Foreground Service + importação OAuth do Strava) e módulo social com desafios.
+Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v132)** para acompanhamento alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso, avaliação física, medicações com alarmes nativos, musculação (catálogo RepDB), calistenia, corridas com GPS (Foreground Service) e módulo social com desafios.
 
 - **Web / PWA:** https://devfelipyaraujo.github.io/nutritrack-dieta/
 - **Política de Privacidade e Exclusão Web:** https://devfelipyaraujo.github.io/nutritrack-dieta/privacy.html
@@ -14,8 +14,8 @@ Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v13
 |---|---|---|
 | **Interface & App Shell** | `index.html`, `style.css`, `app.js`, `privacy.html`, `media/canetinha-guia.mp4` | 14 views, modais, gráficos Chart.js, CSP + SRI, PWA |
 | **Dados & Proteção Local** | `data.js`, `taco-db.js`, `parser.js` | Persistência `localStorage`, quarentena anti-corrupção, pré-backup obrigatório + desfazer, armazenamento local separado para chave USDA, inventário de chaves, cálculos metabólicos e ACSM |
-| **Nuvem & Segurança** | `cloud.js`, `social.js`, `supabase/` | Auth + sync Supabase com isolamento estrito entre contas (RLS em 100% das tabelas), **19 migrations** completas e **4 Edge Functions** com JWT + rate limit persistente + CORS restrito |
-| **IA, Nutrição & Strava** | `assistant.js`, `api.js`, `supabase/functions/strava-import/` | Assistente IA autenticado, ditado por voz com fallback offline, Open Food Facts, USDA proxy autenticado e importação OAuth 2.0 do Strava com validação de `state` e allowlist de `redirectUri` |
+| **Nuvem & Segurança** | `cloud.js`, `social.js`, `supabase/` | Auth + sync Supabase com isolamento estrito entre contas (RLS em 100% das tabelas), **19 migrations** completas e **3 Edge Functions** com JWT + rate limit persistente + CORS restrito |
+| **IA & APIs Nutricionais** | `assistant.js`, `api.js` | Assistente IA autenticado, ditado por voz com fallback offline, Open Food Facts e USDA proxy autenticado |
 | **Fitness & GPS Nativo** | `exercises.js`, `exercises-db.js`, `gps-tracker.js`, `run-stickers.js`, `calisthenics.js` | Musculação, calistenia, gravador GPS via Android Foreground Service (`foregroundServiceType="location"`, sem `ACCESS_BACKGROUND_LOCATION`) e stickers PNG |
 | **Empacotamento & CI** | `scripts/`, `capacitor.config.json`, `.github/workflows/build-android-apk.yml` | Bundle `www/` com validação estrita de assets, plugins Java nativos, versionamento único, build Release assinado (APK + AAB) |
 
@@ -39,8 +39,6 @@ Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v13
 | `nutritrack_dismissed_dash_alerts_v1` | `localStorage` | Estado transitório (alertas dispensados 1h) | Não | Não | Sim |
 | `nutritrack_api_cache_v1` | `localStorage` | Cache descartável (OFF / USDA) | Não | Não | Sim |
 | `nutritrack_ai_chat_v1` | `sessionStorage` | Estado transitório da sessão (chat IA) | Não | Não | Sim |
-| `nt_strava_oauth_pending` | `sessionStorage` | Flag transitória de retorno OAuth do Strava | Não | Não | Sim |
-| `nt_strava_oauth_state` | `sessionStorage` | Nonce criptográfico `state` de uso único do OAuth Strava | Não | Não | Sim |
 | `nutritrack_native_alarms_v1` | `SharedPreferences` (Android) | Alarmes nativos agendados (`med_`, `water_`, `rest_`) e data de meta de água batida | Não | Não | Sim (`NutriNotify.clearAll()` + cancelamento `AlarmManager` + `NotificationManager`) |
 
 ---
@@ -72,14 +70,12 @@ Todo o histórico do banco e das funções está versionado no repositório em `
 3. Configure os Secrets do projeto no Supabase (sem colocá-los no Git):
    - `GEMINI_API_KEY` (chave da API de IA para `gemini-assistant`)
    - `USDA_API_KEY` (chave da API USDA FoodData Central para `usda-search`)
-   - `STRAVA_CLIENT_ID` e `STRAVA_CLIENT_SECRET` (credenciais OAuth do aplicativo Strava para `strava-import`)
    - *(As variáveis `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY` são injetadas automaticamente pelo runtime do Supabase).*
-4. Implante as **4 Edge Functions** com `--no-verify-jwt` (a validação de JWT é feita explicitamente dentro de cada função via `admin.auth.getUser(token)` para compatibilidade com chaves publishable/ECC e CORS preflight):
+4. Implante as **3 Edge Functions** com `--no-verify-jwt` (a validação de JWT é feita explicitamente dentro de cada função via `admin.auth.getUser(token)` para compatibilidade com chaves publishable/ECC e CORS preflight):
    - `supabase functions deploy gemini-assistant --no-verify-jwt` (limite: 80 req/h por usuário)
    - `supabase functions deploy usda-search --no-verify-jwt` (limite: 120 req/h por usuário)
-   - `supabase functions deploy strava-import --no-verify-jwt` (limite: 30 req/h por usuário; OAuth 2.0 com allowlist de `redirectUri`, validação de `state` e propagação explícita de erros 401/429/502 em todas as páginas da API Strava)
    - `supabase functions deploy delete-account --no-verify-jwt` (limite: 5 req/h por usuário; apaga Storage `avatars/${userId}/*`, tabelas públicas e usuário no Auth)
-5. Atualize `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` nos **5 arquivos** que referenciam o endpoint do projeto caso aponte para outro projeto: `cloud.js`, `assistant.js`, `api.js`, `app.js` (`STRAVA_EDGE_URL`) e `index.html` (diretivas `connect-src`, `img-src` e `media-src` da CSP).
+5. Atualize `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` nos **4 arquivos** que referenciam o endpoint do projeto caso aponte para outro projeto: `cloud.js`, `assistant.js`, `api.js` e `index.html` (diretivas `connect-src`, `img-src` e `media-src` da CSP).
 
 ---
 
@@ -87,10 +83,9 @@ Todo o histórico do banco e das funções está versionado no repositório em `
 
 - **CSP + SRI:** `index.html` aplica CSP sem `'unsafe-inline'` em `script-src` e com hashes SRI SHA-384 nas 6 bibliotecas de CDN + `tesseract.js@5.1.1`. `style-src 'unsafe-inline'` permanece como concessão consciente devido aos estilos dinâmicos da UI.
 - **Armazenamento local separado e `allowBackup="false"` no Android:** o suporte legado à chave opcional `usdaApiKey` permanece isolado em `nutritrack_local_secrets_v1` para não vazar em backups JSON nem na nuvem (a interface de Perfil Corporal usa por padrão o proxy autenticado do servidor, e backups importados têm `usdaApiKey` higienizada antes da migração). No manifesto Android, `android:allowBackup="false"` é aplicado explicitamente para impedir que o Auto Backup / ADB Backup do sistema operacional copie dados locais de saúde ou `SharedPreferences` de alarmes sem ação explícita do usuário. O botão "Reiniciar em branco" apaga 100% dos satélites, cofre, quarentenas e alarmes nativos, preservando apenas o tema visual (`dark`/`light`).
-- **Strava OAuth e APK Android:** o escopo `read,activity:read_all` é usado exclusivamente para permitir que atletas cujas corridas têm visibilidade padrão "Somente você" (`only_me`) no Strava importem seu histórico completo; nenhum token do Strava é persistido após a requisição. No APK Android (WebView local sem App Link de domínio), clicar em "Importar do Strava" orienta o usuário de forma explícita a realizar a autorização pela versão Web com o mesmo login, sincronizando as corridas automaticamente via nuvem.
 - **Dívidas conhecidas planejadas para a Fase 1:**
   - **Merge multi-dispositivo sem perda na nuvem (Item 8 da auditoria):** adicionar `updatedAt` por item e *tombstones* no módulo satélite `calisthenics` (evitando sobrescrita de `unlockedLevels` ou ressurreição de sessão apagada), merge granular por registro nos mapas indexados por data (`hydration`, `workouts`, `medicationLogs`, `dailyWeights`) e controle de concorrência otimista (CAS por versão/timestamp no `upsert` de `user_app_state` com retry de merge, incluindo edições simultâneas com diferença ≤ 1s).
-  - **Infraestrutura e UX de escala:** migração para IndexedDB, backup automático periódico, empacotamento Vite + TypeScript incremental, paginação/virtualização de listas longas, refinamentos de acessibilidade (`:focus-visible`, unidades `dvh`), deep link verificado (`assetlinks.json`) para OAuth nativo no Android e suíte E2E automatizada das 14 telas.
+  - **Infraestrutura e UX de escala:** migração para IndexedDB, backup automático periódico, empacotamento Vite + TypeScript incremental, paginação/virtualização de listas longas, refinamentos de acessibilidade (`:focus-visible`, unidades `dvh`) e suíte E2E automatizada das 14 telas.
 
 ---
 

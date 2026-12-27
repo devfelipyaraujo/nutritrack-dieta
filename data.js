@@ -1576,8 +1576,6 @@
     { key: 'nutritrack_dismissed_dash_alerts_v1', area: 'localStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
     { key: 'nutritrack_api_cache_v1', area: 'localStorage', kind: 'cache', backup: false, cloud: false, clearOnLogout: true },
     { key: 'nutritrack_ai_chat_v1', area: 'sessionStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
-    { key: 'nt_strava_oauth_pending', area: 'sessionStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
-    { key: 'nt_strava_oauth_state', area: 'sessionStorage', kind: 'transient', backup: false, cloud: false, clearOnLogout: true },
     { key: 'nutritrack_native_alarms_v1', area: 'nativeSharedPreferences', kind: 'native_alarms', backup: false, cloud: false, clearOnLogout: true }
   ]);
 

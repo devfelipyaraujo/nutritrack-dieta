@@ -134,10 +134,9 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
   assert.equal(appJs.includes('onclick="window.print()"'), false, 'Relatório PDF não deve usar handler inline onclick');
 
   const privacy = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
-  assert.match(privacy, /v131/, 'privacy.html deve estar atualizado para a versão atual');
+  assert.match(privacy, /v132/, 'privacy.html deve estar atualizado para a versão atual');
   assert.match(privacy, /allowBackup="false"/, 'privacy.html deve registrar allowBackup="false"');
-  assert.match(privacy, /Strava/);
-  assert.match(privacy, /activity:read_all/);
+  assert.equal(privacy.includes('strava-import'), false, 'Integração OAuth do Strava foi removida');
   assert.match(privacy, /nutritrack_native_alarms_v1/);
   assert.match(privacy, /Open Food Facts/);
   assert.match(privacy, /USDA/);
@@ -148,23 +147,22 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
 
   const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
   assert.match(readme, /19 migrations/);
-  assert.match(readme, /4 Edge Functions/);
-  assert.match(readme, /STRAVA_CLIENT_SECRET/);
+  assert.match(readme, /3 Edge Functions/);
   assert.match(readme, /nutritrack_native_alarms_v1/);
-  assert.match(readme, /nt_strava_oauth_state/);
 
   const netlify = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8');
   assert.match(netlify, /publish = "www"/);
   assert.match(netlify, /X-Content-Type-Options = "nosniff"/);
   assert.match(netlify, /X-Frame-Options = "DENY"/);
 
-  // Todas as 19 migrations reais do banco + 4 Edge Functions versionadas
+  // Todas as 19 migrations reais do banco + 3 Edge Functions versionadas
   const migrations = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter((f) => f.endsWith('.sql'));
   assert.ok(migrations.length >= 19, `Esperadas >= 19 migrations completas (encontradas ${migrations.length})`);
   assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/gemini-assistant/index.ts')), true);
   assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/usda-search/index.ts')), true);
-  assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/strava-import/index.ts')), true);
   assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/delete-account/index.ts')), true);
+  assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/strava-import/index.ts')), false);
+  assert.equal(html.includes('id="stravaImportBtn"'), false, 'Botão Importar do Strava deve estar removido do HTML');
 });
 
 test('v131 Item 5: patchManifestXmlContent remove permissões proibidas de manifesto legado reaproveitado e força android:allowBackup="false"', () => {
