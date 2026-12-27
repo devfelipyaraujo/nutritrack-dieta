@@ -2613,7 +2613,8 @@
     },
 
     // --- GASTO CALÓRICO REAL DAS ATIVIDADES DO DIA (INDEPENDENTE DA META) ---
-    // Prioriza sempre os valores preenchidos no Check-in de Treino do Dashboard (ex.: 70 min musculação, km/pace cardio).
+    // Usa as calorias reais salvas nas sessões de cardio do dia (respeitando esteira/inclinação ACSM e valor manual/OCR)
+    // somadas à musculação registrada no Check-in ou sessões de força, mantendo 100% de paridade com o Check-in de Treino.
     getDayActivityCalories(isoDate) {
       const target = isoDate || getTodayISO();
       const cardioList = (Array.isArray(this.state.cardioSessions) ? this.state.cardioSessions : []).filter((c) => c.date === target);
@@ -2623,17 +2624,16 @@
       const p = this.state.profile || {};
 
       let cardioKcal = 0;
-      if (checkin.cardio) {
+      if (cardioList.length > 0) {
+        cardioKcal = cardioList.reduce((sum, c) => sum + (Number(c.caloriesKcal) || 0), 0);
+      } else if (checkin.cardio) {
         const km = Number(checkin.cardioKm) || Number(p.cardioDistanceKm) || 0;
         const pace = checkin.cardioPace || p.cardioPace || '';
-        const matchingElev = cardioList.reduce((s, c) => s + (Number(c.elevationGainM) || 0), 0);
         cardioKcal = this.estimateCardioKcal({
           distanceKm: km,
           pace,
-          elevationGainM: matchingElev
+          elevationGainM: 0
         });
-      } else if (!rawWorkout && cardioList.length > 0) {
-        cardioKcal = cardioList.reduce((sum, c) => sum + (Number(c.caloriesKcal) || 0), 0);
       }
 
       let strengthKcal = 0;
@@ -2656,7 +2656,7 @@
         totalKcal,
         cardioKcal: Math.round(cardioKcal),
         strengthKcal: Math.round(strengthKcal),
-        cardioCount: checkin.cardio ? Math.max(1, cardioList.length) : (!rawWorkout ? cardioList.length : 0),
+        cardioCount: cardioList.length > 0 ? cardioList.length : (checkin.cardio ? 1 : 0),
         strengthCount: checkin.strength ? Math.max(1, strengthList.length) : (!rawWorkout ? strengthList.length : 0),
         breakdownText: parts.join(' • ')
       };
