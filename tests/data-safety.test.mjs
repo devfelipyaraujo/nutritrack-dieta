@@ -69,12 +69,13 @@ function loadAppModules(initialStorage = {}, options = {}) {
     isFinite,
     setTimeout,
     clearTimeout,
+    URL,
     URLSearchParams,
     crypto: globalThis.crypto,
     localStorage,
     CustomEvent,
     navigator: { onLine: true },
-    location: { hash: '', pathname: '/', search: '' },
+    location: { origin: 'https://devfelipyaraujo.github.io', hash: '', pathname: '/', search: '' },
     history: { replaceState() {} },
     document: { addEventListener() {}, visibilityState: 'visible' },
     addEventListener() {},
@@ -872,4 +873,111 @@ test('v131 Item 4: signOut não descarta alterações locais não sincronizadas 
   await env.Cloud.signOut(true, { forceDiscardUnsynced: true });
   assert.equal(authSignedOut, 2);
   assert.equal(env.Store.state.meals.length, 0);
+});
+
+test('v139 Login com Google (Gmail): Web vs Android Custom Tabs (deep link PKCE, deduplicação e tratamento de erros)', async () => {
+  // 1) Web/PWA: redireciona na mesma origem com prompt select_account e skipBrowserRedirect: false
+  const envWeb = loadAppModules();
+  envWeb.window.location.origin = 'https://devfelipyaraujo.github.io';
+  envWeb.window.location.pathname = '/nutritrack-dieta/';
+  envWeb.Store.init();
+  envWeb.Cloud._store = envWeb.Store;
+
+  const oauthCallsWeb = [];
+  envWeb.Cloud.client = {
+    auth: {
+      async signInWithOAuth(args) {
+        oauthCallsWeb.push(args);
+        return { data: { url: 'https://accounts.google.com/o/oauth2/auth?x=1' }, error: null };
+      }
+    }
+  };
+
+  const webRes = await envWeb.Cloud.signInWithGoogle();
+  assert.equal(webRes.started, true);
+  assert.equal(webRes.isNative, false);
+  assert.equal(oauthCallsWeb.length, 1);
+  assert.equal(oauthCallsWeb[0].provider, 'google');
+  assert.equal(oauthCallsWeb[0].options.redirectTo, 'https://devfelipyaraujo.github.io/nutritrack-dieta/');
+  assert.equal(oauthCallsWeb[0].options.skipBrowserRedirect, false);
+  assert.equal(oauthCallsWeb[0].options.queryParams.prompt, 'select_account');
+
+  // 2) Android nativo (Capacitor): usa deep link com.nutritrack.pro://auth-callback + skipBrowserRedirect: true + NutriAuthBrowser.open
+  const envNative = loadAppModules();
+  envNative.Store.init();
+  envNative.Cloud._store = envNative.Store;
+
+  const openedUrls = [];
+  const oauthCallsNative = [];
+  const exchangedCodes = [];
+  const setSessionPayloads = [];
+
+  envNative.window.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      NutriAuthBrowser: {
+        async open({ url }) {
+          openedUrls.push(url);
+          return { opened: true };
+        }
+      }
+    }
+  };
+
+  envNative.Cloud.client = {
+    auth: {
+      async signInWithOAuth(args) {
+        oauthCallsNative.push(args);
+        return { data: { url: 'https://rugsekojmcmqcfxborlh.supabase.co/auth/v1/authorize?provider=google' }, error: null };
+      },
+      async exchangeCodeForSession(code) {
+        exchangedCodes.push(code);
+        return { data: { session: { user: { id: 'uid-google-1', email: 'usuario@gmail.com' } } }, error: null };
+      },
+      async setSession(tokens) {
+        setSessionPayloads.push(tokens);
+        return { data: { session: { user: { id: 'uid-google-2', email: 'hash@gmail.com' } } }, error: null };
+      }
+    },
+    from() {
+      return {
+        select() { return this; },
+        eq() { return this; },
+        async maybeSingle() { return { data: null, error: null }; },
+        async upsert() { return { error: null }; }
+      };
+    }
+  };
+
+  const nativeRes = await envNative.Cloud.signInWithGoogle();
+  assert.equal(nativeRes.started, true);
+  assert.equal(nativeRes.isNative, true);
+  assert.equal(oauthCallsNative[0].options.redirectTo, 'com.nutritrack.pro://auth-callback');
+  assert.equal(oauthCallsNative[0].options.skipBrowserRedirect, true);
+  assert.deepEqual(openedUrls, ['https://rugsekojmcmqcfxborlh.supabase.co/auth/v1/authorize?provider=google']);
+
+  // 3) Retorno PKCE via deep link troca o código uma única vez (ignora duplicata do mesmo URL)
+  const cbUrl = 'com.nutritrack.pro://auth-callback?code=pkce-code-xyz';
+  const cbRes1 = await envNative.Cloud.handleNativeOAuthCallback(cbUrl);
+  const cbRes2 = await envNative.Cloud.handleNativeOAuthCallback(cbUrl);
+  assert.equal(cbRes1.ok, true);
+  assert.equal(cbRes1.user.email, 'usuario@gmail.com');
+  assert.equal(cbRes2.duplicate, true, 'Callback PKCE duplicado não pode reenviar código de uso único');
+  assert.deepEqual(exchangedCodes, ['pkce-code-xyz']);
+
+  // 4) Fallback por hash (#access_token=...&refresh_token=...)
+  const hashRes = await envNative.Cloud.handleNativeOAuthCallback(
+    'com.nutritrack.pro://auth-callback#access_token=acc123&refresh_token=ref456'
+  );
+  assert.equal(hashRes.ok, true);
+  assert.equal(hashRes.user.email, 'hash@gmail.com');
+  assert.equal(setSessionPayloads.length, 1);
+  assert.equal(setSessionPayloads[0].access_token, 'acc123');
+  assert.equal(setSessionPayloads[0].refresh_token, 'ref456');
+
+  // 5) Callback com erro explícito rejeita com mensagem clara
+  await assert.rejects(
+    () => envNative.Cloud.handleNativeOAuthCallback('com.nutritrack.pro://auth-callback?error_description=access_denied'),
+    /access_denied/
+  );
 });

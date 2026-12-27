@@ -28,7 +28,7 @@ export const FORBIDDEN_PERMISSIONS = [
  * 1) Remove explicitamente permissões proibidas mesmo em pastas android/ reaproveitadas
  * 2) Adiciona permissões permitidas que faltem
  * 3) Define android:allowBackup="false" (decisão consciente de privacidade para dados de saúde/alarmes locais)
- * 4) Registra NutriGpsForegroundService, NutriAlarmReceiver e NutriBootReceiver
+ * 4) Registra NutriGpsForegroundService, NutriAlarmReceiver, NutriBootReceiver e deep link OAuth com.nutritrack.pro://auth-callback
  */
 export function patchManifestXmlContent(rawXml) {
   let xml = String(rawXml || '');
@@ -77,6 +77,17 @@ export function patchManifestXmlContent(rawXml) {
       '</application>',
       `        <receiver\n            android:name=".NutriAlarmReceiver"\n            android:enabled="true"\n            android:exported="false" />\n        <receiver\n            android:name=".NutriBootReceiver"\n            android:enabled="true"\n            android:exported="true">\n            <intent-filter>\n                <action android:name="android.intent.action.BOOT_COMPLETED" />\n                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n            </intent-filter>\n        </receiver>\n    </application>`
     );
+  }
+
+  if (!xml.includes('android:scheme="com.nutritrack.pro"')) {
+    const deepLinkFilter = `            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.nutritrack.pro" android:host="auth-callback" />
+            </intent-filter>
+        </activity>`;
+    xml = xml.replace('</activity>', deepLinkFilter);
   }
 
   return xml;
@@ -1128,6 +1139,87 @@ public class NutriSharePlugin extends Plugin {
 fs.writeFileSync(path.join(javaPkgDir, 'NutriSharePlugin.java'), sharePluginJava, 'utf8');
 console.log('NutriSharePlugin.java criado.');
 
+// 3F) Criar NutriAuthBrowserPlugin.java (abre Chrome Custom Tabs / navegador do sistema para OAuth Google seguro no Android)
+const authBrowserPluginJava = `package com.nutritrack.pro;
+
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import androidx.browser.customtabs.CustomTabColorSchemeParams;
+import androidx.browser.customtabs.CustomTabsIntent;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "NutriAuthBrowser")
+public class NutriAuthBrowserPlugin extends Plugin {
+    private static volatile String pendingCallbackUrl = null;
+
+    public static synchronized void setPendingCallbackUrl(String url) {
+        pendingCallbackUrl = url;
+    }
+
+    @PluginMethod
+    public synchronized void consumePendingCallback(PluginCall call) {
+        String url = pendingCallbackUrl;
+        pendingCallbackUrl = null;
+        JSObject res = new JSObject();
+        res.put("url", url != null ? url : "");
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void open(PluginCall call) {
+        String url = call.getString("url", "");
+        if (url == null || url.trim().isEmpty()) {
+            call.reject("URL de autenticação vazia.");
+            return;
+        }
+        try {
+            Uri uri = Uri.parse(url);
+            String scheme = uri.getScheme();
+            if (scheme == null || !scheme.equalsIgnoreCase("https")) {
+                call.reject("Apenas URLs HTTPS são permitidas para autenticação.");
+                return;
+            }
+            Context ctx = getActivity() != null ? getActivity() : getContext();
+            CustomTabColorSchemeParams darkParams = new CustomTabColorSchemeParams.Builder()
+                .setToolbarColor(Color.parseColor("#0B0E14"))
+                .build();
+            CustomTabsIntent customTabsIntent = new CustomTabsIntent.Builder()
+                .setDefaultColorSchemeParams(darkParams)
+                .setShowTitle(true)
+                .build();
+            if (getActivity() == null) {
+                customTabsIntent.intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            customTabsIntent.launchUrl(ctx, uri);
+            JSObject res = new JSObject();
+            res.put("opened", true);
+            call.resolve(res);
+        } catch (Exception e) {
+            try {
+                Intent fallback = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(fallback);
+                JSObject res = new JSObject();
+                res.put("opened", true);
+                res.put("fallback", true);
+                call.resolve(res);
+            } catch (Exception e2) {
+                call.reject("Falha ao abrir navegador para login Google: " + e2.getMessage());
+            }
+        }
+    }
+}
+`;
+
+fs.writeFileSync(path.join(javaPkgDir, 'NutriAuthBrowserPlugin.java'), authBrowserPluginJava, 'utf8');
+console.log('NutriAuthBrowserPlugin.java criado.');
+
 // Garante que file_paths.xml do FileProvider inclua cache-path para shared_stickers
 const xmlDir = path.join(androidMain, 'res', 'xml');
 const filePathsXml = path.join(xmlDir, 'file_paths.xml');
@@ -1148,11 +1240,12 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.Window;
-  import androidx.activity.OnBackPressedCallback;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
@@ -1161,6 +1254,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     @Override
@@ -1168,6 +1262,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NutriBgGpsPlugin.class);
         registerPlugin(NutriNotifyPlugin.class);
         registerPlugin(NutriSharePlugin.class);
+        registerPlugin(NutriAuthBrowserPlugin.class);
         super.onCreate(savedInstanceState);
 
         NutriAlarmReceiver.ensureChannels(this);
@@ -1197,6 +1292,7 @@ public class MainActivity extends BridgeActivity {
         }
 
         handleOpenViewIntent(getIntent());
+        handleAuthDeepLinkIntent(getIntent());
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -1222,6 +1318,26 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         handleOpenViewIntent(intent);
+        handleAuthDeepLinkIntent(intent);
+    }
+
+    private void handleAuthDeepLinkIntent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+        if (data == null) return;
+        if (!"com.nutritrack.pro".equalsIgnoreCase(data.getScheme())) return;
+        final String fullUrl = data.toString();
+        intent.setData(null);
+        NutriAuthBrowserPlugin.setPendingCallbackUrl(fullUrl);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            final String jsQuoted = JSONObject.quote(fullUrl);
+            getBridge().getWebView().post(() -> {
+                getBridge().getWebView().evaluateJavascript(
+                    "window.__nutriPendingOAuthCallbackUrl = " + jsQuoted + "; window.dispatchEvent(new CustomEvent('nutri-oauth-callback', { detail: { url: " + jsQuoted + " } }));",
+                    null
+                );
+            });
+        }
     }
 
     private void handleOpenViewIntent(Intent intent) {
@@ -1273,6 +1389,13 @@ if (fs.existsSync(appGradlePath)) {
     gradle = gradle.replace(
       /(buildTypes\s*\{\s*\r?\n\s*release\s*\{)/,
       `$1\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) {\n                signingConfig signingConfigs.release\n            }`
+    );
+  }
+
+  if (!gradle.includes('androidx.browser:browser')) {
+    gradle = gradle.replace(
+      /dependencies\s*\{/,
+      'dependencies {\n    implementation "androidx.browser:browser:1.8.0"'
     );
   }
 

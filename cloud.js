@@ -1,9 +1,10 @@
 /**
- * NutriTrack Pro — Autenticação por E-mail (OTP / Link Mágico) e Sincronização em Nuvem
+ * NutriTrack Pro — Autenticação (E-mail/Senha, Google/Gmail OAuth PKCE e OTP) e Sincronização em Nuvem
  * Backend: Supabase (Postgres + Auth + RLS estrita por auth.uid())
  *
  * Recursos:
- *  - Login sem senha por código enviado ao e-mail (OTP) ou link mágico.
+ *  - Login com Google (Gmail) na Web/PWA e no Android via Chrome Custom Tabs + deep link com.nutritrack.pro://auth-callback.
+ *  - Login por e-mail/senha ou sem senha por código enviado ao e-mail (OTP) / link mágico.
  *  - Migração automática de dados locais já existentes no 1º login (zero perda de dados).
  *  - Sincronização automática (debounced) a cada alteração + re-sincronização ao voltar online/foco.
  *  - Totalmente tolerante a modo offline: continua salvando no localStorage e envia quando voltar a conexão.
@@ -25,6 +26,7 @@
     _isApplyingRemote: false,
     _isSyncing: false,
     _lastKnownRemoteTs: 0,
+    _handledOAuthUrls: new Set(),
     _listeners: new Set(),
 
     isConfigured() {
@@ -66,9 +68,43 @@
         auth: {
           persistSession: true,
           autoRefreshToken: true,
-          detectSessionInUrl: true
+          detectSessionInUrl: true,
+          flowType: 'pkce'
         }
       });
+
+      // Recebe retorno de deep link OAuth no APK Android (com.nutritrack.pro://auth-callback)
+      const processNativeOAuthUrl = (callbackUrl) => {
+        if (!callbackUrl) return;
+        this.handleNativeOAuthCallback(callbackUrl).catch((err) => {
+          console.warn('Falha ao concluir login Google nativo:', err);
+          this.lastError = err?.message || 'Não foi possível concluir o login com Google.';
+          this._emit('auth_url_error');
+        });
+      };
+
+      global.addEventListener('nutri-oauth-callback', (ev) => {
+        const callbackUrl = ev?.detail?.url || '';
+        if (callbackUrl) {
+          if (global.__nutriPendingOAuthCallbackUrl === callbackUrl) {
+            global.__nutriPendingOAuthCallbackUrl = null;
+          }
+          processNativeOAuthUrl(callbackUrl);
+        }
+      });
+
+      // Consome callback OAuth que tenha chegado durante cold-start antes do cloud.js inicializar
+      if (global.__nutriPendingOAuthCallbackUrl) {
+        const pendingUrl = global.__nutriPendingOAuthCallbackUrl;
+        global.__nutriPendingOAuthCallbackUrl = null;
+        processNativeOAuthUrl(pendingUrl);
+      } else if (this.isNativeCapacitor() && typeof global.Capacitor?.Plugins?.NutriAuthBrowser?.consumePendingCallback === 'function') {
+        global.Capacitor.Plugins.NutriAuthBrowser.consumePendingCallback()
+          .then((res) => {
+            if (res?.url) processNativeOAuthUrl(res.url);
+          })
+          .catch(() => {});
+      }
 
       // Escuta alterações locais do Store para disparar sincronização automática (debounced)
       store.subscribe(() => {
@@ -114,15 +150,20 @@
         }
       });
 
-      // Verifica se o link de retorno trouxe erro na URL (ex.: link expirado)
-      if (global.location && typeof global.location.hash === 'string' && global.location.hash.includes('error_description=')) {
-        const hashParams = new URLSearchParams(global.location.hash.replace(/^#/, ''));
-        const errDesc = hashParams.get('error_description') || 'Link de acesso inválido ou expirado.';
+      // Verifica se o link de retorno trouxe erro na URL (ex.: link expirado ou OAuth cancelado)
+      const urlSearch = global.location && typeof global.location.search === 'string' ? global.location.search : '';
+      const urlHash = global.location && typeof global.location.hash === 'string' ? global.location.hash : '';
+      const rawErrSource = urlHash.includes('error_description=')
+        ? urlHash.replace(/^#/, '')
+        : (urlSearch.includes('error_description=') ? urlSearch.replace(/^\?/, '') : '');
+      if (rawErrSource) {
+        const errParams = new URLSearchParams(rawErrSource);
+        const errDesc = errParams.get('error_description') || 'Link de acesso inválido ou expirado.';
         try {
-          global.history.replaceState(null, '', `${global.location.pathname}${global.location.search}`);
+          global.history.replaceState(null, '', `${global.location.pathname}`);
         } catch (e) {}
         this.lastError = /expired|invalid/i.test(errDesc)
-          ? 'Este link de acesso expirou ou já foi usado. Solicite um novo código.'
+          ? 'Este link de acesso expirou ou já foi usado. Tente novamente.'
           : errDesc;
         this._emit('auth_url_error');
       }
@@ -135,10 +176,12 @@
         this.user = nextUser;
 
         if (nextUser && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || prevUid !== nextUid)) {
-          // Limpa tokens da barra de endereço após retorno por Link Mágico
-          if (global.location && global.location.hash && /access_token=|refresh_token=/.test(global.location.hash)) {
+          // Limpa tokens ou código PKCE da barra de endereço após retorno OAuth / Link Mágico
+          const hasHashTokens = Boolean(global.location && global.location.hash && /access_token=|refresh_token=/.test(global.location.hash));
+          const hasQueryCode = Boolean(global.location && global.location.search && /[?&]code=/.test(global.location.search));
+          if (hasHashTokens || hasQueryCode) {
             try {
-              global.history.replaceState(null, '', `${global.location.pathname}${global.location.search}`);
+              global.history.replaceState(null, '', `${global.location.pathname}`);
             } catch (e) {}
           }
           // Defer async DB calls outside onAuthStateChange callback (boa prática Supabase)
@@ -242,6 +285,120 @@
         await this.syncWithCloud({ silent: false });
       }
       return { user: this.user };
+    },
+
+    // =========================================================================
+    // AUTENTICAÇÃO COM GOOGLE (GMAIL) — WEB/PWA & ANDROID (CUSTOM TABS + PKCE)
+    // =========================================================================
+
+    isNativeCapacitor() {
+      return Boolean(global.Capacitor && typeof global.Capacitor.isNativePlatform === 'function' && global.Capacitor.isNativePlatform());
+    },
+
+    async signInWithGoogle() {
+      if (!this.client) {
+        throw new Error('Conexão com a nuvem indisponível no momento (verifique sua internet).');
+      }
+      const isNative = this.isNativeCapacitor();
+      const redirectTo = isNative
+        ? 'com.nutritrack.pro://auth-callback'
+        : `${global.location.origin}${global.location.pathname}`;
+
+      const { data, error } = await this.client.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo,
+          skipBrowserRedirect: isNative,
+          queryParams: {
+            prompt: 'select_account'
+          }
+        }
+      });
+
+      if (error) {
+        if (/provider is not enabled|unsupported provider/i.test(error.message || '')) {
+          throw new Error('Login com Google ainda não está ativado no painel do Supabase. Ative em Authentication → Providers → Google.');
+        }
+        throw new Error(error.message || 'Não foi possível iniciar o login com Google.');
+      }
+
+      if (isNative) {
+        if (!data?.url) {
+          throw new Error('URL de autenticação Google não retornada pelo servidor.');
+        }
+        const browserPlugin = global.Capacitor?.Plugins?.NutriAuthBrowser;
+        if (browserPlugin && typeof browserPlugin.open === 'function') {
+          await browserPlugin.open({ url: data.url });
+        } else {
+          global.location.href = data.url;
+        }
+      }
+      return { started: true, isNative };
+    },
+
+    async handleNativeOAuthCallback(callbackUrl) {
+      if (!this.client || !callbackUrl) return { ok: false };
+      const normalizedUrl = String(callbackUrl).trim();
+      if (!normalizedUrl) return { ok: false };
+      if (this._handledOAuthUrls && this._handledOAuthUrls.has(normalizedUrl)) {
+        return { ok: true, duplicate: true, user: this.user };
+      }
+
+      let parsed;
+      try {
+        parsed = new URL(normalizedUrl);
+      } catch {
+        throw new Error('URL de retorno de autenticação inválida.');
+      }
+
+      const queryParams = parsed.searchParams;
+      const hashParams = new URLSearchParams((parsed.hash || '').replace(/^#/, ''));
+      const errDesc = queryParams.get('error_description') || hashParams.get('error_description') || queryParams.get('error') || hashParams.get('error');
+      if (errDesc) {
+        throw new Error(`Login com Google não concluído: ${errDesc}`);
+      }
+
+      const code = queryParams.get('code');
+      if (code && typeof this.client.auth.exchangeCodeForSession === 'function') {
+        if (this._handledOAuthUrls) this._handledOAuthUrls.add(normalizedUrl);
+        const { data, error } = await this.client.auth.exchangeCodeForSession(code);
+        if (error) {
+          if (this._handledOAuthUrls) this._handledOAuthUrls.delete(normalizedUrl);
+          throw new Error(error.message || 'Falha ao validar código do Google.');
+        }
+        this.user = data?.session?.user || data?.user || null;
+        if (this.user) {
+          const syncRes = await this.syncWithCloud({ silent: false });
+          if (syncRes?.action === 'up_to_date' || syncRes?.action === 'pushed_newer') {
+            this._emit('oauth_signed_in');
+          }
+        }
+        return { ok: true, user: this.user };
+      }
+
+      const accessToken = hashParams.get('access_token');
+      const refreshToken = hashParams.get('refresh_token');
+      if (accessToken && refreshToken && typeof this.client.auth.setSession === 'function') {
+        if (this._handledOAuthUrls) this._handledOAuthUrls.add(normalizedUrl);
+        const { data, error } = await this.client.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken
+        });
+        if (error) {
+          if (this._handledOAuthUrls) this._handledOAuthUrls.delete(normalizedUrl);
+          throw new Error(error.message || 'Falha ao iniciar sessão com Google.');
+        }
+        this.user = data?.session?.user || data?.user || null;
+        if (this.user) {
+          const syncRes = await this.syncWithCloud({ silent: false });
+          if (syncRes?.action === 'up_to_date' || syncRes?.action === 'pushed_newer') {
+            this._emit('oauth_signed_in');
+          }
+        }
+        return { ok: true, user: this.user };
+      }
+
+      throw new Error('Retorno de autenticação Google sem código ou token válido.');
     },
 
     // =========================================================================

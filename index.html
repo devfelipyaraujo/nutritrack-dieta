@@ -11,17 +11,17 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NutriTrack" />
-  <link rel="manifest" href="manifest.json?v=138" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=138" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=138" />
-  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=138" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=138" />
+  <link rel="manifest" href="manifest.json?v=139" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=139" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=139" />
+  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=139" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=139" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=138" />
+  <link rel="stylesheet" href="style.css?v=139" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
@@ -39,7 +39,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v138</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v139</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -3813,10 +3813,16 @@
 
         <div class="ob-cloud-banner mb-16" id="obCloudBanner">
           <div>
-            <strong id="obCloudBannerTitle">☁️ Sincronizar entre celular e PC com seu e-mail</strong>
-            <p class="small muted" id="obCloudBannerDesc">Já tem cadastro ou quer salvar seus dados na nuvem? Entre sem senha usando um código enviado para o seu e-mail.</p>
+            <strong id="obCloudBannerTitle">☁️ Sincronizar entre celular e PC com sua conta</strong>
+            <p class="small muted" id="obCloudBannerDesc">Entre rapidamente com sua conta Google (Gmail) ou com e-mail e senha para salvar e sincronizar seus dados na nuvem.</p>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="obOpenLoginBtn">🔐 Entrar por E-mail</button>
+          <div class="ob-cloud-actions">
+            <button type="button" class="btn-google-oauth btn-sm" id="obGoogleLoginBtn">
+              <svg class="google-g-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+              <span>Continuar com Google</span>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="obOpenLoginBtn">🔐 E-mail</button>
+          </div>
         </div>
 
         <div class="form-grid-2">
@@ -4011,10 +4017,19 @@
     <div class="modal-card" style="max-width:440px;">
       <div class="card-header-inline">
         <div>
-          <span class="eyebrow">Acesso Seguro sem Senha</span>
-          <h2 id="cloudAuthModalTitle">Entrar com E-mail</h2>
+          <span class="eyebrow">Acesso Seguro na Nuvem</span>
+          <h2 id="cloudAuthModalTitle">Entrar na sua Conta</h2>
         </div>
         <button class="icon-btn" id="closeCloudAuthModalBtn" aria-label="Fechar">✕</button>
+      </div>
+
+      <!-- Acesso rápido com Google (Gmail) -->
+      <div class="auth-google-block mb-12" id="cloudGoogleAuthWrap">
+        <button type="button" class="btn-google-oauth btn-full" id="cloudGoogleLoginBtn">
+          <svg class="google-g-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+          <span>Continuar com Google (Gmail)</span>
+        </button>
+        <div class="auth-or-divider"><span>ou continue com e-mail</span></div>
       </div>
 
       <!-- Abas: Entrar / Criar conta -->
@@ -4635,19 +4650,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=138"></script>
-  <script src="exercises-db.js?v=138"></script>
-  <script src="data.js?v=138"></script>
-  <script src="api.js?v=138"></script>
-  <script src="parser.js?v=138"></script>
-  <script src="assessment.js?v=138"></script>
-  <script src="exercises.js?v=138"></script>
-  <script src="gps-tracker.js?v=138"></script>
-  <script src="run-stickers.js?v=138"></script>
-  <script src="calisthenics.js?v=138"></script>
-  <script src="cloud.js?v=138"></script>
-  <script src="assistant.js?v=138"></script>
-  <script src="social.js?v=138"></script>
-  <script src="app.js?v=138"></script>
+  <script src="taco-db.js?v=139"></script>
+  <script src="exercises-db.js?v=139"></script>
+  <script src="data.js?v=139"></script>
+  <script src="api.js?v=139"></script>
+  <script src="parser.js?v=139"></script>
+  <script src="assessment.js?v=139"></script>
+  <script src="exercises.js?v=139"></script>
+  <script src="gps-tracker.js?v=139"></script>
+  <script src="run-stickers.js?v=139"></script>
+  <script src="calisthenics.js?v=139"></script>
+  <script src="cloud.js?v=139"></script>
+  <script src="assistant.js?v=139"></script>
+  <script src="social.js?v=139"></script>
+  <script src="app.js?v=139"></script>
 </body>
 </html>

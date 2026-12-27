@@ -1,6 +1,6 @@
 # NutriTrack Pro
 
-Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v132)** para acompanhamento alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso, avaliação física, medicações com alarmes nativos, musculação (catálogo RepDB), calistenia, corridas com GPS (Foreground Service) e módulo social com desafios.
+Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v139)** para acompanhamento alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso, avaliação física, medicações com alarmes nativos, musculação (catálogo RepDB), calistenia, corridas com GPS (Foreground Service) e módulo social com desafios.
 
 - **Web / PWA:** https://devfelipyaraujo.github.io/nutritrack-dieta/
 - **Política de Privacidade e Exclusão Web:** https://devfelipyaraujo.github.io/nutritrack-dieta/privacy.html
@@ -14,7 +14,7 @@ Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v13
 |---|---|---|
 | **Interface & App Shell** | `index.html`, `style.css`, `app.js`, `privacy.html`, `media/canetinha-guia.mp4` | 14 views, modais, gráficos Chart.js, CSP + SRI, PWA |
 | **Dados & Proteção Local** | `data.js`, `taco-db.js`, `parser.js` | Persistência `localStorage`, quarentena anti-corrupção, pré-backup obrigatório + desfazer, armazenamento local separado para chave USDA, inventário de chaves, cálculos metabólicos e ACSM |
-| **Nuvem & Segurança** | `cloud.js`, `social.js`, `supabase/` | Auth + sync Supabase com isolamento estrito entre contas (RLS em 100% das tabelas), **19 migrations** completas e **3 Edge Functions** com JWT + rate limit persistente + CORS restrito |
+| **Nuvem & Segurança** | `cloud.js`, `social.js`, `supabase/` | Auth (E-mail/Senha, OTP e Google/Gmail OAuth PKCE com Chrome Custom Tabs + deep link `com.nutritrack.pro://auth-callback`) + sync Supabase com isolamento estrito entre contas (RLS em 100% das tabelas), **19 migrations** completas e **3 Edge Functions** com JWT + rate limit persistente + CORS restrito |
 | **IA & APIs Nutricionais** | `assistant.js`, `api.js` | Assistente IA autenticado, ditado por voz com fallback offline, Open Food Facts e USDA proxy autenticado |
 | **Fitness & GPS Nativo** | `exercises.js`, `exercises-db.js`, `gps-tracker.js`, `run-stickers.js`, `calisthenics.js` | Musculação, calistenia, gravador GPS via Android Foreground Service (`foregroundServiceType="location"`, sem `ACCESS_BACKGROUND_LOCATION`) e stickers PNG |
 | **Empacotamento & CI** | `scripts/`, `capacitor.config.json`, `.github/workflows/build-android-apk.yml` | Bundle `www/` com validação estrita de assets, plugins Java nativos, versionamento único, build Release assinado (APK + AAB) |
@@ -76,6 +76,10 @@ Todo o histórico do banco e das funções está versionado no repositório em `
    - `supabase functions deploy usda-search --no-verify-jwt` (limite: 120 req/h por usuário)
    - `supabase functions deploy delete-account --no-verify-jwt` (limite: 5 req/h por usuário; apaga Storage `avatars/${userId}/*`, tabelas públicas e usuário no Auth)
 5. Atualize `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` nos **4 arquivos** que referenciam o endpoint do projeto caso aponte para outro projeto: `cloud.js`, `assistant.js`, `api.js` e `index.html` (diretivas `connect-src`, `img-src` e `media-src` da CSP).
+6. Para ativar o **Login com Google (Gmail)** na Web e no Android:
+   - No **Google Cloud Console** (*APIs e Serviços → Credenciais → ID do cliente OAuth 2.0 → Aplicativo da Web*), adicione o URI de redirecionamento autorizado: `https://rugsekojmcmqcfxborlh.supabase.co/auth/v1/callback`.
+   - No **Supabase Dashboard** (*Authentication → Providers → Google*), cole o **Client ID** e **Client Secret** e ative o provedor.
+   - Em *Authentication → URL Configuration → Redirect URLs*, adicione: `https://devfelipyaraujo.github.io/nutritrack-dieta/**` e `com.nutritrack.pro://auth-callback`.
 
 ---
 

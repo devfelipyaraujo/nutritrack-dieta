@@ -10142,15 +10142,18 @@
     const obTitle = $('obCloudBannerTitle');
     const obDesc = $('obCloudBannerDesc');
     const obBtn = $('obOpenLoginBtn');
+    const obGoogleBtn = $('obGoogleLoginBtn');
     if (obTitle && obDesc && obBtn) {
       if (loggedIn) {
         obTitle.textContent = `✅ E-mail vinculado: ${email}`;
         obDesc.textContent = 'Complete os passos abaixo que seu perfil e suas metas já serão salvos automaticamente na nuvem.';
         obBtn.classList.add('hidden');
+        obGoogleBtn?.classList.add('hidden');
       } else {
-        obTitle.textContent = '☁️ Sincronizar entre celular e PC com seu e-mail';
-        obDesc.textContent = 'Já tem cadastro ou quer salvar seus dados na nuvem? Crie sua conta com e-mail e senha (sem limite de envios) para acessar de qualquer aparelho.';
+        obTitle.textContent = '☁️ Sincronizar entre celular e PC com sua conta';
+        obDesc.textContent = 'Entre rapidamente com sua conta Google (Gmail) ou com e-mail e senha para acessar de qualquer aparelho.';
         obBtn.classList.remove('hidden');
+        obGoogleBtn?.classList.remove('hidden');
       }
     }
 
@@ -10169,6 +10172,9 @@
     } else if (snap?.eventType === 'synced_new_account') {
       closeCloudAuthModal();
       showToast(`Conta ${email} conectada com sucesso!`);
+    } else if (snap?.eventType === 'oauth_signed_in') {
+      closeCloudAuthModal();
+      showToast(`Conta Google ${email} conectada com sucesso!`);
     } else if (snap?.eventType === 'auth_url_error' && snap?.lastError) {
       showToast(snap.lastError, 'error');
     }
@@ -10237,6 +10243,27 @@
     $('sidebarLoginBtn')?.addEventListener('click', () => openCloudAuthModal('login'));
     $('settingsCloudLoginBtn')?.addEventListener('click', () => openCloudAuthModal('login'));
     $('obOpenLoginBtn')?.addEventListener('click', () => openCloudAuthModal('signup'));
+
+    const handleGoogleSignInClick = async (btn) => {
+      if (!Cloud || typeof Cloud.signInWithGoogle !== 'function') return;
+      const prevHtml = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span>⏳ Conectando ao Google...</span>';
+      }
+      try {
+        await Cloud.signInWithGoogle();
+      } catch (err) {
+        showToast(err?.message || 'Erro ao iniciar login com Google.', 'error');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = prevHtml;
+        }
+      }
+    };
+    $('cloudGoogleLoginBtn')?.addEventListener('click', () => handleGoogleSignInClick($('cloudGoogleLoginBtn')));
+    $('obGoogleLoginBtn')?.addEventListener('click', () => handleGoogleSignInClick($('obGoogleLoginBtn')));
     $('closeCloudAuthModalBtn')?.addEventListener('click', closeCloudAuthModal);
     $('cloudAuthModal')?.addEventListener('click', (e) => {
       if (e.target === $('cloudAuthModal')) closeCloudAuthModal();

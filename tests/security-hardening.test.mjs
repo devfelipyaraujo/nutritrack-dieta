@@ -122,17 +122,22 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
   assert.equal(ALLOWED_PERMISSIONS.includes('android.permission.SCHEDULE_EXACT_ALARM'), true, 'SCHEDULE_EXACT_ALARM deve permanecer');
   assert.equal(manifestScript.includes('public synchronized void clearAll(PluginCall call)'), true, 'NutriNotifyPlugin deve expor clearAll');
   assert.equal(manifestScript.includes('public void openExactAlarmSettings(PluginCall call)'), true, 'NutriNotifyPlugin deve expor openExactAlarmSettings');
+  assert.equal(manifestScript.includes('public class NutriAuthBrowserPlugin extends Plugin'), true, 'NutriAuthBrowserPlugin deve ser gerado para Chrome Custom Tabs OAuth');
+  assert.equal(manifestScript.includes('consumePendingCallback'), true, 'NutriAuthBrowserPlugin deve suportar consumo de deep link em cold-start');
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.match(html, /id="deleteAccountBtn"/);
   assert.match(html, /href="privacy\.html"/);
   assert.match(html, /id="openExactAlarmSettingsBtn"/, 'Botão de orientação de Alarme Exato deve existir');
+  assert.match(html, /id="cloudGoogleLoginBtn"/, 'Botão Continuar com Google deve existir no modal de login');
+  assert.match(html, /id="obGoogleLoginBtn"/, 'Botão Continuar com Google deve existir no banner de onboarding');
 
   const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   assert.equal(appJs.includes('onclick="window.print()"'), false, 'Relatório PDF não deve usar handler inline onclick');
 
   const privacy = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
-  assert.match(privacy, /v132/, 'privacy.html deve estar atualizado para a versão atual');
+  assert.match(privacy, /v139/, 'privacy.html deve estar atualizado para a versão atual');
+  assert.match(privacy, /Google OAuth 2\.0/, 'privacy.html deve documentar o Login com Google (Gmail)');
   assert.match(privacy, /allowBackup="false"/, 'privacy.html deve registrar allowBackup="false"');
   assert.equal(privacy.includes('strava-import'), false, 'Integração OAuth do Strava foi removida');
   assert.match(privacy, /nutritrack_native_alarms_v1/);
@@ -163,7 +168,7 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
   assert.equal(html.includes('id="stravaImportBtn"'), false, 'Botão Importar do Strava deve estar removido do HTML');
 });
 
-test('v131 Item 5: patchManifestXmlContent remove permissões proibidas de manifesto legado reaproveitado e força android:allowBackup="false"', () => {
+test('v131 Item 5 & v139 Deep Link: patchManifestXmlContent limpa permissões proibidas, força allowBackup="false" e injeta deep link OAuth', () => {
   const dirtyLegacyManifest = `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
@@ -172,6 +177,8 @@ test('v131 Item 5: patchManifestXmlContent remove permissões proibidas de manif
     <application
         android:allowBackup="true"
         android:label="NutriTrack Pro">
+        <activity android:name=".MainActivity" android:exported="true">
+        </activity>
     </application>
 </manifest>`;
 
@@ -182,6 +189,10 @@ test('v131 Item 5: patchManifestXmlContent remove permissões proibidas de manif
   assert.equal(patched.includes('android:allowBackup="false"'), true, 'Deve impor android:allowBackup="false"');
   assert.equal(patched.includes('android.permission.FOREGROUND_SERVICE_LOCATION'), true);
   assert.equal(patched.includes('android.permission.SCHEDULE_EXACT_ALARM'), true);
+  assert.equal(patched.includes('android:scheme="com.nutritrack.pro" android:host="auth-callback"'), true, 'Deve injetar deep link OAuth no MainActivity');
+  // Idempotência: rodar novamente não duplica o intent-filter
+  const patchedTwice = patchManifestXmlContent(patched);
+  assert.equal((patchedTwice.match(/android:scheme="com\.nutritrack\.pro"/g) || []).length, 1);
 });
 
 test('3.2 api.js exige login (ou chave pessoal) para consultar proxy USDA e envia Bearer JWT quando logado', async () => {
