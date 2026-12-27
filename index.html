@@ -11,24 +11,24 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="NutriTrack" />
-  <link rel="manifest" href="manifest.json?v=139" />
-  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=139" />
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=139" />
-  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=139" />
-  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=139" />
+  <link rel="manifest" href="manifest.json?v=140" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg?v=140" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=140" />
+  <link rel="shortcut icon" type="image/png" href="icons/icon-192.png?v=140" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=140" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
-  <link rel="stylesheet" href="style.css?v=139" />
+  <link rel="stylesheet" href="style.css?v=140" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js" integrity="sha384-/cXAMbzovUIKbBERjPmR3SnPTh8siWr5lsvFYj1Uq4XP0yaJUZJmsh0YXyGv5P0y" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" integrity="sha384-2zrRDgDHSYB/GN3nFW3fsZXoxEhKIr3N2h63Tc6DEOB9JJdFIu8xMJT2Cph/gBil" crossorigin="anonymous" defer></script>
 </head>
-<body>
+<body class="auth-checking">
   <div class="app-shell">
     <!-- SIDEBAR (DESKTOP) -->
     <aside class="sidebar" id="sidebar" aria-label="Navegação principal">
@@ -39,7 +39,7 @@
         <div class="brand-text">
           <div class="brand-name-row">
             <span class="brand-name">NUTRITRACK</span>
-            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v139</span>
+            <span class="brand-version" id="appVersionBadge" title="Versão atual do aplicativo">v140</span>
           </div>
           <span class="brand-tag">Controle Nutricional</span>
         </div>
@@ -4012,16 +4012,57 @@
     </div>
   </div>
 
-  <!-- MODAL: LOGIN SEM SENHA POR CÓDIGO NO E-MAIL (SUPABASE OTP) -->
+  <!-- TELA DE VERIFICAÇÃO INICIAL DE SESSÃO (IMPEDE ACESSO/FLASH ANTES DO LOGIN OBRIGATÓRIO) -->
+  <div class="auth-boot-splash" id="authBootSplash" role="status" aria-live="polite">
+    <div class="auth-boot-splash-card">
+      <div class="auth-gate-brand-logo" aria-hidden="true">
+        <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+      </div>
+      <div class="auth-boot-title">NUTRITRACK <span>PRO</span></div>
+      <div class="auth-boot-spinner" aria-hidden="true"></div>
+      <p class="auth-boot-status" id="authBootStatusText">Verificando sua conta...</p>
+    </div>
+  </div>
+
+  <!-- TELA / MODAL DE AUTENTICAÇÃO OBRIGATÓRIA (GOOGLE OAUTH, E-MAIL/SENHA E LINK DE ACESSO) -->
   <div class="modal-backdrop hidden" id="cloudAuthModal" role="dialog" aria-modal="true" aria-labelledby="cloudAuthModalTitle">
-    <div class="modal-card" style="max-width:440px;">
-      <div class="card-header-inline">
+    <div class="modal-card auth-gate-card" style="max-width:440px;">
+      <!-- Cabeçalho Performance Atlética (exibido na tela de acesso obrigatório) -->
+      <div class="auth-gate-hero" id="authGateHero">
+        <div class="auth-gate-brand-row">
+          <span class="auth-gate-brand-logo" aria-hidden="true">
+            <span class="material-symbols-outlined" aria-hidden="true">bolt</span>
+          </span>
+          <div class="auth-gate-brand-copy">
+            <div class="auth-gate-brand-title">NUTRITRACK <span>PRO</span></div>
+            <div class="auth-gate-brand-sub">Nutrição · Treinos · Corrida GPS</div>
+          </div>
+        </div>
+        <p class="auth-gate-lead" id="authGateLead">
+          Crie sua conta gratuita ou entre com o Google para acessar o aplicativo e manter todos os seus dados sincronizados.
+        </p>
+      </div>
+
+      <div class="card-header-inline auth-gate-modal-header">
         <div>
           <span class="eyebrow">Acesso Seguro na Nuvem</span>
           <h2 id="cloudAuthModalTitle">Entrar na sua Conta</h2>
         </div>
         <button class="icon-btn" id="closeCloudAuthModalBtn" aria-label="Fechar">✕</button>
       </div>
+
+      <!-- Aviso de modo offline na tela de login obrigatória -->
+      <div class="auth-gate-offline-box hidden mb-12" id="authGateOfflineBox" role="alert">
+        <span class="material-symbols-outlined" aria-hidden="true">wifi_off</span>
+        <div class="auth-gate-offline-copy">
+          <strong>Sem conexão com a internet</strong>
+          <p class="small muted">Conecte-se à internet para entrar ou criar sua conta no NutriTrack Pro.</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="authGateRetryBtn">Tentar</button>
+      </div>
+
+      <!-- Aviso informativo inline (ex.: confirmação de e-mail após cadastro) -->
+      <div class="info-banner hidden mb-12" id="cloudAuthInfoBanner" role="status"></div>
 
       <!-- Acesso rápido com Google (Gmail) -->
       <div class="auth-google-block mb-12" id="cloudGoogleAuthWrap">
@@ -4051,18 +4092,21 @@
           <label for="cloudLoginPassword">Senha *</label>
           <div class="password-input-wrap">
             <input type="password" id="cloudLoginPassword" class="input" required minlength="6" placeholder="Digite sua senha" autocomplete="current-password" />
-            <button type="button" class="btn-pass-toggle" data-toggle-pass="cloudLoginPassword" aria-label="Mostrar ou ocultar senha">👁️</button>
+            <button type="button" class="btn-pass-toggle" data-toggle-pass="cloudLoginPassword" aria-label="Mostrar ou ocultar senha"><span class="material-symbols-outlined" aria-hidden="true">visibility</span></button>
           </div>
         </div>
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary btn-full" id="cloudLoginSubmitBtn">🔑 Entrar e Sincronizar</button>
+          <button type="submit" class="btn btn-primary btn-full auth-submit-btn" id="cloudLoginSubmitBtn">
+            <span class="material-symbols-outlined" aria-hidden="true">login</span>
+            <span>Entrar no NutriTrack</span>
+          </button>
         </div>
       </form>
 
       <!-- Modo 2: Criar conta com E-mail e Senha -->
       <form id="cloudPasswordSignupForm" class="hidden">
         <p class="muted small mb-12">
-          Crie sua conta gratuita com e-mail e senha. Seus dados já preenchidos neste dispositivo serão enviados automaticamente para a nuvem!
+          Crie sua conta gratuita com e-mail e senha para começar sua anamnese e sincronizar seus dados na nuvem.
         </p>
         <div class="form-group">
           <label for="cloudSignupEmail">Seu e-mail *</label>
@@ -4072,7 +4116,7 @@
           <label for="cloudSignupPassword">Crie uma senha (mín. 6 caracteres) *</label>
           <div class="password-input-wrap">
             <input type="password" id="cloudSignupPassword" class="input" required minlength="6" placeholder="Mínimo 6 caracteres" autocomplete="new-password" />
-            <button type="button" class="btn-pass-toggle" data-toggle-pass="cloudSignupPassword" aria-label="Mostrar ou ocultar senha">👁️</button>
+            <button type="button" class="btn-pass-toggle" data-toggle-pass="cloudSignupPassword" aria-label="Mostrar ou ocultar senha"><span class="material-symbols-outlined" aria-hidden="true">visibility</span></button>
           </div>
         </div>
         <div class="form-group">
@@ -4080,7 +4124,10 @@
           <input type="password" id="cloudSignupPasswordConfirm" class="input" required minlength="6" placeholder="Repita a senha" autocomplete="new-password" />
         </div>
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary btn-full" id="cloudSignupSubmitBtn">✨ Criar conta e Sincronizar</button>
+          <button type="submit" class="btn btn-primary btn-full auth-submit-btn" id="cloudSignupSubmitBtn">
+            <span class="material-symbols-outlined" aria-hidden="true">person_add</span>
+            <span>Criar conta e Começar</span>
+          </button>
         </div>
       </form>
 
@@ -4099,7 +4146,10 @@
           <input type="email" id="cloudEmailInput" class="input" required placeholder="voce@gmail.com" autocomplete="email" />
         </div>
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary btn-full" id="sendOtpBtn">📧 Enviar link de acesso</button>
+          <button type="submit" class="btn btn-primary btn-full auth-submit-btn" id="sendOtpBtn">
+            <span class="material-symbols-outlined" aria-hidden="true">mail</span>
+            <span>Enviar link de acesso</span>
+          </button>
         </div>
         <div class="otp-secondary-links">
           <button type="button" class="btn-link" id="backToPasswordModeBtn">← Voltar para e-mail e senha</button>
@@ -4109,7 +4159,7 @@
       <!-- Passo 2 do Link Mágico (opcional) -->
       <form id="cloudOtpStepForm" class="hidden">
         <div class="info-banner mb-12">
-          <strong>✅ E-mail enviado para <span id="cloudSentEmailLabel"></span>!</strong><br/>
+          <strong>E-mail enviado para <span id="cloudSentEmailLabel"></span>!</strong><br/>
           Abra sua caixa de entrada (ou pasta Spam) e clique no botão <strong>Entrar</strong>.
         </div>
         <details class="mt-12 mb-12">
@@ -4119,7 +4169,10 @@
             <input type="text" id="cloudOtpInput" class="input otp-input" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="000000" />
           </div>
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary btn-full" id="verifyOtpBtn">✅ Confirmar código</button>
+            <button type="submit" class="btn btn-primary btn-full auth-submit-btn" id="verifyOtpBtn">
+              <span class="material-symbols-outlined" aria-hidden="true">check_circle</span>
+              <span>Confirmar código</span>
+            </button>
           </div>
         </details>
         <div class="otp-secondary-links">
@@ -4128,8 +4181,9 @@
         </div>
       </form>
 
-      <p class="muted small mt-12" style="text-align:center;">
-        🔒 Protegido com criptografia e isolamento individual (RLS). Seus dados locais existentes serão preservados e enviados à sua conta no 1º acesso.
+      <p class="auth-gate-privacy-foot muted small mt-12">
+        <span class="material-symbols-outlined" aria-hidden="true">lock</span>
+        <span>Protegido com criptografia e isolamento por conta. Consulte nossa <a href="privacy.html" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.</span>
       </p>
     </div>
   </div>
@@ -4650,19 +4704,19 @@
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- SCRIPTS CARREGADOS EM ORDEM (100% COMPATÍVEL COM FILE:// SEM SERVIDOR) -->
-  <script src="taco-db.js?v=139"></script>
-  <script src="exercises-db.js?v=139"></script>
-  <script src="data.js?v=139"></script>
-  <script src="api.js?v=139"></script>
-  <script src="parser.js?v=139"></script>
-  <script src="assessment.js?v=139"></script>
-  <script src="exercises.js?v=139"></script>
-  <script src="gps-tracker.js?v=139"></script>
-  <script src="run-stickers.js?v=139"></script>
-  <script src="calisthenics.js?v=139"></script>
-  <script src="cloud.js?v=139"></script>
-  <script src="assistant.js?v=139"></script>
-  <script src="social.js?v=139"></script>
-  <script src="app.js?v=139"></script>
+  <script src="taco-db.js?v=140"></script>
+  <script src="exercises-db.js?v=140"></script>
+  <script src="data.js?v=140"></script>
+  <script src="api.js?v=140"></script>
+  <script src="parser.js?v=140"></script>
+  <script src="assessment.js?v=140"></script>
+  <script src="exercises.js?v=140"></script>
+  <script src="gps-tracker.js?v=140"></script>
+  <script src="run-stickers.js?v=140"></script>
+  <script src="calisthenics.js?v=140"></script>
+  <script src="cloud.js?v=140"></script>
+  <script src="assistant.js?v=140"></script>
+  <script src="social.js?v=140"></script>
+  <script src="app.js?v=140"></script>
 </body>
 </html>

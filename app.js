@@ -3765,6 +3765,10 @@
   // --- WIZARD DE BOAS-VINDAS E ANAMNESE ---
 
   function openOnboarding(isReEdit = false) {
+    if (!isUserAuthenticated()) {
+      enforceAuthGate({ openOnboardingIfNeeded: false });
+      return;
+    }
     UI.obIsReEdit = Boolean(isReEdit);
     UI.obStep = 1;
     UI.obLastCalc = null;
@@ -3788,8 +3792,9 @@
       $('obCurrentWater').value = p.currentWaterIntakeLiters !== null && p.currentWaterIntakeLiters !== undefined ? p.currentWaterIntakeLiters : '';
       $('obCloseBtn').classList.remove('hidden');
     } else {
-      // Novo acesso / novo dispositivo: tudo em branco!
-      $('obName').value = '';
+      // Novo acesso / novo dispositivo: tudo em branco (pré-preenche apenas o nome do perfil Google se disponível)
+      const googleName = String(Cloud?.user?.user_metadata?.full_name || Cloud?.user?.user_metadata?.name || '').trim();
+      $('obName').value = googleName;
       $('obSex').value = '';
       $('obAge').value = '';
       $('obHeight').value = '';
@@ -9987,7 +9992,7 @@
           showToast('Todos os dados locais foram excluídos permanentemente.', 'success');
         }
         renderActiveView();
-        openOnboarding(false);
+        enforceAuthGate({ openOnboardingIfNeeded: false });
       } catch (err) {
         showToast(err?.message || 'Não foi possível concluir a exclusão da conta.', 'error');
       } finally {
@@ -10004,6 +10009,82 @@
   // =========================================================================
 
   let authPendingEmail = '';
+
+  function isUserAuthenticated() {
+    return Boolean(Cloud && Cloud.user);
+  }
+
+  function updateAuthGateOfflineNotice() {
+    const offlineBox = $('authGateOfflineBox');
+    if (!offlineBox) return;
+    const isOfflineOrUnconfigured = !navigator.onLine || (Cloud && !Cloud.isConfigured());
+    offlineBox.classList.toggle('hidden', isUserAuthenticated() || !isOfflineOrUnconfigured);
+  }
+
+  function setAuthBootSplashMessage(msg) {
+    const el = $('authBootStatusText');
+    if (el && msg) el.textContent = msg;
+  }
+
+  function enforceAuthGate(options = {}) {
+    const { openOnboardingIfNeeded = true, defaultMode = 'login' } = options;
+    const modal = $('cloudAuthModal');
+    const closeBtn = $('closeCloudAuthModalBtn');
+
+    if (Cloud && !Cloud.authReady) {
+      document.body.classList.add('auth-checking');
+      document.body.classList.remove('auth-locked');
+      return false;
+    }
+
+    const wasHiddenShell = document.body.classList.contains('auth-locked') || document.body.classList.contains('auth-checking');
+    document.body.classList.remove('auth-checking');
+
+    if (!isUserAuthenticated()) {
+      const alreadyMandatoryOpen = Boolean(
+        document.body.classList.contains('auth-locked') &&
+        modal &&
+        !modal.classList.contains('hidden') &&
+        modal.classList.contains('auth-gate-mandatory')
+      );
+      document.body.classList.add('auth-locked');
+      closeOnboarding();
+      if (modal) {
+        modal.classList.add('auth-gate-mandatory');
+        modal.classList.remove('hidden');
+      }
+      closeBtn?.classList.add('hidden');
+      updateAuthGateOfflineNotice();
+      if (!alreadyMandatoryOpen) {
+        const savedEmail = Store.state?.profile?.email || '';
+        if ($('cloudLoginEmail') && !$('cloudLoginEmail').value) $('cloudLoginEmail').value = savedEmail;
+        if ($('cloudSignupEmail') && !$('cloudSignupEmail').value) $('cloudSignupEmail').value = savedEmail;
+        if ($('cloudEmailInput') && !$('cloudEmailInput').value) $('cloudEmailInput').value = savedEmail;
+        switchCloudAuthMode(defaultMode);
+      }
+      return false;
+    }
+
+    document.body.classList.remove('auth-locked');
+    modal?.classList.remove('auth-gate-mandatory');
+    modal?.classList.add('hidden');
+    closeBtn?.classList.remove('hidden');
+    $('authGateOfflineBox')?.classList.add('hidden');
+    $('cloudAuthInfoBanner')?.classList.add('hidden');
+
+    if (openOnboardingIfNeeded && !Store.state.onboardingCompleted && !Store.lastCorruptionEvent) {
+      openOnboarding(false);
+    } else if (Store.state.onboardingCompleted) {
+      closeOnboarding();
+    }
+
+    if (wasHiddenShell) {
+      applyTheme(Store.state.settings.theme || 'dark');
+      renderActiveView();
+      syncAllNativeAlarms();
+    }
+    return true;
+  }
 
   function switchCloudAuthMode(mode = 'login') {
     const loginTab = $('authTabLoginBtn');
@@ -10055,12 +10136,21 @@
     if ($('cloudSignupPassword')) $('cloudSignupPassword').value = '';
     if ($('cloudSignupPasswordConfirm')) $('cloudSignupPasswordConfirm').value = '';
     if ($('cloudOtpInput')) $('cloudOtpInput').value = '';
-    $('cloudAuthModal').classList.remove('hidden');
+    $('cloudAuthInfoBanner')?.classList.add('hidden');
+    const modal = $('cloudAuthModal');
+    if (modal) {
+      modal.classList.toggle('auth-gate-mandatory', !isUserAuthenticated());
+      modal.classList.remove('hidden');
+    }
+    $('closeCloudAuthModalBtn')?.classList.toggle('hidden', !isUserAuthenticated());
+    updateAuthGateOfflineNotice();
     switchCloudAuthMode(defaultMode);
   }
 
   function closeCloudAuthModal() {
-    $('cloudAuthModal').classList.add('hidden');
+    if (!isUserAuthenticated()) return;
+    $('cloudAuthModal')?.classList.remove('auth-gate-mandatory');
+    $('cloudAuthModal')?.classList.add('hidden');
   }
 
   function renderCloudStatusUI(snap) {
@@ -10157,8 +10247,18 @@
       }
     }
 
-    if (snap?.eventType === 'remote_applied') {
-      closeCloudAuthModal();
+    if (snap?.eventType === 'oauth_processing') {
+      setAuthBootSplashMessage('Validando sua conta Google...');
+      document.body.classList.add('auth-checking');
+      return;
+    }
+
+    if (snap?.eventType === 'auth_ready') {
+      enforceAuthGate({ openOnboardingIfNeeded: true });
+    } else if (snap?.eventType === 'signed_out') {
+      enforceAuthGate({ openOnboardingIfNeeded: false });
+    } else if (snap?.eventType === 'remote_applied') {
+      enforceAuthGate({ openOnboardingIfNeeded: true });
       applyTheme(Store.state.settings.theme || 'dark');
       if (Store.state.onboardingCompleted) {
         closeOnboarding();
@@ -10167,16 +10267,19 @@
       renderActiveView();
       showToast('Dados sincronizados da sua conta na nuvem!');
     } else if (snap?.eventType === 'migrated_to_cloud') {
-      closeCloudAuthModal();
+      enforceAuthGate({ openOnboardingIfNeeded: true });
       showToast('Seus dados locais foram salvos com segurança na sua conta!');
     } else if (snap?.eventType === 'synced_new_account') {
-      closeCloudAuthModal();
+      enforceAuthGate({ openOnboardingIfNeeded: true });
       showToast(`Conta ${email} conectada com sucesso!`);
     } else if (snap?.eventType === 'oauth_signed_in') {
-      closeCloudAuthModal();
+      enforceAuthGate({ openOnboardingIfNeeded: true });
       showToast(`Conta Google ${email} conectada com sucesso!`);
     } else if (snap?.eventType === 'auth_url_error' && snap?.lastError) {
+      enforceAuthGate({ openOnboardingIfNeeded: false });
       showToast(snap.lastError, 'error');
+    } else {
+      updateAuthGateOfflineNotice();
     }
   }
 
@@ -10204,7 +10307,7 @@
         await Cloud.signOut(true, { forceDiscardUnsynced: true });
         showToast('Você saiu da conta (alterações locais não sincronizadas foram descartadas).', 'warn');
         renderActiveView();
-        openOnboarding(false);
+        enforceAuthGate({ openOnboardingIfNeeded: false });
       } catch (err) {
         showToast(err.message || 'Erro ao sair da conta.', 'error');
       }
@@ -10218,7 +10321,7 @@
       await Cloud.signOut(true);
       showToast('Você saiu da conta. Entre novamente quando quiser recuperar seus dados.');
       renderActiveView();
-      openOnboarding(false);
+      enforceAuthGate({ openOnboardingIfNeeded: false });
     } catch (err) {
       if (err?.code === 'UNSYNCED_LOCAL_CHANGES') {
         const forceOk = confirm(
@@ -10229,7 +10332,7 @@
         await Cloud.signOut(true, { forceDiscardUnsynced: true });
         showToast('Você saiu da conta.', 'warn');
         renderActiveView();
-        openOnboarding(false);
+        enforceAuthGate({ openOnboardingIfNeeded: false });
         return;
       }
       showToast(err.message || 'Erro ao sair da conta.', 'error');
@@ -10266,8 +10369,23 @@
     $('obGoogleLoginBtn')?.addEventListener('click', () => handleGoogleSignInClick($('obGoogleLoginBtn')));
     $('closeCloudAuthModalBtn')?.addEventListener('click', closeCloudAuthModal);
     $('cloudAuthModal')?.addEventListener('click', (e) => {
-      if (e.target === $('cloudAuthModal')) closeCloudAuthModal();
+      if (e.target === $('cloudAuthModal') && isUserAuthenticated()) closeCloudAuthModal();
     });
+    $('authGateRetryBtn')?.addEventListener('click', () => {
+      if (!navigator.onLine) {
+        showToast('Ainda sem conexão. Verifique o Wi-Fi ou dados móveis.', 'warn');
+        return;
+      }
+      global.location.reload();
+    });
+    global.addEventListener('online', () => {
+      if (!isUserAuthenticated() && Cloud && !Cloud.isConfigured()) {
+        global.location.reload();
+        return;
+      }
+      updateAuthGateOfflineNotice();
+    });
+    global.addEventListener('offline', () => updateAuthGateOfflineNotice());
 
     $('authTabLoginBtn')?.addEventListener('click', () => switchCloudAuthMode('login'));
     $('authTabSignupBtn')?.addEventListener('click', () => switchCloudAuthMode('signup'));
@@ -10280,7 +10398,9 @@
         if (!target) return;
         const showing = target.type === 'text';
         target.type = showing ? 'password' : 'text';
-        btn.textContent = showing ? '👁️' : '🙈';
+        const icon = btn.querySelector('.material-symbols-outlined');
+        if (icon) icon.textContent = showing ? 'visibility' : 'visibility_off';
+        else btn.textContent = showing ? '👁️' : '🙈';
       });
     });
 
@@ -10289,22 +10409,20 @@
       const email = $('cloudLoginEmail').value.trim();
       const pwd = $('cloudLoginPassword').value;
       const btn = $('cloudLoginSubmitBtn');
+      const prevHtml = btn.innerHTML;
       btn.disabled = true;
-      btn.textContent = '⏳ Entrando...';
+      btn.innerHTML = '<span>Entrando...</span>';
       try {
         await Cloud.signInWithPassword(email, pwd);
-        closeCloudAuthModal();
+        enforceAuthGate({ openOnboardingIfNeeded: true });
         showToast(`Bem-vindo(a)! Conta ${email} conectada e sincronizada.`);
-        if (Store.state.onboardingCompleted) {
-          closeOnboarding();
-        }
         renderActiveView();
         syncAllNativeAlarms();
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.textContent = '🔑 Entrar e Sincronizar';
+        btn.innerHTML = prevHtml;
       }
     });
 
@@ -10319,26 +10437,30 @@
         return;
       }
       const btn = $('cloudSignupSubmitBtn');
+      const prevHtml = btn.innerHTML;
       btn.disabled = true;
-      btn.textContent = '⏳ Criando conta...';
+      btn.innerHTML = '<span>Criando conta...</span>';
       try {
         const res = await Cloud.signUpWithPassword(email, pwd);
         if (res.needsConfirmation) {
-          showToast(`Conta criada! Confirme o link enviado para ${email} para entrar.`, 'warn');
-          closeCloudAuthModal();
-        } else {
-          closeCloudAuthModal();
-          showToast(`Conta ${email} criada e sincronizada na nuvem!`);
-          if (Store.state.onboardingCompleted) {
-            closeOnboarding();
+          const infoBanner = $('cloudAuthInfoBanner');
+          if (infoBanner) {
+            infoBanner.innerHTML = `<strong>Conta criada!</strong> Confirme o link enviado para <strong>${escapeHtml(email)}</strong> na sua caixa de entrada (ou pasta Spam) e depois clique em <strong>Entrar</strong>.`;
+            infoBanner.classList.remove('hidden');
           }
+          if ($('cloudLoginEmail')) $('cloudLoginEmail').value = email;
+          switchCloudAuthMode('login');
+          showToast(`Conta criada! Confirme o link enviado para ${email} para entrar.`, 'warn');
+        } else {
+          enforceAuthGate({ openOnboardingIfNeeded: true });
+          showToast(`Conta ${email} criada e sincronizada na nuvem!`);
           renderActiveView();
         }
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.textContent = '✨ Criar conta e Sincronizar';
+        btn.innerHTML = prevHtml;
       }
     });
 
@@ -10368,8 +10490,9 @@
       e.preventDefault();
       const email = $('cloudEmailInput').value.trim();
       const btn = $('sendOtpBtn');
+      const prevHtml = btn.innerHTML;
       btn.disabled = true;
-      btn.textContent = '⏳ Enviando link...';
+      btn.innerHTML = '<span>Enviando link...</span>';
       try {
         const res = await Cloud.sendEmailOtp(email);
         authPendingEmail = res.email;
@@ -10382,7 +10505,7 @@
         showToast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.textContent = '📧 Enviar link de acesso';
+        btn.innerHTML = prevHtml;
       }
     });
 
@@ -10390,21 +10513,19 @@
       e.preventDefault();
       const code = $('cloudOtpInput').value.trim();
       const btn = $('verifyOtpBtn');
+      const prevHtml = btn.innerHTML;
       btn.disabled = true;
-      btn.textContent = '⏳ Validando...';
+      btn.innerHTML = '<span>Validando...</span>';
       try {
         await Cloud.verifyEmailOtp(authPendingEmail, code);
-        closeCloudAuthModal();
+        enforceAuthGate({ openOnboardingIfNeeded: true });
         showToast(`Bem-vindo(a)! Conta ${authPendingEmail} conectada e sincronizada.`);
-        if (Store.state.onboardingCompleted) {
-          closeOnboarding();
-        }
         renderActiveView();
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.textContent = '✅ Confirmar código';
+        btn.innerHTML = prevHtml;
       }
     });
 
@@ -10549,7 +10670,18 @@
       });
     }
     if (Cloud) {
+      const hasOAuthReturn = Boolean(
+        (global.location?.search && /[?&]code=/.test(global.location.search)) ||
+        (global.location?.hash && /access_token=/.test(global.location.hash))
+      );
+      if (hasOAuthReturn) {
+        setAuthBootSplashMessage('Validando acesso com Google...');
+      }
       Cloud.init(Store);
+    } else {
+      document.body.classList.remove('auth-checking');
+      document.body.classList.add('auth-locked');
+      openCloudAuthModal('login');
     }
     if (global.NutriSocial) {
       global.NutriSocial.init({
@@ -10567,11 +10699,6 @@
       renderDataSafetyBanner();
       showToast(UI.storageQuotaErrorMsg, 'error');
     });
-
-    // Primeiro acesso / novo dispositivo: abre tela de boas-vindas + anamnese em branco (não abre se houve corrupção em quarentena!)
-    if (!Store.state.onboardingCompleted && !Store.lastCorruptionEvent) {
-      openOnboarding(false);
-    }
   }
 
   function renderDataSafetyBanner() {
@@ -10778,6 +10905,20 @@
     if (isVisible('appVideoModal')) {
       $('closeAppVideoModalBtn')?.click();
       return 'CONSUMED';
+    }
+    if (!isUserAuthenticated()) {
+      if (isVisible('cloudEmailStepForm') || isVisible('cloudOtpStepForm')) {
+        switchCloudAuthMode('login');
+        return 'CONSUMED';
+      }
+      const now = Date.now();
+      if (now - (UI.lastBackExitPromptMs || 0) < 2200) {
+        UI.lastBackExitPromptMs = 0;
+        return 'ALLOW_EXIT';
+      }
+      UI.lastBackExitPromptMs = now;
+      showToast('Pressione Voltar novamente para sair do aplicativo.');
+      return 'PROMPT_EXIT';
     }
     if (isVisible('cloudAuthModal')) {
       $('closeCloudAuthModalBtn')?.click();

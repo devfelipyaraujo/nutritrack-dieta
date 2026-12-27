@@ -981,3 +981,90 @@ test('v139 Login com Google (Gmail): Web vs Android Custom Tabs (deep link PKCE,
     /access_denied/
   );
 });
+
+test('v140 Login obrigatório na inicialização: Cloud.init emite auth_ready sem sessão (trava no login), libera usuário recorrente offline em cache e carrega nuvem antes de liberar novo dispositivo', async () => {
+  // 1) Novo usuário sem sessão (Web ou Android): authReady=true com user=null -> tela de login obrigatória
+  const envGuest = loadAppModules();
+  envGuest.Store.init();
+  const eventsGuest = [];
+  envGuest.Cloud.subscribe((snap) => eventsGuest.push(snap));
+  envGuest.window.supabase = {
+    createClient() {
+      return {
+        auth: {
+          onAuthStateChange() {},
+          async getSession() { return { data: { session: null } }; }
+        }
+      };
+    }
+  };
+  await envGuest.Cloud.init(envGuest.Store);
+  assert.equal(envGuest.Cloud.authReady, true);
+  assert.equal(envGuest.Cloud.user, null);
+  assert.ok(eventsGuest.some((e) => e.eventType === 'auth_ready' && e.user === null));
+
+  // 2) Sem CDN Supabase offline + sem sessão em cache: permanece deslogado (user=null) com authReady=true
+  const envOfflineNoSession = loadAppModules();
+  envOfflineNoSession.window.navigator.onLine = false;
+  envOfflineNoSession.Store.init();
+  await envOfflineNoSession.Cloud.init(envOfflineNoSession.Store);
+  assert.equal(envOfflineNoSession.Cloud.authReady, true);
+  assert.equal(envOfflineNoSession.Cloud.user, null);
+
+  // 3) Sem CDN Supabase offline + sessão já autenticada em cache (sb-*-auth-token): permite continuar offline
+  const envOfflineReturning = loadAppModules({
+    'sb-rugsekojmcmqcfxborlh-auth-token': JSON.stringify({
+      access_token: 'tok',
+      user: { id: 'uid-offline', email: 'felipe@gmail.com' }
+    })
+  });
+  envOfflineReturning.window.navigator.onLine = false;
+  envOfflineReturning.Store.init();
+  await envOfflineReturning.Cloud.init(envOfflineReturning.Store);
+  assert.equal(envOfflineReturning.Cloud.authReady, true);
+  assert.equal(envOfflineReturning.Cloud.user?.email, 'felipe@gmail.com');
+
+  // 4) Usuário existente entrando em novo dispositivo: sincroniza da nuvem ANTES de emitir auth_ready (evita abrir anamnese)
+  const envNewDevice = loadAppModules();
+  envNewDevice.Store.init();
+  let onboardingAtAuthReady = null;
+  envNewDevice.Cloud.subscribe((snap) => {
+    if (snap.eventType === 'auth_ready') {
+      onboardingAtAuthReady = envNewDevice.Store.state.onboardingCompleted;
+    }
+  });
+  envNewDevice.window.supabase = {
+    createClient() {
+      return {
+        auth: {
+          onAuthStateChange() {},
+          async getSession() {
+            return { data: { session: { user: { id: 'uid-ret', email: 'ret@gmail.com' } } } };
+          }
+        },
+        from() {
+          return {
+            select() { return this; },
+            eq() { return this; },
+            async maybeSingle() {
+              return {
+                data: {
+                  user_id: 'uid-ret',
+                  onboarding_completed: true,
+                  profile: { name: 'Felipe', email: 'ret@gmail.com', caloriesGoal: 2200 },
+                  meals: [],
+                  settings: { theme: 'dark' },
+                  client_updated_at: '2026-12-27T18:00:00Z'
+                },
+                error: null
+              };
+            }
+          };
+        }
+      };
+    }
+  };
+  await envNewDevice.Cloud.init(envNewDevice.Store);
+  assert.equal(envNewDevice.Cloud.authReady, true);
+  assert.equal(onboardingAtAuthReady, true, 'onboardingCompleted da nuvem deve estar aplicado antes de auth_ready liberar a UI');
+});

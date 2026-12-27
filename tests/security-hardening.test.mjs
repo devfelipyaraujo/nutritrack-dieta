@@ -131,13 +131,20 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
   assert.match(html, /id="openExactAlarmSettingsBtn"/, 'Botão de orientação de Alarme Exato deve existir');
   assert.match(html, /id="cloudGoogleLoginBtn"/, 'Botão Continuar com Google deve existir no modal de login');
   assert.match(html, /id="obGoogleLoginBtn"/, 'Botão Continuar com Google deve existir no banner de onboarding');
+  assert.match(html, /<body class="auth-checking">/, 'body deve iniciar em auth-checking para impedir acesso antes da verificação de sessão');
+  assert.match(html, /id="authBootSplash"/, 'Splash de verificação inicial de sessão deve existir');
+  assert.match(html, /id="authGateOfflineBox"/, 'Aviso de modo offline na tela de login obrigatória deve existir');
 
   const appJs = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
   assert.equal(appJs.includes('onclick="window.print()"'), false, 'Relatório PDF não deve usar handler inline onclick');
+  assert.match(appJs, /function enforceAuthGate\(/, 'app.js deve implementar enforceAuthGate para login obrigatório');
+  assert.match(appJs, /function openOnboarding\(isReEdit = false\)\s*\{\s*if \(!isUserAuthenticated\(\)\)/, 'openOnboarding não pode abrir sem usuário autenticado');
+  assert.match(appJs, /function closeCloudAuthModal\(\)\s*\{\s*if \(!isUserAuthenticated\(\)\) return;/, 'Tela de login obrigatória não pode ser fechada sem autenticação');
 
   const privacy = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
-  assert.match(privacy, /v139/, 'privacy.html deve estar atualizado para a versão atual');
+  assert.match(privacy, /v140/, 'privacy.html deve estar atualizado para a versão atual');
   assert.match(privacy, /Google OAuth 2\.0/, 'privacy.html deve documentar o Login com Google (Gmail)');
+  assert.match(privacy, /Conta \(obrigatória para acesso\)/, 'privacy.html deve informar que a conta é obrigatória para acesso');
   assert.match(privacy, /allowBackup="false"/, 'privacy.html deve registrar allowBackup="false"');
   assert.equal(privacy.includes('strava-import'), false, 'Integração OAuth do Strava foi removida');
   assert.match(privacy, /nutritrack_native_alarms_v1/);

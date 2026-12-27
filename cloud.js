@@ -18,6 +18,7 @@
   const Cloud = {
     client: null,
     user: null,
+    authReady: false,
     status: 'disconnected', // disconnected | syncing | synced | offline | error
     lastSyncedAt: null,
     lastError: null,
@@ -31,6 +32,25 @@
 
     isConfigured() {
       return Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY && global.supabase && typeof global.supabase.createClient === 'function');
+    },
+
+    hasCachedAuthSession() {
+      try {
+        const storage = global.localStorage;
+        if (!storage) return null;
+        for (let i = 0; i < storage.length; i++) {
+          const key = storage.key(i);
+          if (!key || !/^sb-.*-auth-token$/.test(key)) continue;
+          const raw = storage.getItem(key);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw);
+          const candidate = parsed?.user || parsed?.currentSession?.user || null;
+          if (candidate && candidate.id && candidate.email) {
+            return candidate;
+          }
+        }
+      } catch { /* ignore */ }
+      return null;
     },
 
     subscribe(fn) {
@@ -59,8 +79,18 @@
 
     async init(store) {
       this._store = store;
+      this.authReady = false;
       if (!this.isConfigured()) {
-        this.setStatus(navigator.onLine ? 'disconnected' : 'offline');
+        const cachedUser = this.hasCachedAuthSession();
+        if (cachedUser) {
+          this.user = cachedUser;
+          this.setStatus('offline');
+        } else {
+          this.user = null;
+          this.setStatus(navigator.onLine ? 'disconnected' : 'offline');
+        }
+        this.authReady = true;
+        this._emit('auth_ready');
         return;
       }
 
@@ -75,10 +105,11 @@
 
       // Recebe retorno de deep link OAuth no APK Android (com.nutritrack.pro://auth-callback)
       const processNativeOAuthUrl = (callbackUrl) => {
-        if (!callbackUrl) return;
-        this.handleNativeOAuthCallback(callbackUrl).catch((err) => {
+        if (!callbackUrl) return Promise.resolve();
+        return this.handleNativeOAuthCallback(callbackUrl).catch((err) => {
           console.warn('Falha ao concluir login Google nativo:', err);
           this.lastError = err?.message || 'Não foi possível concluir o login com Google.';
+          this.authReady = true;
           this._emit('auth_url_error');
         });
       };
@@ -92,19 +123,6 @@
           processNativeOAuthUrl(callbackUrl);
         }
       });
-
-      // Consome callback OAuth que tenha chegado durante cold-start antes do cloud.js inicializar
-      if (global.__nutriPendingOAuthCallbackUrl) {
-        const pendingUrl = global.__nutriPendingOAuthCallbackUrl;
-        global.__nutriPendingOAuthCallbackUrl = null;
-        processNativeOAuthUrl(pendingUrl);
-      } else if (this.isNativeCapacitor() && typeof global.Capacitor?.Plugins?.NutriAuthBrowser?.consumePendingCallback === 'function') {
-        global.Capacitor.Plugins.NutriAuthBrowser.consumePendingCallback()
-          .then((res) => {
-            if (res?.url) processNativeOAuthUrl(res.url);
-          })
-          .catch(() => {});
-      }
 
       // Escuta alterações locais do Store para disparar sincronização automática (debounced)
       store.subscribe(() => {
@@ -168,7 +186,7 @@
         this._emit('auth_url_error');
       }
 
-      // Escuta mudanças de sessão (inclui retorno automático de Link Mágico e OTP)
+      // Escuta mudanças de sessão (inclui retorno automático de OAuth Google, Link Mágico e OTP)
       this.client.auth.onAuthStateChange((event, session) => {
         const nextUser = session?.user || null;
         const prevUid = this.user?.id || null;
@@ -185,29 +203,75 @@
             } catch (e) {}
           }
           // Defer async DB calls outside onAuthStateChange callback (boa prática Supabase)
-          setTimeout(() => {
-            this.syncWithCloud({ silent: event === 'INITIAL_SESSION' });
+          setTimeout(async () => {
+            const syncRes = await this.syncWithCloud({ silent: event === 'INITIAL_SESSION' });
+            if (event === 'SIGNED_IN' && this.user && (syncRes?.action === 'up_to_date' || syncRes?.action === 'pushed_newer' || syncRes?.action === 'offline')) {
+              this.authReady = true;
+              this._emit('oauth_signed_in');
+            }
           }, 0);
         } else if (!nextUser && event === 'SIGNED_OUT') {
           this.lastSyncedAt = null;
           this.pendingPush = false;
+          this.authReady = true;
           this.setStatus('disconnected');
           this._emit('signed_out');
         }
       });
 
-      // Verifica sessão existente na inicialização
+      // Consome callback OAuth nativo que tenha chegado durante cold-start antes de checar a sessão
+      let pendingNativeUrl = '';
+      if (global.__nutriPendingOAuthCallbackUrl) {
+        pendingNativeUrl = global.__nutriPendingOAuthCallbackUrl;
+        global.__nutriPendingOAuthCallbackUrl = null;
+      } else if (this.isNativeCapacitor() && typeof global.Capacitor?.Plugins?.NutriAuthBrowser?.consumePendingCallback === 'function') {
+        try {
+          const pendingRes = await global.Capacitor.Plugins.NutriAuthBrowser.consumePendingCallback();
+          if (pendingRes?.url) pendingNativeUrl = pendingRes.url;
+        } catch { /* ignore */ }
+      }
+      if (pendingNativeUrl) {
+        await processNativeOAuthUrl(pendingNativeUrl);
+      }
+
+      // Verifica sessão existente na inicialização antes de liberar ou travar o app na tela de login obrigatória
       try {
         const { data } = await this.client.auth.getSession();
         if (data?.session?.user) {
           this.user = data.session.user;
-          await this.syncWithCloud({ silent: true });
+          const localEmail = String(this._store?.state?.profile?.email || '').trim().toLowerCase();
+          const userEmail = String(this.user?.email || '').trim().toLowerCase();
+          const localAlreadyReady = Boolean(this._store?.state?.onboardingCompleted && localEmail && userEmail && localEmail === userEmail);
+
+          if (localAlreadyReady) {
+            // Usuário recorrente já logado neste aparelho: libera instantaneamente (inclusive offline) e sincroniza em segundo plano
+            this.authReady = true;
+            this._emit('auth_ready');
+            this.syncWithCloud({ silent: true }).catch(() => {});
+          } else {
+            // Primeiro login neste aparelho ou anamnese pendente: busca estado da nuvem antes de decidir Dashboard vs Anamnese
+            await this.syncWithCloud({ silent: true });
+            this.authReady = true;
+            this._emit('auth_ready');
+          }
         } else {
+          this.user = null;
           this.setStatus(navigator.onLine ? 'disconnected' : 'offline');
+          this.authReady = true;
+          this._emit('auth_ready');
         }
       } catch (err) {
         console.warn('Falha ao checar sessão Supabase:', err);
-        this.setStatus(navigator.onLine ? 'disconnected' : 'offline');
+        const cachedUser = this.hasCachedAuthSession();
+        if (cachedUser) {
+          this.user = cachedUser;
+          this.setStatus('offline');
+        } else {
+          this.user = null;
+          this.setStatus(navigator.onLine ? 'disconnected' : 'offline');
+        }
+        this.authReady = true;
+        this._emit('auth_ready');
       }
     },
 
@@ -361,15 +425,17 @@
       const code = queryParams.get('code');
       if (code && typeof this.client.auth.exchangeCodeForSession === 'function') {
         if (this._handledOAuthUrls) this._handledOAuthUrls.add(normalizedUrl);
+        this._emit('oauth_processing');
         const { data, error } = await this.client.auth.exchangeCodeForSession(code);
         if (error) {
           if (this._handledOAuthUrls) this._handledOAuthUrls.delete(normalizedUrl);
           throw new Error(error.message || 'Falha ao validar código do Google.');
         }
         this.user = data?.session?.user || data?.user || null;
+        this.authReady = true;
         if (this.user) {
           const syncRes = await this.syncWithCloud({ silent: false });
-          if (syncRes?.action === 'up_to_date' || syncRes?.action === 'pushed_newer') {
+          if (syncRes?.action === 'up_to_date' || syncRes?.action === 'pushed_newer' || syncRes?.action === 'offline') {
             this._emit('oauth_signed_in');
           }
         }
@@ -380,6 +446,7 @@
       const refreshToken = hashParams.get('refresh_token');
       if (accessToken && refreshToken && typeof this.client.auth.setSession === 'function') {
         if (this._handledOAuthUrls) this._handledOAuthUrls.add(normalizedUrl);
+        this._emit('oauth_processing');
         const { data, error } = await this.client.auth.setSession({
           access_token: accessToken,
           refresh_token: refreshToken
@@ -389,9 +456,10 @@
           throw new Error(error.message || 'Falha ao iniciar sessão com Google.');
         }
         this.user = data?.session?.user || data?.user || null;
+        this.authReady = true;
         if (this.user) {
           const syncRes = await this.syncWithCloud({ silent: false });
-          if (syncRes?.action === 'up_to_date' || syncRes?.action === 'pushed_newer') {
+          if (syncRes?.action === 'up_to_date' || syncRes?.action === 'pushed_newer' || syncRes?.action === 'offline') {
             this._emit('oauth_signed_in');
           }
         }
