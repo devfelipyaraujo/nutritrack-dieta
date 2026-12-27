@@ -1491,19 +1491,48 @@
     $('textParsePreviewWrap').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
+  const MEAL_CAT_MOBILE_STYLE = {
+    cafe_manha: { icon: 'wb_sunny', cls: 'is-amber' },
+    lanche_manha: { icon: 'nutrition', cls: 'is-coral' },
+    almoco: { icon: 'restaurant', cls: 'is-slate' },
+    lanche_tarde: { icon: 'local_cafe', cls: 'is-cyan' },
+    jantar: { icon: 'dark_mode', cls: 'is-amber' },
+    ceia: { icon: 'local_drink', cls: 'is-ink' },
+    outros: { icon: 'push_pin', cls: 'is-coral' }
+  };
+
   function syncMealCategoryChips() {
     const sel = $('mealCategory');
     const wrap = $('mealCategoryChips');
-    if (!sel || !wrap) return;
+    if (!sel) return;
     const val = sel.value || 'cafe_manha';
-    const isExtra = ['lanche_manha', 'ceia', 'outros'].includes(val);
-    wrap.querySelectorAll('[data-meal-cat]').forEach((btn) => {
-      const active = btn.dataset.mealCat === val;
-      btn.classList.toggle('active', active);
-      if (isExtra && btn.classList.contains('meals-cat-extra')) {
-        btn.classList.remove('hidden');
-      }
-    });
+    if (wrap) {
+      const isExtra = ['lanche_manha', 'ceia', 'outros'].includes(val);
+      wrap.querySelectorAll('[data-meal-cat]').forEach((btn) => {
+        const active = btn.dataset.mealCat === val;
+        btn.classList.toggle('active', active);
+        if (isExtra && btn.classList.contains('meals-cat-extra')) {
+          btn.classList.remove('hidden');
+        }
+      });
+    }
+    const meta = MEAL_CAT_MOBILE_STYLE[val] || MEAL_CAT_MOBILE_STYLE.outros;
+    const catInfo = getCategoryInfo(val);
+    if ($('mealCategoryMobileIcon')) {
+      $('mealCategoryMobileIcon').textContent = meta.icon;
+      $('mealCategoryMobileIcon').className = `material-symbols-outlined meals-cat-ico ${meta.cls}`;
+    }
+    if ($('mealCategoryMobileLabel')) {
+      $('mealCategoryMobileLabel').textContent = catInfo.label;
+    }
+    const menu = $('mealCategoryMobileMenu');
+    if (menu) {
+      menu.querySelectorAll('[data-mob-meal-cat]').forEach((item) => {
+        const active = item.dataset.mobMealCat === val;
+        item.classList.toggle('active', active);
+        item.setAttribute('aria-selected', String(active));
+      });
+    }
   }
 
   function renderMealsMacroBar(date, dayTotals) {
@@ -7319,7 +7348,23 @@
 
   function populateStaticSelects() {
     const mealCatSel = $('mealCategory');
-    mealCatSel.innerHTML = MEAL_CATEGORIES.map((c) => `<option value="${c.id}">${c.icon} ${c.label}</option>`).join('');
+    mealCatSel.innerHTML = MEAL_CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('');
+
+    const mobMenu = $('mealCategoryMobileMenu');
+    if (mobMenu) {
+      mobMenu.innerHTML = MEAL_CATEGORIES.map((c) => {
+        const st = MEAL_CAT_MOBILE_STYLE[c.id] || MEAL_CAT_MOBILE_STYLE.outros;
+        return `
+          <button type="button" class="meals-cat-mob-opt" data-mob-meal-cat="${c.id}" role="option" aria-selected="false">
+            <span class="meals-cat-mob-opt-left">
+              <span class="material-symbols-outlined meals-cat-ico ${st.cls}" aria-hidden="true">${st.icon}</span>
+              <span>${escapeHtml(c.label)}</span>
+            </span>
+            <span class="meals-cat-mob-radio" aria-hidden="true"></span>
+          </button>
+        `;
+      }).join('');
+    }
 
     const catOptions = FOOD_CATEGORIES.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
     $('foodCategory').innerHTML = catOptions;
@@ -7503,6 +7548,35 @@
       syncMealCategoryChips();
       if (!UI.editingMealId) {
         $('mealTime').value = getCategoryInfo(e.target.value).defaultTime;
+      }
+    });
+
+    const closeMealMobMenu = () => {
+      $('mealCategoryMobileMenu')?.classList.add('hidden');
+      $('mealCategoryMobileTrigger')?.setAttribute('aria-expanded', 'false');
+    };
+    $('mealCategoryMobileTrigger')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const menu = $('mealCategoryMobileMenu');
+      if (!menu) return;
+      const willOpen = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !willOpen);
+      $('mealCategoryMobileTrigger')?.setAttribute('aria-expanded', String(willOpen));
+    });
+    $('mealCategoryMobileMenu')?.addEventListener('click', (e) => {
+      const opt = e.target.closest('[data-mob-meal-cat]');
+      if (!opt) return;
+      const catId = opt.dataset.mobMealCat;
+      $('mealCategory').value = catId;
+      syncMealCategoryChips();
+      if (!UI.editingMealId) {
+        $('mealTime').value = getCategoryInfo(catId).defaultTime;
+      }
+      closeMealMobMenu();
+    });
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.meals-cat-mobile-select-wrap')) {
+        closeMealMobMenu();
       }
     });
 
@@ -10694,6 +10768,11 @@
     }
     if (isVisible('mealFoodSuggestions')) {
       $('mealFoodSuggestions').classList.add('hidden');
+      return 'CONSUMED';
+    }
+    if (isVisible('mealCategoryMobileMenu')) {
+      $('mealCategoryMobileMenu').classList.add('hidden');
+      $('mealCategoryMobileTrigger')?.setAttribute('aria-expanded', 'false');
       return 'CONSUMED';
     }
     if (isVisible('onboardingOverlay') && UI.obIsReEdit) {
