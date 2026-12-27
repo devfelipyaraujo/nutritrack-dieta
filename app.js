@@ -6103,7 +6103,7 @@
       const paceText = c.pace ? `${escapeHtml(c.pace)} /km` : '—';
 
       return `
-        <article class="run-feed-card">
+        <article class="run-feed-card" data-run-card-id="${escapeHtml(c.id)}">
           <div class="run-feed-head">
             <div class="run-feed-user">
               <span class="run-feed-avatar">${escapeHtml(initials)}</span>
@@ -6166,16 +6166,22 @@
     const fmtPace = (sec) => (window.NutriGpsTracker ? window.NutriGpsTracker.formatPaceSec(sec) : '—');
     const blocks = [1, 3, 5, 10].map((k) => {
       const pr = bestByKm[k];
+      const clickAttrs = pr?.id
+        ? `data-pr-session-id="${escapeHtml(pr.id)}" role="button" tabindex="0" title="Ir para a atividade: ${escapeHtml(pr.title || 'Corrida')} (${formatDateBR(pr.date)})"`
+        : '';
       return `
-        <div class="gps-pr-box">
+        <div class="gps-pr-box${pr?.id ? ' is-clickable' : ''}" ${clickAttrs}>
           <span class="small muted">Melhor ${k} km</span>
           <strong>${pr ? fmtClock(pr.seconds) : '—'}</strong>
           <small class="muted">${pr ? `${fmtPace(pr.paceSec)} /km · ${formatDateBR(pr.date).slice(0, 5)}` : 'Sem marca ainda'}</small>
         </div>
       `;
     });
+    const longestAttrs = longest?.id
+      ? `data-pr-session-id="${escapeHtml(longest.id)}" role="button" tabindex="0" title="Ir para a atividade: ${escapeHtml(longest.title || 'Corrida')} (${formatDateBR(longest.date)})"`
+      : '';
     blocks.push(`
-      <div class="gps-pr-box gps-pr-longest">
+      <div class="gps-pr-box gps-pr-longest${longest?.id ? ' is-clickable' : ''}" ${longestAttrs}>
         <div>
           <span class="small muted">Maior Distância</span>
           <strong>${longest ? `${formatNumber(longest.distanceKm, 2)} km` : '—'}</strong>
@@ -6185,6 +6191,20 @@
       </div>
     `);
     grid.innerHTML = blocks.join('');
+  }
+
+  function jumpToCardioSession(sessionId) {
+    if (!sessionId) return;
+    const feedCard = document.querySelector(`#runningFeedList [data-run-card-id="${CSS.escape(sessionId)}"]`);
+    if (feedCard) {
+      feedCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      feedCard.classList.remove('run-feed-card-highlight');
+      void feedCard.offsetWidth;
+      feedCard.classList.add('run-feed-card-highlight');
+      setTimeout(() => feedCard.classList.remove('run-feed-card-highlight'), 2200);
+      return;
+    }
+    openCardioRouteModal(sessionId);
   }
 
   function updateGpsLiveUI(snap) {
@@ -8868,6 +8888,19 @@
       }
     });
     $('cancelCardioEditBtn')?.addEventListener('click', resetCardioForm);
+
+    $('cardioPrGrid')?.addEventListener('click', (e) => {
+      const box = e.target.closest('[data-pr-session-id]');
+      if (box) jumpToCardioSession(box.dataset.prSessionId);
+    });
+    $('cardioPrGrid')?.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const box = e.target.closest('[data-pr-session-id]');
+      if (box) {
+        e.preventDefault();
+        jumpToCardioSession(box.dataset.prSessionId);
+      }
+    });
 
     $('runningFeedList')?.addEventListener('click', (e) => {
       const routeBtn = e.target.closest('[data-view-route]');

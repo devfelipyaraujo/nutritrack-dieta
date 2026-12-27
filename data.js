@@ -3316,7 +3316,7 @@
         const dist = Number(s.distanceKm) || 0;
         const dur = Number(s.durationSec) || 0;
         if (dist > 0 && (!longest || dist > longest.distanceKm)) {
-          longest = { distanceKm: dist, date: s.date, title: s.title, pace: s.pace || '—' };
+          longest = { id: s.id, distanceKm: dist, date: s.date, title: s.title, pace: s.pace || '—' };
         }
         // Usa splits reais de 1 km para melhor 1 km / 3 km / 5 km / 10 km consecutivos quando disponíveis
         const splits = Array.isArray(s.splits) ? s.splits : [];
@@ -3326,14 +3326,14 @@
               let sumSec = 0;
               for (let j = i; j < i + k; j++) sumSec += Number(splits[j].splitSec) || 0;
               if (sumSec > 30 && (!bestByKm[k] || sumSec < bestByKm[k].seconds)) {
-                bestByKm[k] = { seconds: sumSec, paceSec: sumSec / k, date: s.date, title: s.title };
+                bestByKm[k] = { id: s.id, seconds: sumSec, paceSec: sumSec / k, date: s.date, title: s.title };
               }
             }
           } else if (dist >= k && dur > 30) {
             // Estima tempo proporcional na sessão inteira quando a sessão atingiu >= k km sem splits
             const estSec = Math.round((dur / dist) * k);
             if (!bestByKm[k] || estSec < bestByKm[k].seconds) {
-              bestByKm[k] = { seconds: estSec, paceSec: estSec / k, date: s.date, title: s.title };
+              bestByKm[k] = { id: s.id, seconds: estSec, paceSec: estSec / k, date: s.date, title: s.title };
             }
           }
         }
