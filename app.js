@@ -1928,6 +1928,9 @@
     } else {
       renderMealsView();
     }
+    setTimeout(() => {
+      $('meal-mode-manual')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   }
 
   function saveCurrentMeal() {
