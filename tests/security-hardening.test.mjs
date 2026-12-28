@@ -151,7 +151,7 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
   assert.match(assistantJs, /syncDrawerViewportForKeyboard/, 'assistant.js deve ajustar altura do modal IA conforme visualViewport/teclado');
 
   const privacy = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
-  assert.match(privacy, /v142/, 'privacy.html deve estar atualizado para a versão atual');
+  assert.match(privacy, /v143/, 'privacy.html deve estar atualizado para a versão atual');
   assert.match(privacy, /Google OAuth 2\.0/, 'privacy.html deve documentar o Login com Google (Gmail)');
   assert.match(privacy, /Conta \(obrigatória para acesso\)/, 'privacy.html deve informar que a conta é obrigatória para acesso');
   assert.match(privacy, /allowBackup="false"/, 'privacy.html deve registrar allowBackup="false"');

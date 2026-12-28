@@ -1484,6 +1484,26 @@
       sodium: 5.3,
       sourceType: 'manual',
       sourceDetail: 'Rótulo oficial do produto (Porção: 60 g = 1 unidade = 105 kcal | 100 g = 175 kcal)'
+    },
+    {
+      id: 'food_leite_integral',
+      name: 'Leite integral',
+      barcode: '7898080640611',
+      category: 'Ovos e Laticínios',
+      refQty: 100,
+      unit: 'ml',
+      servingGrams: 200,
+      servingLabel: '1 copo (200 ml)',
+      calories: 59,
+      protein: 3.1,
+      carbs: 4.8,
+      fat: 3,
+      saturatedFat: 2,
+      fiber: 0,
+      sodium: 55,
+      aliases: ['leite integral', 'leite uht integral', 'leite de vaca integral', 'leite caixinha integral'],
+      sourceType: 'manual',
+      sourceDetail: 'Rótulo oficial (Porção: 200 ml / 1 copo = 117 kcal · 6,2 g P · 9,6 g C · 6 g G · 4 g sat · 0 g trans · 0 g F · 110 mg sódio · 240 mg cálcio · EAN 7898080640611)'
     }
   ];
 

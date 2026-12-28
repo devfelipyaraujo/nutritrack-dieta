@@ -1,6 +1,6 @@
 # NutriTrack Pro
 
-Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v142)** com **tela de login obrigatória** (Google/Gmail OAuth ou e-mail/senha), acompanhamento alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso, avaliação física, medicações com alarmes nativos, musculação (catálogo RepDB), calistenia, corridas com GPS (Foreground Service) e módulo social com desafios.
+Aplicativo pessoal **offline-first (PWA + Android nativo via Capacitor 7 — v143)** com **tela de login obrigatória** (Google/Gmail OAuth ou e-mail/senha), acompanhamento alimentar, cálculo automático de macronutrientes, hidratação, evolução de peso, avaliação física, medicações com alarmes nativos, musculação (catálogo RepDB), calistenia, corridas com GPS (Foreground Service) e módulo social com desafios.
 
 - **Web / PWA:** https://devfelipyaraujo.github.io/nutritrack-dieta/
 - **Política de Privacidade e Exclusão Web:** https://devfelipyaraujo.github.io/nutritrack-dieta/privacy.html
