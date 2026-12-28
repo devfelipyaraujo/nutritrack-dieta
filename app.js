@@ -8364,20 +8364,121 @@
       }
     };
 
+    let usingNativeSpeech = false;
+    let nativeSpeechListenersBound = false;
+    let awaitingNativeFinalResult = false;
+    let awaitingNativeFinalTimer = null;
+
+    const clearAwaitingNativeFinal = () => {
+      awaitingNativeFinalResult = false;
+      if (awaitingNativeFinalTimer) {
+        clearTimeout(awaitingNativeFinalTimer);
+        awaitingNativeFinalTimer = null;
+      }
+    };
+
+    const getNativeSpeechPlugin = () => (
+      global.Capacitor &&
+      typeof global.Capacitor.isNativePlatform === 'function' &&
+      global.Capacitor.isNativePlatform() &&
+      global.Capacitor.Plugins?.NutriSpeech
+    ) ? global.Capacitor.Plugins.NutriSpeech : null;
+
+    const bindNativeSpeechListenersOnce = (nativeSpeech) => {
+      if (nativeSpeechListenersBound || !nativeSpeech || typeof nativeSpeech.addListener !== 'function') return;
+      nativeSpeechListenersBound = true;
+
+      nativeSpeech.addListener('speechPartial', (ev) => {
+        if ((!isListeningVoice && !awaitingNativeFinalResult) || ev?.sessionId !== 'meal') return;
+        const txt = String(ev?.text || '').trim();
+        if (txt) {
+          voiceInterimSnapshot = txt;
+          if ($('voiceInterimText')) $('voiceInterimText').textContent = txt;
+        }
+      });
+
+      nativeSpeech.addListener('speechResult', (ev) => {
+        if ((!isListeningVoice && !awaitingNativeFinalResult) || ev?.sessionId !== 'meal') return;
+        const txt = String(ev?.text || '').trim();
+        if (awaitingNativeFinalResult) {
+          const prefix = voiceTranscriptBuffer;
+          clearAwaitingNativeFinal();
+          voiceSessionSpoken = '';
+          voiceInterimSnapshot = '';
+          if (txt) {
+            processSpokenMealWithAI(txt, prefix);
+          } else {
+            $('voiceStatusBar')?.classList.add('hidden');
+          }
+          return;
+        }
+        if (txt) {
+          voiceSessionSpoken = txt;
+          voiceInterimSnapshot = txt;
+          if ($('voiceInterimText')) $('voiceInterimText').textContent = txt;
+        }
+        stopVoiceRecording(true);
+      });
+
+      nativeSpeech.addListener('speechError', (ev) => {
+        if ((!isListeningVoice && !awaitingNativeFinalResult) || ev?.sessionId !== 'meal') return;
+        const code = String(ev?.code || 'unknown');
+        if (awaitingNativeFinalResult) {
+          clearAwaitingNativeFinal();
+          $('voiceStatusBar')?.classList.add('hidden');
+          return;
+        }
+        if (code === 'not-allowed') {
+          showToast('Permissão do microfone negada. Libere o microfone nas configurações do aplicativo.', 'error');
+        } else if (code === 'network') {
+          showToast('Sem conexão para o reconhecimento de voz. Verifique a internet e tente novamente.', 'error');
+        } else if (code === 'audio-capture') {
+          showToast('Não foi possível acessar o microfone. Verifique se outro app está gravando áudio.', 'error');
+        } else if (code !== 'no-speech' && code !== 'aborted') {
+          showToast(`Erro no reconhecimento de voz (${code}). Tente novamente.`, 'error');
+        }
+        stopVoiceRecording(false);
+      });
+    };
+
     const stopVoiceRecording = (autoAnalyze = false) => {
       const wasListening = isListeningVoice;
+      const wasNative = usingNativeSpeech;
       isListeningVoice = false;
+      usingNativeSpeech = false;
+      clearAwaitingNativeFinal();
       const btn = $('voiceRecordBtn');
       const bar = $('voiceStatusBar');
       if (btn) {
         btn.classList.remove('recording');
         btn.textContent = '🎙️ Ditar com IA';
       }
-      if (speechRec) {
-        try { speechRec.stop(); } catch (e) {}
-      }
       const spoken = (voiceSessionSpoken || voiceInterimSnapshot || '').trim();
       const prefix = voiceTranscriptBuffer;
+
+      if (wasNative) {
+        const nativeSpeech = getNativeSpeechPlugin();
+        if (nativeSpeech) {
+          try {
+            if (autoAnalyze) nativeSpeech.stopListening?.();
+            else nativeSpeech.cancelListening?.();
+          } catch (e) {}
+        }
+        if (autoAnalyze && wasListening && !spoken) {
+          awaitingNativeFinalResult = true;
+          bar?.classList.remove('hidden');
+          if ($('voiceStatusTitle')) $('voiceStatusTitle').textContent = '🎙️ Finalizando captura de voz...';
+          awaitingNativeFinalTimer = setTimeout(() => {
+            if (!awaitingNativeFinalResult) return;
+            clearAwaitingNativeFinal();
+            bar?.classList.add('hidden');
+            showToast('Nenhuma fala detectada. Fale próximo ao microfone e tente novamente.', 'warn');
+          }, 2500);
+          return;
+        }
+      } else if (speechRec) {
+        try { speechRec.stop(); } catch (e) {}
+      }
       voiceSessionSpoken = '';
       voiceInterimSnapshot = '';
 
@@ -8391,15 +8492,54 @@
       }
     };
 
-    const startVoiceRecording = () => {
+    const startVoiceRecording = async () => {
       if (isInterpretingVoice) return;
+      if (isListeningVoice) {
+        stopVoiceRecording(true);
+        return;
+      }
+
+      const nativeSpeech = getNativeSpeechPlugin();
+      if (nativeSpeech && typeof nativeSpeech.startListening === 'function') {
+        bindNativeSpeechListenersOnce(nativeSpeech);
+        voiceTranscriptBuffer = $('mealPasteInput').value.trim();
+        voiceSessionSpoken = '';
+        voiceInterimSnapshot = '';
+        isListeningVoice = true;
+        usingNativeSpeech = true;
+
+        const btn = $('voiceRecordBtn');
+        const bar = $('voiceStatusBar');
+        if (btn) {
+          btn.classList.add('recording');
+          btn.textContent = '⏹️ Parar e interpretar';
+        }
+        bar?.classList.remove('hidden');
+        if ($('voiceStatusTitle')) $('voiceStatusTitle').textContent = '🎙️ Ouvindo... fale naturalmente com a IA!';
+        if ($('voiceInterimText')) $('voiceInterimText').textContent = 'Ex.: "almocei cento e vinte gramas de arroz, cento e cinquenta de frango grelhado e dois ovos"';
+
+        try {
+          await nativeSpeech.startListening({
+            lang: 'pt-BR',
+            sessionId: 'meal',
+            prompt: 'Fale sua refeição naturalmente...'
+          });
+        } catch (err) {
+          const code = err?.code || '';
+          if (code === 'PERMISSION_DENIED_PERMANENT') {
+            showToast('Microfone bloqueado nas configurações do Android. Abrindo permissões do app...', 'error');
+            nativeSpeech.openAppSettings?.().catch(() => {});
+          } else {
+            showToast(err?.message || 'Não foi possível iniciar o microfone agora.', 'error');
+          }
+          stopVoiceRecording(false);
+        }
+        return;
+      }
+
       const SpeechRecognitionCtor = global.SpeechRecognition || global.webkitSpeechRecognition;
       if (!SpeechRecognitionCtor) {
         showToast('Seu navegador não suporta ditado por voz nativo. Use Chrome, Edge ou Safari (ou o microfone do teclado do celular).', 'warn');
-        return;
-      }
-      if (isListeningVoice) {
-        stopVoiceRecording(true);
         return;
       }
 
@@ -8412,6 +8552,7 @@
       voiceSessionSpoken = '';
       voiceInterimSnapshot = '';
       isListeningVoice = true;
+      usingNativeSpeech = false;
 
       const btn = $('voiceRecordBtn');
       const bar = $('voiceStatusBar');

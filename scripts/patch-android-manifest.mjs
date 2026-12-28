@@ -65,6 +65,20 @@ export function patchManifestXmlContent(rawXml) {
     );
   }
 
+  if (!xml.includes('android.speech.RecognitionService')) {
+    if (xml.includes('</queries>')) {
+      xml = xml.replace(
+        '</queries>',
+        `        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n    </queries>`
+      );
+    } else {
+      xml = xml.replace(
+        '<application',
+        `    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService" />\n        </intent>\n    </queries>\n    <application`
+      );
+    }
+  }
+
   if (!xml.includes('NutriGpsForegroundService')) {
     xml = xml.replace(
       '</application>',
@@ -1220,6 +1234,343 @@ public class NutriAuthBrowserPlugin extends Plugin {
 fs.writeFileSync(path.join(javaPkgDir, 'NutriAuthBrowserPlugin.java'), authBrowserPluginJava, 'utf8');
 console.log('NutriAuthBrowserPlugin.java criado.');
 
+// 3G) Criar NutriSpeechPlugin.java (reconhecimento de voz nativo Android — resolve bloqueio de webkitSpeechRecognition no WebView)
+const speechPluginJava = `package com.nutritrack.pro;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import androidx.activity.result.ActivityResult;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+import java.util.ArrayList;
+
+@CapacitorPlugin(
+    name = "NutriSpeech",
+    permissions = {
+        @Permission(
+            alias = "microphone",
+            strings = { Manifest.permission.RECORD_AUDIO }
+        )
+    }
+)
+public class NutriSpeechPlugin extends Plugin {
+    private SpeechRecognizer speechRecognizer;
+    private volatile String activeSessionId = "default";
+    private volatile String lastPartialText = "";
+    private volatile boolean listening = false;
+
+    private boolean hasMicrophonePermission() {
+        Context ctx = getContext();
+        return getPermissionState("microphone") == PermissionState.GRANTED ||
+            (ctx != null && ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+    }
+
+    @PluginMethod
+    public void startListening(PluginCall call) {
+        if (!hasMicrophonePermission()) {
+            requestPermissionForAlias("microphone", call, "microphonePermsCallback");
+            return;
+        }
+        beginListeningInternal(call);
+    }
+
+    @PermissionCallback
+    private void microphonePermsCallback(PluginCall call) {
+        if (hasMicrophonePermission()) {
+            beginListeningInternal(call);
+        } else {
+            Activity act = getActivity();
+            boolean permanentlyDenied = act != null &&
+                !ActivityCompat.shouldShowRequestPermissionRationale(act, Manifest.permission.RECORD_AUDIO);
+            call.reject(
+                permanentlyDenied
+                    ? "Permissão do microfone bloqueada nas configurações do Android. Libere o microfone para o NutriTrack Pro."
+                    : "Permissão do microfone negada. Autorize o microfone para usar o ditado com IA.",
+                permanentlyDenied ? "PERMISSION_DENIED_PERMANENT" : "PERMISSION_DENIED"
+            );
+        }
+    }
+
+    private void beginListeningInternal(PluginCall call) {
+        final String lang = call.getString("lang", "pt-BR");
+        final String sessionId = call.getString("sessionId", "default");
+        final String prompt = call.getString("prompt", "Fale naturalmente...");
+        final Activity act = getActivity();
+        final Context ctx = getContext();
+
+        if (act == null || ctx == null) {
+            call.reject("Atividade Android indisponível para iniciar o microfone.", "ACTIVITY_UNAVAILABLE");
+            return;
+        }
+
+        final Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, lang);
+        intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false);
+        intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2200L);
+        intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L);
+        intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.getPackageName());
+
+        if (!SpeechRecognizer.isRecognitionAvailable(ctx)) {
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
+            try {
+                activeSessionId = sessionId;
+                lastPartialText = "";
+                listening = true;
+                startActivityForResult(call, intent, "onSpeechDialogResult");
+            } catch (Exception e) {
+                listening = false;
+                call.reject("Nenhum serviço de reconhecimento de voz encontrado neste aparelho.", "UNAVAILABLE", e);
+            }
+            return;
+        }
+
+        act.runOnUiThread(() -> {
+            try {
+                destroyRecognizerLocked();
+                activeSessionId = sessionId;
+                lastPartialText = "";
+                listening = true;
+
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(ctx);
+                speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                    @Override
+                    public void onReadyForSpeech(Bundle params) {
+                        JSObject ev = new JSObject();
+                        ev.put("sessionId", activeSessionId);
+                        ev.put("state", "listening");
+                        notifyListeners("speechState", ev);
+                    }
+
+                    @Override public void onBeginningOfSpeech() {}
+                    @Override public void onRmsChanged(float rmsdB) {}
+                    @Override public void onBufferReceived(byte[] buffer) {}
+
+                    @Override
+                    public void onEndOfSpeech() {
+                        JSObject ev = new JSObject();
+                        ev.put("sessionId", activeSessionId);
+                        ev.put("state", "processing");
+                        notifyListeners("speechState", ev);
+                    }
+
+                    @Override
+                    public void onPartialResults(Bundle partialResults) {
+                        ArrayList<String> matches = partialResults != null
+                            ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            : null;
+                        if (matches != null && !matches.isEmpty()) {
+                            String txt = matches.get(0);
+                            if (txt != null && !txt.trim().isEmpty()) {
+                                lastPartialText = txt.trim();
+                                JSObject ev = new JSObject();
+                                ev.put("sessionId", activeSessionId);
+                                ev.put("text", lastPartialText);
+                                notifyListeners("speechPartial", ev);
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void onResults(Bundle results) {
+                        listening = false;
+                        ArrayList<String> matches = results != null
+                            ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            : null;
+                        String finalTxt = "";
+                        if (matches != null && !matches.isEmpty() && matches.get(0) != null) {
+                            finalTxt = matches.get(0).trim();
+                        }
+                        if (finalTxt.isEmpty() && lastPartialText != null && !lastPartialText.isEmpty()) {
+                            finalTxt = lastPartialText;
+                        }
+                        lastPartialText = "";
+                        destroyRecognizerLocked();
+
+                        JSObject ev = new JSObject();
+                        ev.put("sessionId", activeSessionId);
+                        ev.put("text", finalTxt);
+                        ev.put("isFinal", true);
+                        notifyListeners("speechResult", ev);
+                    }
+
+                    @Override
+                    public void onError(int error) {
+                        listening = false;
+                        String partialFallback = lastPartialText != null ? lastPartialText.trim() : "";
+                        lastPartialText = "";
+                        destroyRecognizerLocked();
+
+                        if ((error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                            && !partialFallback.isEmpty()) {
+                            JSObject resEv = new JSObject();
+                            resEv.put("sessionId", activeSessionId);
+                            resEv.put("text", partialFallback);
+                            resEv.put("isFinal", true);
+                            notifyListeners("speechResult", resEv);
+                            return;
+                        }
+
+                        JSObject errEv = new JSObject();
+                        errEv.put("sessionId", activeSessionId);
+                        errEv.put("code", mapSpeechError(error));
+                        errEv.put("errorCode", error);
+                        notifyListeners("speechError", errEv);
+                    }
+
+                    @Override public void onEvent(int eventType, Bundle params) {}
+                });
+
+                speechRecognizer.startListening(intent);
+                JSObject res = new JSObject();
+                res.put("started", true);
+                res.put("mode", "inline");
+                call.resolve(res);
+            } catch (Exception e) {
+                listening = false;
+                destroyRecognizerLocked();
+                call.reject("Não foi possível iniciar o reconhecimento de voz: " + e.getMessage(), "START_FAILED", e);
+            }
+        });
+    }
+
+    @ActivityCallback
+    private void onSpeechDialogResult(PluginCall call, ActivityResult result) {
+        listening = false;
+        String finalTxt = "";
+        if (result != null && result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+            ArrayList<String> matches = result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (matches != null && !matches.isEmpty() && matches.get(0) != null) {
+                finalTxt = matches.get(0).trim();
+            }
+        }
+        JSObject res = new JSObject();
+        res.put("started", true);
+        res.put("mode", "dialog");
+        call.resolve(res);
+
+        if (!finalTxt.isEmpty()) {
+            JSObject ev = new JSObject();
+            ev.put("sessionId", activeSessionId);
+            ev.put("text", finalTxt);
+            ev.put("isFinal", true);
+            notifyListeners("speechResult", ev);
+        } else {
+            JSObject errEv = new JSObject();
+            errEv.put("sessionId", activeSessionId);
+            errEv.put("code", "no-speech");
+            notifyListeners("speechError", errEv);
+        }
+    }
+
+    @PluginMethod
+    public void stopListening(PluginCall call) {
+        Activity act = getActivity();
+        if (act == null) {
+            call.resolve();
+            return;
+        }
+        act.runOnUiThread(() -> {
+            if (speechRecognizer != null) {
+                try { speechRecognizer.stopListening(); } catch (Exception ignored) {}
+            }
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void cancelListening(PluginCall call) {
+        Activity act = getActivity();
+        listening = false;
+        lastPartialText = "";
+        if (act == null) {
+            call.resolve();
+            return;
+        }
+        act.runOnUiThread(() -> {
+            destroyRecognizerLocked();
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        try {
+            Context ctx = getContext();
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + ctx.getPackageName()));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Não foi possível abrir as configurações do app: " + e.getMessage());
+        }
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        Activity act = getActivity();
+        if (act != null) {
+            act.runOnUiThread(this::destroyRecognizerLocked);
+        }
+        super.handleOnDestroy();
+    }
+
+    private void destroyRecognizerLocked() {
+        if (speechRecognizer != null) {
+            try { speechRecognizer.cancel(); } catch (Exception ignored) {}
+            try { speechRecognizer.destroy(); } catch (Exception ignored) {}
+            speechRecognizer = null;
+        }
+    }
+
+    private String mapSpeechError(int error) {
+        switch (error) {
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+                return "not-allowed";
+            case SpeechRecognizer.ERROR_NO_MATCH:
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                return "no-speech";
+            case SpeechRecognizer.ERROR_AUDIO:
+                return "audio-capture";
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
+                return "network";
+            case SpeechRecognizer.ERROR_CLIENT:
+                return "aborted";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
+                return "busy";
+            default:
+                return "service-error";
+        }
+    }
+}
+`;
+
+fs.writeFileSync(path.join(javaPkgDir, 'NutriSpeechPlugin.java'), speechPluginJava, 'utf8');
+console.log('NutriSpeechPlugin.java criado.');
+
 // Garante que file_paths.xml do FileProvider inclua cache-path para shared_stickers
 const xmlDir = path.join(androidMain, 'res', 'xml');
 const filePathsXml = path.join(xmlDir, 'file_paths.xml');
@@ -1263,6 +1614,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NutriNotifyPlugin.class);
         registerPlugin(NutriSharePlugin.class);
         registerPlugin(NutriAuthBrowserPlugin.class);
+        registerPlugin(NutriSpeechPlugin.class);
         super.onCreate(savedInstanceState);
 
         NutriAlarmReceiver.ensureChannels(this);

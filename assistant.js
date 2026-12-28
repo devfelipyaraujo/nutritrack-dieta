@@ -665,8 +665,59 @@
     renderMessages();
   }
 
+  let usingNativeSpeech = false;
+  let nativeSpeechListenersBound = false;
+  let nativeBaseText = '';
+
+  function getNativeSpeechPlugin() {
+    return (
+      global.Capacitor &&
+      typeof global.Capacitor.isNativePlatform === 'function' &&
+      global.Capacitor.isNativePlatform() &&
+      global.Capacitor.Plugins?.NutriSpeech
+    ) ? global.Capacitor.Plugins.NutriSpeech : null;
+  }
+
+  function bindNativeSpeechListenersOnce(nativeSpeech) {
+    if (nativeSpeechListenersBound || !nativeSpeech || typeof nativeSpeech.addListener !== 'function') return;
+    nativeSpeechListenersBound = true;
+
+    const applySpokenText = (txt) => {
+      const input = $('aiChatInput');
+      if (!input || !txt) return;
+      input.value = (nativeBaseText ? nativeBaseText + ' ' : '') + txt.trim();
+      autoResizeInput(input);
+      updateSendButtonState();
+    };
+
+    nativeSpeech.addListener('speechPartial', (ev) => {
+      if (!isListening || !usingNativeSpeech || ev?.sessionId !== 'assistant') return;
+      applySpokenText(ev?.text || '');
+    });
+
+    nativeSpeech.addListener('speechResult', (ev) => {
+      if (!isListening || !usingNativeSpeech || ev?.sessionId !== 'assistant') return;
+      applySpokenText(ev?.text || '');
+      stopVoiceInput();
+    });
+
+    nativeSpeech.addListener('speechError', (ev) => {
+      if (!isListening || !usingNativeSpeech || ev?.sessionId !== 'assistant') return;
+      const code = String(ev?.code || '');
+      if (code === 'not-allowed' && deps.showToast) {
+        deps.showToast('Permissão do microfone negada. Libere o microfone nas configurações do app.', 'error');
+      } else if (code === 'network' && deps.showToast) {
+        deps.showToast('Sem conexão para o reconhecimento de voz.', 'error');
+      }
+      stopVoiceInput();
+    });
+  }
+
   function stopVoiceInput() {
-    if (recognition && isListening) {
+    if (usingNativeSpeech && isListening) {
+      const nativeSpeech = getNativeSpeechPlugin();
+      try { nativeSpeech?.stopListening?.(); } catch { /* ignore */ }
+    } else if (recognition && isListening) {
       try {
         recognition.stop();
       } catch {
@@ -674,22 +725,49 @@
       }
     }
     isListening = false;
+    usingNativeSpeech = false;
     const btn = $('aiChatVoiceBtn');
     if (btn) btn.classList.remove('listening');
   }
 
-  function toggleVoiceInput() {
+  async function toggleVoiceInput() {
+    if (isListening) {
+      stopVoiceInput();
+      return;
+    }
+
+    const input = $('aiChatInput');
+    const btn = $('aiChatVoiceBtn');
+    const nativeSpeech = getNativeSpeechPlugin();
+    if (nativeSpeech && typeof nativeSpeech.startListening === 'function') {
+      bindNativeSpeechListenersOnce(nativeSpeech);
+      nativeBaseText = input ? input.value.trim() : '';
+      isListening = true;
+      usingNativeSpeech = true;
+      if (btn) btn.classList.add('listening');
+      try {
+        await nativeSpeech.startListening({
+          lang: 'pt-BR',
+          sessionId: 'assistant',
+          prompt: 'Faça sua pergunta ao Assistente IA...'
+        });
+      } catch (err) {
+        if (deps.showToast) {
+          deps.showToast(err?.message || 'Não foi possível iniciar o microfone agora.', 'error');
+        }
+        if (err?.code === 'PERMISSION_DENIED_PERMANENT') {
+          nativeSpeech.openAppSettings?.().catch(() => {});
+        }
+        stopVoiceInput();
+      }
+      return;
+    }
+
     const SpeechRec = global.SpeechRecognition || global.webkitSpeechRecognition;
     if (!SpeechRec) {
       if (deps.showToast) deps.showToast('Reconhecimento de voz não suportado neste navegador.', 'warn');
       return;
     }
-    if (isListening) {
-      stopVoiceInput();
-      return;
-    }
-    const input = $('aiChatInput');
-    const btn = $('aiChatVoiceBtn');
     recognition = new SpeechRec();
     recognition.lang = 'pt-BR';
     recognition.interimResults = true;
@@ -697,6 +775,7 @@
 
     const baseText = input ? input.value.trim() : '';
     isListening = true;
+    usingNativeSpeech = false;
     if (btn) btn.classList.add('listening');
 
     recognition.onresult = (event) => {
