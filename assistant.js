@@ -633,11 +633,39 @@
     });
   }
 
+  function syncDrawerViewportForKeyboard() {
+    const backdrop = $('aiAssistantModal');
+    if (!backdrop || !isOpen) return;
+    const vv = global.visualViewport;
+    if (vv && vv.height > 0) {
+      backdrop.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
+      backdrop.style.height = `${Math.round(vv.height)}px`;
+      backdrop.style.bottom = 'auto';
+      const kbOpen = (global.innerHeight - vv.height > 90) || (vv.height < 520 && global.innerWidth <= 640);
+      backdrop.classList.toggle('ai-keyboard-open', kbOpen);
+    } else {
+      const kbOpen = global.innerHeight < 520 && global.innerWidth <= 640;
+      backdrop.classList.toggle('ai-keyboard-open', kbOpen);
+    }
+    const msgs = $('aiChatMessages');
+    if (msgs) msgs.scrollTop = msgs.scrollHeight;
+  }
+
+  function resetDrawerViewport() {
+    const backdrop = $('aiAssistantModal');
+    if (!backdrop) return;
+    backdrop.style.top = '';
+    backdrop.style.height = '';
+    backdrop.style.bottom = '';
+    backdrop.classList.remove('ai-keyboard-open');
+  }
+
   function openDrawer(prefillPrompt) {
     const drawer = $('aiAssistantModal');
     if (!drawer) return;
     isOpen = true;
     drawer.classList.remove('hidden');
+    syncDrawerViewportForKeyboard();
     renderBalanceStrip();
     renderMessages();
     const input = $('aiChatInput');
@@ -647,7 +675,10 @@
         autoResizeInput(input);
       }
       updateSendButtonState();
-      setTimeout(() => input.focus(), 80);
+      setTimeout(() => {
+        input.focus();
+        syncDrawerViewportForKeyboard();
+      }, 80);
     }
   }
 
@@ -656,6 +687,7 @@
     if (!drawer) return;
     isOpen = false;
     drawer.classList.add('hidden');
+    resetDrawerViewport();
     stopVoiceInput();
   }
 
@@ -824,6 +856,13 @@
         autoResizeInput(input);
         updateSendButtonState();
       });
+      input.addEventListener('focus', () => {
+        setTimeout(syncDrawerViewportForKeyboard, 120);
+        setTimeout(syncDrawerViewportForKeyboard, 350);
+      });
+      input.addEventListener('blur', () => {
+        setTimeout(syncDrawerViewportForKeyboard, 150);
+      });
       input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
@@ -831,6 +870,12 @@
         }
       });
     }
+
+    if (global.visualViewport) {
+      global.visualViewport.addEventListener('resize', syncDrawerViewportForKeyboard);
+      global.visualViewport.addEventListener('scroll', syncDrawerViewportForKeyboard);
+    }
+    global.addEventListener('resize', syncDrawerViewportForKeyboard);
 
     $('aiChatSendBtn')?.addEventListener('click', () => {
       sendMessage($('aiChatInput')?.value || '');

@@ -104,6 +104,12 @@ export function patchManifestXmlContent(rawXml) {
     xml = xml.replace('</activity>', deepLinkFilter);
   }
 
+  if (/android:windowSoftInputMode\s*=\s*"[^"]*"/.test(xml)) {
+    xml = xml.replace(/android:windowSoftInputMode\s*=\s*"[^"]*"/g, 'android:windowSoftInputMode="adjustResize"');
+  } else if (xml.includes('<activity')) {
+    xml = xml.replace('<activity', '<activity\n            android:windowSoftInputMode="adjustResize"');
+  }
+
   return xml;
 }
 
@@ -1636,8 +1642,10 @@ public class MainActivity extends BridgeActivity {
         if (content != null) {
             content.setBackgroundColor(bgColor);
             ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
-                Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-                v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                Insets sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+                Insets imeInsets = insets.getInsets(WindowInsetsCompat.Type.ime());
+                int bottomPad = Math.max(sysBars.bottom, imeInsets.bottom);
+                v.setPadding(sysBars.left, sysBars.top, sysBars.right, bottomPad);
                 return WindowInsetsCompat.CONSUMED;
             });
             ViewCompat.requestApplyInsets(content);

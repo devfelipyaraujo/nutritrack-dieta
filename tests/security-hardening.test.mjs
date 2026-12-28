@@ -126,8 +126,10 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
   assert.equal(manifestScript.includes('consumePendingCallback'), true, 'NutriAuthBrowserPlugin deve suportar consumo de deep link em cold-start');
   assert.equal(manifestScript.includes('public class NutriSpeechPlugin extends Plugin'), true, 'NutriSpeechPlugin deve ser gerado para reconhecimento de voz nativo Android');
   assert.equal(manifestScript.includes('registerPlugin(NutriSpeechPlugin.class)'), true, 'MainActivity deve registrar NutriSpeechPlugin');
+  assert.equal(manifestScript.includes('WindowInsetsCompat.Type.ime()'), true, 'MainActivity deve respeitar WindowInsetsCompat.Type.ime() para subir o conteúdo acima do teclado');
 
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /interactive-widget=resizes-content/, 'Viewport deve declarar interactive-widget=resizes-content para evitar teclado cobrindo o chat IA');
   assert.match(html, /id="deleteAccountBtn"/);
   assert.match(html, /href="privacy\.html"/);
   assert.match(html, /id="openExactAlarmSettingsBtn"/, 'Botão de orientação de Alarme Exato deve existir');
@@ -146,9 +148,10 @@ test('3.x Configs de segurança, Play Store e migrations completas versionadas n
 
   const assistantJs = fs.readFileSync(path.join(ROOT, 'assistant.js'), 'utf8');
   assert.match(assistantJs, /Plugins\?\.NutriSpeech/, 'assistant.js deve usar plugin nativo NutriSpeech no Android');
+  assert.match(assistantJs, /syncDrawerViewportForKeyboard/, 'assistant.js deve ajustar altura do modal IA conforme visualViewport/teclado');
 
   const privacy = fs.readFileSync(path.join(ROOT, 'privacy.html'), 'utf8');
-  assert.match(privacy, /v141/, 'privacy.html deve estar atualizado para a versão atual');
+  assert.match(privacy, /v142/, 'privacy.html deve estar atualizado para a versão atual');
   assert.match(privacy, /Google OAuth 2\.0/, 'privacy.html deve documentar o Login com Google (Gmail)');
   assert.match(privacy, /Conta \(obrigatória para acesso\)/, 'privacy.html deve informar que a conta é obrigatória para acesso');
   assert.match(privacy, /allowBackup="false"/, 'privacy.html deve registrar allowBackup="false"');
@@ -204,10 +207,12 @@ test('v131 Item 5 & v139 Deep Link: patchManifestXmlContent limpa permissões pr
   assert.equal(patched.includes('android.permission.SCHEDULE_EXACT_ALARM'), true);
   assert.equal(patched.includes('android:scheme="com.nutritrack.pro" android:host="auth-callback"'), true, 'Deve injetar deep link OAuth no MainActivity');
   assert.equal(patched.includes('android.speech.RecognitionService'), true, 'Deve declarar <queries> RecognitionService para reconhecimento de voz nativo no Android 11+');
-  // Idempotência: rodar novamente não duplica o intent-filter nem o queries
+  assert.equal(patched.includes('android:windowSoftInputMode="adjustResize"'), true, 'MainActivity deve usar adjustResize para subir conteúdo acima do teclado');
+  // Idempotência: rodar novamente não duplica o intent-filter, queries nem windowSoftInputMode
   const patchedTwice = patchManifestXmlContent(patched);
   assert.equal((patchedTwice.match(/android:scheme="com\.nutritrack\.pro"/g) || []).length, 1);
   assert.equal((patchedTwice.match(/android\.speech\.RecognitionService/g) || []).length, 1);
+  assert.equal((patchedTwice.match(/android:windowSoftInputMode="adjustResize"/g) || []).length, 1);
 });
 
 test('3.2 api.js exige login (ou chave pessoal) para consultar proxy USDA e envia Bearer JWT quando logado', async () => {
